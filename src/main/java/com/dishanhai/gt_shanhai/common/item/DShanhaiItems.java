@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.item;
 import com.dishanhai.gt_shanhai.common.fluid.DShanhaiFluids;
 import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
 import com.gregtechceu.gtceu.api.item.ComponentItem;
+import com.gregtechceu.gtceu.api.item.component.IAddInformation;
 import com.gregtechceu.gtceu.api.item.TagPrefixItem;
 import com.dishanhai.gt_shanhai.common.patternmover.HostPatternMoverItem;
 import com.gregtechceu.gtceu.common.data.GTItems;
@@ -12,6 +13,7 @@ import com.tterrag.registrate.util.nullness.NonNullBiConsumer;
 import com.dishanhai.gt_shanhai.common.item.generator.PatternGeneratorBehavior;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiWirelessPatternManagementTerminalItem;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiPatternTerminalIntegration;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -22,6 +24,8 @@ public final class DShanhaiItems {
     public static ItemEntry<ComponentItem> DEBUG_PATTERN_TEST;
     public static ItemEntry<ComponentItem> AE_STEAM_COVER;
     public static ItemEntry<ComponentItem> AE_STEAM_BINDER;
+    public static ItemEntry<MillenniumComputationTunerItem> MILLENNIUM_COMPUTATION_TUNER;
+    public static ItemEntry<ComponentItem> MILLENNIUM_MINER_BOARD;
     public static ItemEntry<ComponentItem> ULTIMATE_TERMINAL;
     public static ItemEntry<ComponentItem> ADVANCED_PATTERN_BOX;
     public static ItemEntry<ComponentItem> PATTERN_BUFFER_TOOLKIT;
@@ -56,6 +60,13 @@ public final class DShanhaiItems {
         AE_STEAM_BINDER = REGISTRATE.item("ae_steam_binder", ComponentItem::create)
                 .properties(properties -> properties.stacksTo(1))
                 .onRegister(GTItems.attach(com.dishanhai.gt_shanhai.common.cover.ShanhaiAeSteamBinderBehavior.INSTANCE))
+                .model(NonNullBiConsumer.noop()).register();
+        MILLENNIUM_COMPUTATION_TUNER = REGISTRATE.item("millennium_computation_tuner", MillenniumComputationTunerItem::new)
+                .properties(properties -> properties.stacksTo(1))
+                .model(NonNullBiConsumer.noop()).register();
+        MILLENNIUM_MINER_BOARD = REGISTRATE.item("millennium_miner_board", ComponentItem::create)
+                .onRegister(GTItems.attach((IAddInformation) (stack, level, lines, flag) ->
+                        lines.add(Component.translatable("gt_shanhai.millennium_miner_hatch.use"))))
                 .model(NonNullBiConsumer.noop()).register();
         DEBUG_PATTERN_TEST = REGISTRATE.item("debug_pattern_test", ComponentItem::create)
                 .onRegister(GTItems.attach(ShanhaiPatternTestBehavior.INSTANCE))

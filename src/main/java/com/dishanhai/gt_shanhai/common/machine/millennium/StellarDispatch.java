@@ -87,6 +87,11 @@ public final class StellarDispatch {
         return peak;
     }
 
+    /** A committed local withdrawal still spends GTL supply, but never lights an outgoing route. */
+    void localPayment(long tick, long amount) {
+        if (tick == epoch && amount > 0) exported = Math.max(0, exported - amount);
+    }
+
     long available(long tick, long remaining) {
         advance(tick);
         if (preserved != null || remaining <= 0) return 0;

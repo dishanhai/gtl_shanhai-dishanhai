@@ -103,8 +103,14 @@ class SeriesProjectionTest {
             val expected = names.filter { it.matches(Regex("block\\.gt_shanhai\\.${family}(_[a-z_]+)?")) }
                 .map { "gt_shanhai:" + it.substringAfterLast('.') }.toSet()
             val series = definitions.single { it.id == "gtsh:$family" }
-            assertEquals(if (family == "millennium") 14 else 25, expected.size)
-            assertEquals(expected, series.categories.flatMap { it.items.orEmpty() }.toSet())
+            assertEquals(if (family == "millennium") 15 else 25, expected.size)
+            val extra = if (family == "millennium") {
+                assertTrue("item.gt_shanhai.millennium_miner_board" in names)
+                assertEquals(listOf("gt_shanhai:millennium_miner_hatch", "gt_shanhai:millennium_miner_board"),
+                    series.categories.single { it.id == "mining" }.items)
+                setOf("gt_shanhai:millennium_miner_board")
+            } else emptySet()
+            assertEquals(expected + extra, series.categories.flatMap { it.items.orEmpty() }.toSet())
         }
         val structure = definitions.single { it.id == "gtsh:chaos_computation" }.categories.single { it.id == "structure" }
         assertTrue(structure.items.orEmpty().containsAll(listOf("gt_shanhai:chaos_service_ladder", "gt_shanhai:chaos_industrial_stairs")))

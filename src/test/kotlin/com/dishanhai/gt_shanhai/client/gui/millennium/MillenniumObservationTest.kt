@@ -1,9 +1,13 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
+import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumObservationSite
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumOptics as Optics
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumRouteLight
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry as Geometry
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld.Installation
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.junit.jupiter.api.Assertions.*
@@ -1167,6 +1171,59 @@ class MillenniumObservationTest {
             assertTrue(moved.distance(Optics.eye(b).normalize()) > .5f)
             if (layer == 5) assertTrue(moved.distance(eye) < .00001f)
             else assertTrue(moved.distance(eye) > .001f)
+        }
+    }
+
+    @Test
+    fun observationDepthRetiresOnlyWhenTheObservedInstallationChanges() {
+        val observed = MillenniumObservationSite()
+        val pos = BlockPos(10, 70, 20)
+        val front = Direction.EAST
+        val active = Installation(pos, front, 1L)
+        val other = Installation(pos.north(512), front, 2L)
+        val sites = listOf(active, other)
+        assertTrue(observed.update(sites, pos, front))
+        assertFalse(observed.update(sites, pos, front))
+        assertFalse(observed.update(listOf(Installation(other.controller(), front, 3L), active), pos, front))
+        assertFalse(observed.update(listOf(active), pos, front))
+        assertSame(active, observed.visible)
+
+        val replacement = Installation(pos, front, 4L)
+        val changed = listOf(replacement, other)
+        assertTrue(observed.update(changed, pos, front))
+        assertSame(replacement, observed.visible)
+        assertTrue(observed.update(changed, pos, Direction.NORTH))
+        assertNull(observed.visible)
+        assertTrue(observed.update(changed, other.controller(), front))
+        assertSame(other, observed.visible)
+        assertTrue(observed.update(emptyList(), other.controller(), front))
+        assertNull(observed.visible)
+        assertTrue(observed.update(changed, pos, front))
+        observed.clear()
+        assertNull(observed.visible)
+        assertTrue(observed.update(changed, pos, front))
+    }
+
+    @Test
+    fun routeLightRetainsSubMillisecondTimeAndStartsOnTheHandoffFrame() {
+        val page = MillenniumOpsPage.OBSERVATION
+        for (rate in listOf(60, 144, 240)) {
+            val light = MillenniumRouteLight()
+            light.sample(MillenniumOpsPage.OVERVIEW, -16_000_000L, false)
+            light.sample(page, 0L, false)
+            assertEquals(0f, light.phases[page.ordinal])
+            var frame = 1L
+            for (ms in listOf(150L, 300L, 430L, 860L)) {
+                val now = ms * 1_000_000L
+                while (frame * 1_000_000_000L / rate < now) {
+                    light.sample(page, frame * 1_000_000_000L / rate, false)
+                    frame++
+                }
+                light.sample(page, now, false)
+                assertEquals(if (ms == 150L) .5f else 1f, light.weights[page.ordinal])
+                assertEquals(ms / 860f, light.phases[page.ordinal])
+            }
+            assertFalse(light.sample(page, 900_000_000L, false))
         }
     }
 

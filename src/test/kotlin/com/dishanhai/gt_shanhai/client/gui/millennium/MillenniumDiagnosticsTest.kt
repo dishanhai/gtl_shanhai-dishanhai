@@ -28,6 +28,30 @@ class MillenniumDiagnosticsTest {
     }
 
     @Test
+    fun queueIsServerAdviceNotARejectionOrAnInventoryMeasurement() {
+        for (stage in listOf("queue_empty", "queue_ready", "complete", "waiting", "stock")) {
+            val plan = Component.translatable("gt_shanhai.production.reason.$stage")
+            val lookup = Component.translatable("gtceu.recipe.fail.find")
+            val combined = Component.empty().append(lookup).append(plan)
+            val idle = sample(reason = combined)
+            assertEquals(plan, idle.millenniumPlanNotice())
+            assertNull(idle.millenniumReportedFailure())
+            assertEquals("plan_state", idle.millenniumEvidenceKey())
+            assertEquals("plan_state", idle.millenniumNextStep())
+            assertEquals(plan, idle.millenniumCurrentEvidence())
+            assertEquals(plan, sample(reason = plan.copy().append(lookup)).millenniumCurrentEvidence())
+            assertNull(sample(batch = batch(), reason = combined).millenniumPlanNotice())
+            assertNull(sample(enabled = false, reason = combined).millenniumPlanNotice())
+            assertNull(sample(unloaded = true, reason = combined).millenniumPlanNotice())
+            val missing = Component.translatable("gt_shanhai.production.reason.missing")
+            val refused = sample(reason = combined.copy().append(missing))
+            assertEquals("reason", refused.millenniumEvidenceKey())
+            assertEquals("check_reason", refused.millenniumNextStep())
+            assertEquals(missing, refused.millenniumCurrentEvidence())
+        }
+    }
+
+    @Test
     fun stopSyncHintsAndMissingDetailAreNotMachineFailures() {
         val suggestion = Component.translatable("gt_shanhai.multiblock.millennium_stars.ports")
         assertNull(sample(reason = suggestion).millenniumAttention())

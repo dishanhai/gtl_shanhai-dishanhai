@@ -18,15 +18,18 @@ internal class ProductionCanvas(
     private val motion: ProductionMotion
 ) {
     private val font = Minecraft.getInstance().font
+    private val star = style == StellarStyle.STAR
+    private val compact = star && scale < 1f
     private val ink = style.text
     private val accent = style.accent
     private val muted = if (high) ink else style.muted
-    private val line = if (high) muted else style.line
+    private val line = if (!high) style.line else if (star) 0xff8097b7.toInt() else muted
     private var tip: Component? = null
 
     private fun text(b: Box, value: Component, color: Int = ink, em: Int = 11,
                      role: Role = Role.BODY, align: Int = 0) {
-        val size = type.fittedEm(font, value, b.width, role, em, minOf(10,em))
+        val preferred = if (compact && em < 12) em + 1 else em
+        val size = type.fittedEm(font, value, b.width, role, preferred, minOf(10,em))
         val run = type.width(font, value, size, role).coerceAtMost(b.width)
         val left = b.x + (b.width-run) * align / 2
         if (type.draw(g,font,value,left,b.y+(b.height-size)/2,run,size,color,role) &&
@@ -65,20 +68,21 @@ internal class ProductionCanvas(
 
     fun shell(title: Component, name: Component, state: String) {
         // The sky is exposed below the navigation. Reading and editing surfaces have their own backing.
-        if (style == StellarStyle.MINE) {
+        if (!star) {
             val surface = style.surface(high)
             g.fill(0,0,147,180,surface)
             g.fillGradient(0,180,147,267,surface,if (high) surface else 0x0c091020)
             g.fill(0,267,147,342,if (high) surface else 0x0c091020)
             g.fill(147,0,590,342,surface)
         } else {
-            g.fillGradient(0,0,147,180,0xf3091020.toInt(),0xcb091020.toInt())
-            g.fillGradient(0,180,147,267,0xcb091020.toInt(),0x0c091020)
-            g.fill(0,267,147,342,0x0c091020)
-            g.fill(147,0,590,342,if (high) style.base else 0xee091120.toInt())
+            Box(0,0,146,342).plate(g,if (high) style.panel else 0xb511192b.toInt(),line)
+            Box(151,0,439,342).plate(g,if (high) style.base else 0xd40e1628.toInt(),line)
+            g.fillGradient(155,2,586,46,0x382e4467,0x002e4467)
+            g.fill(11,46,135,47,line)
         }
-        g.fill(146,0,147,342,line)
+        if (!star) g.fill(146,0,147,342,line)
         g.fill(165,46,572,47,line)
+        if (star) g.fill(165,46,193,47,accent)
         glyph(if (style == StellarStyle.STAR) "millennium/overview" else "asteria/ring",16,14,22,accent)
         text(Box(45,10,96,30),planText("title"),ink,14,Role.TITLE)
         text(Box(165,7,194,20),title,ink,16,Role.TITLE)
@@ -99,8 +103,10 @@ internal class ProductionCanvas(
         val label = planText(state)
         val w = minOf(79,type.width(font,label,10,Role.LABEL))
         val response = motion.receipt(state)
-        if (response > 0f) Box(440-w,14,w+25,22).plate(g,
-            (color and 0xffffff) or ((response*64).roundToInt() shl 24))
+        if (star || response > 0f) {
+            val opacity = (if (star) 24 else 0) + (response * 64).roundToInt()
+            Box(440-w,14,w+25,22).plate(g,(color and 0xffffff) or (opacity shl 24))
+        }
         glyph(mark,445-w,19,12,color)
         text(Box(461-w,13,w,24),label,color,10,Role.LABEL,2)
     }
@@ -112,7 +118,8 @@ internal class ProductionCanvas(
         val tone = if (active) accent else if (hot) ink else muted
         val weight = motion.rail.weight(b)
         val intensity = light(id,hot)
-        if (active && high) style.selection(g,b,true)
+        if (star && active && high) style.selection(g,b)
+        else if (active && high) style.selection(g,b,true)
         else if (weight > 0f || intensity > 0f)
             b.plate(g,style.tint((35*weight+20*intensity).roundToInt()))
         bevel(b,intensity)
@@ -138,12 +145,14 @@ internal class ProductionCanvas(
         val intensity = if (enabled) light(id,hot) else 0f
         val color = when {
             filled -> style.base
+            star && !enabled -> style.muted
             !enabled -> muted
             hot -> accent
             id == "clear" || id == "reset" -> style.alert
             else -> ink
         }
         val face = when {
+            star && filled && down -> 0xffeda557.toInt()
             filled -> if (down) muted else net.minecraft.util.FastColor.ARGB32.lerp(
                 intensity.coerceAtMost(1f)*.6f, accent, ink)
             down -> style.tint(58)
@@ -151,17 +160,24 @@ internal class ProductionCanvas(
             !enabled -> style.base
             else -> style.panel
         }
-        b.plate(g,face,if (filled) 0 else if (hot) accent else line)
+        val edge = when {
+            filled -> 0
+            hot -> accent
+            star && !enabled -> style.line
+            else -> line
+        }
+        b.plate(g,face,edge)
         bevel(b,maxOf(intensity,if (filled) motion.sheen(7) else 0f),filled)
         val dy = if (down && motion.touch.animatePress) 1 else 0
         val iconOnly = id == "sky"
-        val side = if (icon != null) 14 else 0
+        val side = if (icon != null && (!star || iconOnly || b.width >= 110)) 14 else 0
         val available = b.width-10-if (side==0) 0 else 19
         val em = if (b.height<25) 10 else 12
         val width = if (iconOnly) 0 else minOf(available,type.width(font,label,em,Role.ACTION))
         val start = b.x + (b.width-width-side-if (width>0 && side>0) 5 else 0)/2
-        if (icon != null) glyph(icon,start,b.y+(b.height-side)/2+dy,side,color)
-        if (!iconOnly) text(Box(b.x+5+side,b.y+dy,b.width-10-side,b.height),label,color,em,Role.ACTION,1)
+        if (icon != null && side > 0) glyph(icon,start,b.y+(b.height-side)/2+dy,side,color)
+        val offset = if (star && side > 0) side + 5 else side
+        if (!iconOnly) text(Box(b.x+5+offset,b.y+dy,b.width-10-offset,b.height),label,color,em,Role.ACTION,1)
         if ((hot || focus == id) && iconOnly) tip = label
         if (detail != null && b.contains(mx,my)) tip = detail
         outline(b,id)
@@ -170,16 +186,17 @@ internal class ProductionCanvas(
     fun field(b: Box, id: String, title: Component, value: Component, editable: Boolean, numeric: Boolean) {
         val hot = editable && b.contains(mx,my)
         val chosen = editing == id
+        val hero = b.y == ProductionLayout.content.y
         val intensity = if (editable) light(id,hot) else 0f
         val face = when {
             hot && pressed == id -> style.tint(64)
             chosen || hot -> style.tint(36)
+            star && editable && hero -> 0xfa1d2b43.toInt()
             editable -> 0xff17263e.toInt()
             else -> 0x7c112138
         }
-        b.plate(g,face,if (chosen || hot) accent else if (editable || high) line else 0)
+        b.plate(g,face,if (chosen || hot) accent else if (editable || high && !star) line else 0)
         bevel(b,maxOf(intensity,motion.sheen((b.y-ProductionLayout.content.y)/30)*.72f))
-        val hero = b.y == ProductionLayout.content.y
         val icon = hero && id != "jobGroup"
         val lead = if (icon) 34 else 11
         val room = b.width - lead - if (editable) 26 else 9
@@ -192,10 +209,18 @@ internal class ProductionCanvas(
             }
             glyph(mark,b.x+9,b.y+(b.height-17)/2,17,accent)
         }
-        val fieldInk = if (chosen || id == "excess") style.warm else if (hero) accent else ink
+        val fieldInk = when {
+            chosen || id == "excess" -> style.warm
+            star && (id == "jobGroup" || id == "research" || id == "ratedCwu") -> style.good
+            hero -> accent
+            else -> ink
+        }
         if (b.height>=42) {
             text(Box(b.x+lead,b.y+5,room,14),title,muted,10,Role.LABEL)
-            text(Box(b.x+lead,b.y+19,room,b.height-23),value,fieldInk,if (hero) 14 else 12,Role.ACTION)
+            val area = Box(b.x+lead,b.y+19,room,b.height-23)
+            if (star && hero && type.width(font,value,10,Role.ACTION) > room)
+                paragraph(area,value,fieldInk,11)
+            else text(area,value,fieldInk,if (hero) 14 else 12,Role.ACTION)
         } else {
             val label = minOf(room/2, type.width(font,title,10,Role.LABEL))
             text(Box(b.x+lead,b.y,label,b.height),title,muted,10,Role.LABEL)
@@ -207,7 +232,11 @@ internal class ProductionCanvas(
     }
 
     fun summary(value: Component, valid: Boolean) {
-        text(Box(166,224,405,22),value,if (valid) muted else style.alert)
+        if (star) {
+            val color = if (valid) style.good else style.alert
+            glyph(if (valid) "millennium/recipe" else "millennium/warning",168,229,13,color)
+            text(Box(188,224,384,22),value,if (valid) ink else color)
+        } else text(Box(166,224,405,22),value,if (valid) muted else style.alert)
     }
 
     fun line(b: Box, id: String, title: Component, value: Component, enabled: Boolean, index: Int) {
@@ -221,11 +250,20 @@ internal class ProductionCanvas(
         },if (hot) accent else if (high) line else 0)
         else if (index % 2 == 1) b.plate(g,0x52172942)
         bevel(b,maxOf(if (enabled) light(id,hot) else 0f,motion.sheen(index)*.54f))
-        val split = if (id == "compute" || id == "power") 86 else 155
+        val split = when {
+            id == "compute" || id == "power" -> 86
+            star && (id == "consumer" || id == "wirelessPower") -> 102
+            else -> 155
+        }
         text(Box(b.x+9,b.y,split-14,b.height),title,if (metric) ink else muted,11)
         text(Box(b.x+split,b.y,b.width-split-if (enabled) 29 else 10,b.height),
             value,if (metric) accent else ink,if (metric) 12 else 11,if (metric) Role.ACTION else Role.BODY,2)
-        if (enabled) glyph(if (id.startsWith("remove")) "millennium/close" else "asteria/next",
+        val marker = when {
+            id.startsWith("remove") -> "millennium/close"
+            star && (id == "Reserve" || id == "Limit") -> "millennium/parameters"
+            else -> "asteria/next"
+        }
+        if (enabled) glyph(marker,
             b.right-21,b.y+(b.height-13)/2,13,if (id.startsWith("remove")) style.alert else accent)
         outline(b,id)
     }
@@ -268,9 +306,15 @@ internal class ProductionCanvas(
         bevel(sheet,motion.sheen(0))
         glyph("millennium/verify_input",180,76,22,accent)
         paragraph(Box(213,67,342,40),detail,ink,13)
-        g.fill(179,114,558,115,line)
-        if (parameters != null) paragraph(Box(181,121,376,45),parameters,style.good,11)
-        paragraph(Box(181,172,376,61),note,muted,11)
+        if (star) {
+            g.fill(179,109,558,110,line)
+            if (parameters != null) paragraph(ProductionLayout.reviewParameters,parameters,style.good,10)
+            paragraph(ProductionLayout.reviewNote,note,muted,11)
+        } else {
+            g.fill(179,114,558,115,line)
+            if (parameters != null) paragraph(Box(181,121,376,45),parameters,style.good,11)
+            paragraph(Box(181,172,376,61),note,muted,11)
+        }
     }
 
     fun footer(hint: Component?) {

@@ -8,6 +8,54 @@ import org.lwjgl.glfw.GLFW.*
 class MillenniumLayoutTest {
     private val sizes = listOf(320 to 240, 480 to 270, 640 to 360, 640 to 400, 640 to 480, 720 to 450, 960 to 540)
 
+    @Test fun miningUsesItsOwnRowAndDoesNotStealANumberedShortcutOrATool() {
+        for ((w, h) in sizes + listOf(427 to 240, 540 to 303, 1920 to 1080))
+            for (window in listOf(false, true)) for (fold in listOf(false, true)) {
+                val f = MillenniumLayout(w, h, windowed = window, railFolded = fold)
+                for (progress in listOf(0f, .5f, 1f)) {
+                    val rail = f.railAt(progress)
+                    val numbered = f.tabsAt(rail).toList() + f.quick(rail, 0)
+                    val mining = f.quick(rail, 3)
+                    val research = f.quick(rail, 1)
+                    val upgrade = f.quick(rail, 2)
+                    assertTrue(rail.contains(mining) && mining.width >= 45 && mining.height >= 17)
+                    assertTrue(numbered.all { it.bottom < mining.y })
+                    assertTrue(mining.bottom < research.y && mining.bottom < upgrade.y)
+                    assertTrue(rail.bottom < f.dock.y)
+                    assertEquals(-1, f.hit(mining.x + .5, mining.y + .5, progress > 0f, f.tabsAt(rail)))
+                    if (f.twoColumn) {
+                        assertEquals(research.x, mining.x)
+                        assertTrue(mining.right >= upgrade.right)
+                        assertEquals(research.y, upgrade.y)
+                    }
+                }
+            }
+    }
+
+    @Test fun miningDockRestoresKeyboardFocusWithoutReplayingAnOldClick() {
+        val f = MillenniumLayout(480, 270)
+        val box = f.quick(f.navigation, 3)
+        val dock = MillenniumDock()
+        val title = net.minecraft.network.chat.Component.literal("M")
+        var opens = 0
+        val enter = MillenniumDockAction("rail:mining", title, { opens++ })
+        dock.bind(box, enter)
+        assertEquals(title, dock.step(false))
+        val origin = dock.bookmark(-1)
+        dock.activate()
+        assertEquals(1, opens)
+        dock.restore(origin.second)
+        dock.activate()
+        assertEquals(1, opens)
+        dock.bind(box, enter)
+        assertTrue(dock.focused(box))
+        assertTrue(dock.press(box.x + .5, box.y + .5))
+        dock.cancel()
+        dock.bind(box, enter)
+        dock.release(box.x + .5, box.y + .5)
+        assertEquals(1, opens)
+    }
+
     @Test fun normalAndInsetViewsKeepTwoLabelsAndTwoToolsBelowTheModel() {
         for (height in listOf(360, 400)) {
             val home = MillenniumLayout(640, height)

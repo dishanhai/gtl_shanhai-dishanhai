@@ -1,0 +1,24 @@
+{
+  "type": "gtceu:millennium_engineering",
+  "data": { "euTier": 13 },
+  "duration": 40,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"item":"gt_shanhai:millennium_dock"}},
+      {"content":{"item":"gtceu:computation_receiver_hatch"}},
+      {"content":{"item":"gtceu:opv_machine_hull"}},
+      {"content":{"item":"gtceu:spacetime_hex_wire"}}
+    ],
+    "fluid": [{"content":{"amount":144,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}}]
+  },
+  "outputs": {
+    "item": [{"content":{"item":"gt_shanhai:millennium_miner_hatch"}}]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:millennium_engineering/millennium_miner_hatch",
+    "defaultEnabled": true
+  }]
+}

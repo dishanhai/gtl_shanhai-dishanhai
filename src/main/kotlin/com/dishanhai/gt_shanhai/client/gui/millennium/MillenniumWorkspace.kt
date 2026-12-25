@@ -137,6 +137,7 @@ internal fun Snapshot.millenniumNextStep() = when {
     !enabled() -> "review_control"
     millenniumPowerShortfall() || millenniumReportedFailure() != null || phase() == "waiting" -> "check_reason"
     millenniumOperation() == "working" -> "view_batch"
+    millenniumPlanNotice() != null -> "plan_state"
     millenniumMissedRecipe() && millenniumCatalogReachable() -> "mode_recipes"
     millenniumEmptyIdle() -> "check_idle"
     else -> "view_diagnostics"
@@ -188,7 +189,8 @@ internal fun Snapshot.millenniumSubtitle(compact: Boolean = false): Component {
     }
     val permission = ui(join, state(if (formed()) "formed" else "unformed"), state(if (enabled()) "enabled" else "disabled"))
     val setting = context("mode", mode())
-    val paid = job() ?: return ui(join, permission, setting)
+    val paid = job()
+    if (paid == null || paid.mode() == mode() && mode() in 0..1) return ui(join, permission, setting)
     return ui(join, permission, ui(join, setting, context("batch", paid.mode())))
 }
 
@@ -233,11 +235,12 @@ private typealias Action = Pair<Component, () -> Unit>
 // is advice, never proof of missing stock. The diagnostics page retains its source.
 internal fun Snapshot.millenniumIdleRow(diagnose: () -> Unit): MillenniumWorkspace.Row {
     val failure = millenniumReportedFailure()
-    val hint = failure ?: millenniumLookup() ?: reason() ?: ui("no_detail")
+    val hint = failure ?: millenniumPlanNotice() ?: millenniumLookup() ?: reason() ?: ui("no_detail")
     val notes = if (failure == null) listOf(ui("check_hint"), ui("hint_note")) else listOf(ui("view_evidence_scope"))
     // This row opens diagnosis, unlike the overview's qualified direct catalog shortcut.
     val label = ui(if (failure == null) "check_idle" else "check_reason")
-    return MillenniumWorkspace.Row("job", ui("gt_note"), hint, notes, label to diagnose,
+    val source = if (hint.millenniumPlanSource()) planText("open") else ui("gt_note")
+    return MillenniumWorkspace.Row("job", source, hint, notes, label to diagnose,
         warn = failure != null)
 }
 
@@ -843,6 +846,7 @@ internal class MillenniumWorkspace(
         }
         "review_control" -> ui(step) to { openAt(CONTROL, 0, "enable") }
         "view_batch" -> viewBatch()
+        "plan_state" -> planText("open") to onProduction
         "mode_recipes" -> activeModeCatalog()
         else -> ui(step) to go(DIAGNOSTICS).second
     }
@@ -963,6 +967,7 @@ internal class MillenniumWorkspace(
                 }
                 val issue = warning?.takeUnless { s.millenniumAttention() == "waiting" }
                 val reason = when {
+                    step == "plan_state" -> requireNotNull(s.millenniumPlanNotice())
                     s.millenniumMissedRecipe() -> s.millenniumLookupGuide()
                     issue != null -> issue
                     s.phase() == "waiting" -> s.millenniumCurrentEvidence() ?: if (job == null) read("no_reason") else current
@@ -972,6 +977,7 @@ internal class MillenniumWorkspace(
                 }
                 val label = when {
                     step == "view_batch" -> ui("paid_progress")
+                    step == "plan_state" -> planText("open")
                     issue != null -> ui("reason")
                     s.millenniumMissedRecipe() -> ui("advice")
                     else -> read("operation")
@@ -1414,6 +1420,7 @@ internal class MillenniumWorkspace(
                 if (c.filter == 0 && c.selected == null && !c.lost) c.reset(s.millenniumEvidenceKey())
                 val lookup = s.millenniumLookup()
                 val rejection = s.millenniumReportedFailure()
+                val plan = s.millenniumPlanNotice()
                 val checkingMode = s.millenniumMissedRecipe()
                 val direct = checkingMode && s.millenniumCatalogReachable()
                 val server = ui("server")
@@ -1421,6 +1428,8 @@ internal class MillenniumWorkspace(
                 val evidenceGroups = List(3) { mutableListOf<Row>() }
                 val evidenceLabels = listOf(ui("view_evidence_gt"), ui("view_evidence_state"), ui("view_evidence_next"))
                 banner = when {
+                    rejection != null -> rejection
+                    plan != null -> plan
                     checkingMode -> s.millenniumLookupGuide()
                     warning != null -> warning
                     s.phase() == "pending" -> read("pending")
@@ -1453,6 +1462,11 @@ internal class MillenniumWorkspace(
                 val settings: Action = section(CONTROL) to { openAt(CONTROL, 0, "enable") }
                 val power: Action = section(RESOURCES) to { openAt(RESOURCES, 1, "limit") }
                 val compare: Action = ui("check_io") to { openAt(IO, 3) }
+                if (plan != null) {
+                    val open = planText("open")
+                    check("plan_state", open, plan, server, open to onProduction,
+                        info = listOf(planText("manualSteps")), review = true)
+                }
                 val waiting = s.phase() == "waiting"
                 val catalog = if (s.millenniumCatalogReachable()) activeModeCatalog() else null
                 fun detail(key: String): Action = ui("inspect") to { group(c.filter, key, true) }
@@ -1483,7 +1497,8 @@ internal class MillenniumWorkspace(
                     listOfNotNull(pair(ui("mode"), mode(s.mode())), job?.let { pair(ui("batch_mode"), mode(it.mode())) },
                         s.millenniumCurrentEvidence(includeNote = true)?.let { pair(ui("gt_note"), it) }) + next, waiting || s.phase() == "pending")
                 if (rejection != null)
-                    check("reason", ui("reason"), s.millenniumCurrentEvidence() ?: rejection, gtSource, detail("reason"),
+                    check("reason", ui("reason"), s.millenniumCurrentEvidence() ?: rejection,
+                        if (rejection.millenniumPlanSource()) planText("open") else gtSource, detail("reason"),
                         alert = true, info = listOf(ui("view_evidence_scope")))
                 else if (!checkingMode && (s.reason() != null || waiting))
                     check("reason", ui("gt_note"), s.reason() ?: ui("no_detail"), gtSource, detail("reason"),
@@ -1531,6 +1546,7 @@ internal class MillenniumWorkspace(
                     !s.enabled() -> settings
                     s.millenniumPowerShortfall() -> power
                     rejection != null -> detail("reason")
+                    plan != null -> planText("open") to onProduction
                     waiting && !checkingMode -> detail("operation")
                     s.millenniumNextStep() == "view_batch" -> viewBatch()
                     direct -> catalog
@@ -1558,7 +1574,7 @@ internal class MillenniumWorkspace(
                     add(Row("research", ui("research"), study, info, ui("enter_tree") to onResearch))
                     add(Row("construction", ui("construction"), build, info, ui("view_construction") to onUpgrade))
                     val planning = com.dishanhai.gt_shanhai.client.gui.terminal.planText("open")
-                    add(Row("production", planning, ui("server"), listOf(
+                    add(Row("production", planning, s.millenniumPlanNotice() ?: ui("server"), listOf(
                         com.dishanhai.gt_shanhai.client.gui.terminal.planText("planNote")), planning to onProduction))
                     add(fact("active", ui("batch"), job?.let { if (ratio != null) progress(it) else batch } ?: batch,
                         ui("server"), if (job == null) diagnose else viewBatch(), listOf(batch) + card + next))
@@ -1685,7 +1701,7 @@ internal class MillenniumWorkspace(
             if (live && (clipped || !fit) && box.contains(mx, my)) tip = value
         }
         fun link(box: WorkbenchArea, key: String, action: Action?, hint: Component? = null,
-                 button: WorkbenchArea? = null, filled: Boolean = false) {
+                 button: WorkbenchArea? = null) {
             if (box.height < 8 || box.width < 5) return
             if (live && action != null) dock?.bind(box, MillenniumDockAction("summary:" + key,
                 action.first, action.second, description = hint))
@@ -1693,14 +1709,32 @@ internal class MillenniumWorkspace(
             val down = over && dock?.down(box) == true
             val light = touch.value("summary:$key", over && action != null, down)
             val face = button ?: box
-            if (filled) face.primary(g, over, down, light, opacity)
-            else if (button != null && action != null) face.control(g, over, down, light = light * opacity)
+            if (button != null && action != null) face.control(g, over, down, light = light * opacity)
             else if (action != null) {
                 if (over) box.tab(g, true, down, false)
                 box.reflection(g, light * opacity)
             }
             if (live && dock?.focused(box) == true) TerminalActionStyle.focus(g, face.x, face.y, face.width, face.height, 4f)
-            if (over) tip = hint ?: action?.first
+            if (over && hint != null) tip = hint
+        }
+        fun actionLabel(button: WorkbenchArea, value: Component, icon: String) {
+            val slot = button.inset(2)
+            val width = letters.width(font, value, 10, Role.ACTION)
+            val ink = if (live && (button.contains(mx, my) || dock?.focused(button) == true)) M_GOLD else M_TEXT
+            if (slot.width >= width + 17 && slot.height >= 10) {
+                val left = slot.x + (slot.width - width - 15) / 2
+                TerminalIcons.drawIfPresent(g, "millennium/" + icon, left, slot.y + (slot.height - 10) / 2, 10, fade(ink))
+                label(slot.copy(x = left + 15, width = width + 1), value, ink, 10, Role.ACTION)
+            } else label(slot, value, ink, 10, Role.ACTION, center = true)
+        }
+        fun bar(box: WorkbenchArea, fill: Float, color: Int, advancing: Boolean) {
+            if (box.height < 2) return
+            val y = box.y + (box.height - 2) / 2
+            val width = (box.width * fill).toInt().coerceIn(0, box.width)
+            g.fill(box.x, y, box.right, y + 2, fade(M_RULE))
+            if (width == 0) return
+            g.fill(box.x, y, box.x + width, y + 2, fade(color))
+            if (advancing && opacity >= .95f) instruments.highlight(g, box.x, y, width, 2)
         }
         fun split(box: WorkbenchArea, name: Component, value: Component, tone: Int, number: Boolean = false) {
             val role = if (number) Role.FIGURE else Role.ACTION
@@ -1777,10 +1811,11 @@ internal class MillenniumWorkspace(
             label(cap.copy(x = start, width = width), title, M_TITLE, titleEm, Role.ACTION)
             if (showStat) label(cap.copy(x = end - 3 - stat, width = stat), requireNotNull(suffix), tone, 9, role, right = true)
             val y = cap.y + cap.height / 2
-            g.fill(end + 2, y, end + 9, y + 1, fade(M_GOLD))
+            val foldInk = fade(if (live && cap.contains(mx, my)) M_GOLD else muted)
+            g.fill(end + 2, y, end + 9, y + 1, foldInk)
             val h = box.bottom - cap.bottom
             val cross = (3 - h / 4).coerceAtLeast(0)
-            if (cross > 0) g.fill(end + 5, y - cross, end + 6, y + cross + 1, fade(M_GOLD))
+            if (cross > 0) g.fill(end + 5, y - cross, end + 6, y + cross + 1, foldInk)
             val sweep = instruments.reveal(index)
             if (h > 0) {
                 g.fill(left, cap.bottom - 1, right, cap.bottom, fade(M_RULE))
@@ -1810,11 +1845,12 @@ internal class MillenniumWorkspace(
             }
             live = saved
         }
-        panel(0, ui("stellar_structure"), "parts", null, M_GOOD) { b, button ->
+        val installed = if (unknown == null) techText("grade", gradeNumber(evo.grade)) else null
+        panel(0, ui("stellar_structure"), "parts", installed, if (unknown != null) muted else stellarTint(evo.grade)) { b, button ->
             val room = button.y - b.y
             val gap = if (room >= 29) 3 else 0
             val shielded = evo.star.shielded
-            val safety = ui(if (shielded) "core_safe" else "core_unsafe")
+            val safety = if (shielded) ui("core_safe") else ui("core_radius", MillenniumHazard.HEAT_RADIUS)
             // With one line of room, keep the safety state beside the star instead
             // of squeezing the warning between a heading and a button.
             val inline = unknown == null && room < 23
@@ -1824,13 +1860,14 @@ internal class MillenniumWorkspace(
             val action = part(Geometry.LAYERS.size + 1)
             val heading = unknown ?: stellarName(evo.grade)
             link(star, "core", heading to action.second, unknown ?: evo.star.current())
-            val icon = if (unknown == null && !inline && top >= 15) minOf(36, top - 3, b.width / 4) else 0
+            val icon = if (unknown == null && !inline && top >= 12) minOf(42, top, b.width / 4) else 0
             if (icon > 0 && opacity > .7f)
                 drawMillenniumStar(g, WorkbenchArea(star.x, star.y + (top - icon) / 2, icon, icon), evo.grade)
             val lead = if (icon == 0) 0 else icon + 4
             val text = star.copy(x = b.x + lead, width = star.width - lead)
             val h = if (top >= 23 && unknown == null) top * 55 / 100 else top
-            label(text.copy(height = h), heading, if (shielded) M_GOOD else gold, titleEm + 1, Role.ACTION)
+            label(text.copy(height = h), heading, if (unknown == null) M_TITLE else M_WARN,
+                if (top >= 32) 14 else titleEm + 1, Role.ACTION)
             if (h < top) {
                 val stage = text.copy(y = text.y + h, height = top - h)
                 val grade = gradeName(evo.grade)
@@ -1842,34 +1879,40 @@ internal class MillenniumWorkspace(
                 else b.copy(y = star.bottom, height = (room - top - gap).coerceAtLeast(0))
             val color = if (shielded) M_GOOD else M_WARN
             val message = unknown ?: if (shielded) protection(evo.grade) else ui("core_danger", MillenniumHazard.HEAT_RADIUS)
-            if (note.height >= 9) {
-                g.fill(note.x, note.y, note.right, note.bottom, fade(if (shielded) 0x10e4ecff else 0x2bfa9950))
-                g.fill(note.x, note.y, note.x + 1, note.bottom, fade(color))
+            if (note.height >= 9 && unknown == null) {
+                val badge = note.width >= 96 && note.height >= 11
+                val inset = if (badge) 16 else 4
+                if (badge) TerminalIcons.drawIfPresent(g, if (shielded) "millennium/yes" else "millennium/warning",
+                    note.x + 1, note.y + (note.height - 11) / 2, 11, fade(color))
+                val content = note.copy(x = note.x + inset, width = note.width - inset - 1)
                 val summary = if (inline || shielded &&
-                    letters.width(font, message, 9, Role.BODY) > note.width - 8) safety else message
-                val lines = letters.wrap(font, summary, note.width - 8, 9)
+                    letters.width(font, message, 9, Role.BODY) > content.width) safety else message
+                val lines = letters.wrap(font, summary, content.width, 9)
                 if (lines.size * 11 <= note.height) {
                     val y = note.y + (note.height - lines.size * 11) / 2
-                    lines.forEachIndexed { i, line -> letters.inkRow(g, font, line, note.x + 4, y + i * 11, fade(color), 9) }
-                } else label(note.copy(x = note.x + 4, width = note.width - 6),
-                    safety, color, 9)
+                    lines.forEachIndexed { i, line -> letters.inkRow(g, font, line, content.x, y + i * 11, fade(color), 9) }
+                } else label(content, safety, color, 9)
                 if (live && note.contains(mx, my)) tip = message
             }
             val caption = ui("view_construction")
             link(button, "upgrade", caption to onUpgrade, button = button)
-            label(button.inset(2), caption, M_GOLD, 10, center = true)
+            actionLabel(button, caption, "structure")
         }
         val attention = rows[0]
         val batch = rows[2]
         val job = s.job()
         val state = s.millenniumOperation()
         val operation = read(if (stale) "stale" else state)
-        val fill = batch.fill?.takeUnless { stale || attention.warn || state == "pending" || state == "unavailable" }
-        val jobDetail = geometry.hasDetail(1, if (fill == null) 10 else 14)
-        // Status stays in the header. Only use it for a reading when the compact
-        // layout has no separate line above the action.
+        // A blocked output stops the machine without erasing the paid batch or its last tick.
+        val fill = batch.fill?.takeUnless { stale || state == "pending" || state == "unavailable" }
+        val jobDetail = geometry.hasDetail(1)
         val jobStat = if (job != null && fill != null && !jobDetail) progress(job) else operation
-        panel(1, ui("watch"), "order", jobStat, if (attention.warn) M_WARN else M_GOLD) { b, button ->
+        val jobInk = when {
+            attention.warn -> M_WARN
+            state == "working" -> M_GOOD
+            else -> muted
+        }
+        panel(1, ui("watch"), "order", jobStat, jobInk) { b, button ->
             // The dock owns the recommended step. This card always opens a different,
             // read-only destination and keeps a return path to the same focused control.
             val step = s.millenniumNextStep()
@@ -1879,26 +1922,22 @@ internal class MillenniumWorkspace(
                     section(JOB) to viewBatch().second
                 else -> ui("evidence_action") to { navigate(DIAGNOSTICS, contextual = true) }
             }
-            val evidence = if (attention.warn || job == null) attention else batch
+            val evidence = if (fill == null || job == null) attention else batch
             val reading = pair(evidence.name, evidence.value)
             val hint = pair(action.first, if (feedback == null) reading else ui("batch_line", reading, feedback))
             link(b, "job:" + taskIdentity, action, hint, button = button)
             val detail = b.copy(height = button.y - b.y)
             if (job != null && fill != null) {
-                val twoLines = detail.height >= 28
-                val height = if (twoLines) (detail.height - 4) / 2 else (detail.height - 4).coerceAtLeast(0)
-                if (jobDetail) split(detail.copy(height = height), batch.value, progress(job), M_GOOD, true)
-                val y = detail.y + height
-                val width = (b.width * fill).toInt()
-                if (detail.height >= 2) {
-                    g.fill(b.x, y, b.right, y + 2, fade(M_RULE))
-                    if (width > 0) g.fill(b.x, y, b.x + width, y + 2, fade(M_GOLD))
-                    if (opacity >= .95f) instruments.highlight(g, b.x, y, width, 2)
-                }
+                val track = if (detail.height >= 16) 6 else if (detail.height >= 12) 3 else 0
+                val twoLines = detail.height >= 30
+                val height = (detail.height - track) / if (twoLines) 2 else 1
+                if (jobDetail) split(detail.copy(height = height), batch.value, progress(job), jobInk, true)
+                if (track > 0) bar(detail.copy(y = detail.y + height, height = track), fill, jobInk, state == "working")
                 if (twoLines) {
-                    val bottom = detail.copy(y = y + 3, height = detail.bottom - y - 3)
+                    val bottom = detail.copy(y = detail.y + height + track, height = detail.height - height - track)
                     val fuel = job.millenniumPaidFuel()
                     if (feedback != null) label(bottom, feedback)
+                    else if (attention.warn) label(bottom, attention.value, M_WARN)
                     else if (fuel != null) split(bottom, ui("paid_fuel"), fuel.paidFuelReading(), M_TEXT, true)
                     else label(bottom, mode(job.mode()), muted)
                 }
@@ -1907,24 +1946,33 @@ internal class MillenniumWorkspace(
                     else feedback ?: attention.value.takeUnless { it == operation } ?: rows[1].value
                 label(detail, message, if (attention.warn) M_WARN else M_TEXT)
             }
-            label(button.inset(2), action.first, M_GOLD, 10, center = true)
+            actionLabel(button, action.first, if (job == null) "diagnostics" else "work")
         }
         val count = ui("studies", evo.count, MillenniumTech.nodes().size)
         val ready = if (unknown != null || evo.active || record.access() != "write" || !s.formed() ||
             s.unloaded() || !s.enabled()) null else MillenniumTech.nodes().firstOrNull { tech.status(it.id()) == "ready" }
         // In the idle state the detail row already carries the research count.
         val studyDetail = geometry.hasDetail(2)
+        val active = unknown == null && evo.active
+        val shortage = if (active) evo.shortage() else null
+        val workInk = when {
+            unknown != null || active && !evo.work.running() -> M_WARN
+            active || evo.complete -> M_GOOD
+            else -> gold
+        }
         val studyStat = when {
+            active -> ui("compact_line", evo.state(), ui("percent", 100 * evo.work.ticks() / evo.duration))
             !studyDetail -> unknown ?: count
             unknown != null -> null
-            evo.active || evo.complete || ready != null -> count
+            evo.complete || ready != null -> count
             else -> null
         }
-        panel(2, ui("tech_study"), "cal", studyStat, if (unknown == null) gold else M_WARN) { b, button ->
+        panel(2, ui("tech_study"), "cal", studyStat, workInk) { b, button ->
             val room = button.y - b.y
             val total = MillenniumTech.nodes().size
-            val showCount = unknown == null && room >= 18 && total > 0 && b.width >= total * 3
-            val detail = b.copy(height = room - if (showCount) 6 else 0)
+            val showCount = unknown == null && !active && room >= 18 && total > 0 && b.width >= total * 3
+            val track = if (active && room >= 14 || showCount) minOf(6, room - 10) else 0
+            val detail = b.copy(height = room - track)
             if (showCount) {
                 // Equal segments show the number of completed studies, independent of the order chosen.
                 for (i in 0 until total) {
@@ -1936,15 +1984,36 @@ internal class MillenniumWorkspace(
             }
             if (studyDetail) when {
                 unknown != null -> label(detail, unknown, M_WARN)
-                evo.active -> split(detail, evo.state(), techName(evo.work.node()), gold)
+                active -> {
+                    val node = techName(evo.work.node())
+                    if (shortage == null) {
+                        if (detail.height >= 24) split(detail, node, evo.clock(), workInk, true)
+                        else label(detail, node, M_TITLE, 10, Role.ACTION)
+                    } else {
+                        val work = evo.work
+                        val space = if (detail.height >= 24) detail.height / 2 else 0
+                        if (space > 0) label(detail.copy(height = space), node, M_TITLE, 10, Role.ACTION)
+                        val material = if (work.missing() in evo.materials) wb(work.missing().substringAfterLast('.'))
+                            else Component.translatable(work.missing())
+                        val amount = literal(grouped(work.remaining().toLong()))
+                        split(detail.copy(y = detail.y + space, height = detail.height - space), material, amount, M_WARN, true)
+                    }
+                    if (track > 0) bar(b.copy(y = detail.bottom, height = track), evo.work.fraction(), workInk, evo.work.running())
+                    if (live && b.copy(height = room).contains(mx, my)) tip = pair(node, shortage ?: evo.clock())
+                }
                 ready != null -> split(detail, ui("next_study"), techName(ready.id()), gold)
                 evo.complete -> split(detail, ui("tuning"), techText("profile." + tech.profile()), gold)
                 else -> split(detail, ui("studied"), count, gold, true)
             }
-            val active = unknown == null && evo.active
             val caption = ui(if (active) "build_progress" else "enter_tree")
-            link(button, if (active) "progress" else "tree", caption to if (active) onUpgrade else onResearch, filled = true)
-            label(button.inset(2), caption, M_SURFACE, 10, Role.ACTION, center = true)
+            val description = when {
+                unknown != null -> unknown
+                active -> pair(techName(evo.work.node()), shortage ?: evo.clock())
+                else -> pair(ui("studied"), count)
+            }
+            link(button, if (active) "progress" else "tree", caption to if (active) onUpgrade else onResearch,
+                description, button = button)
+            actionLabel(button, caption, if (active) "clock" else "c1")
         }
         return tip
     }
@@ -2397,7 +2466,7 @@ internal class MillenniumWorkspace(
             if (brief != null) {
                 brief.glass(g, dense = true)
                 val card = brief.inset(pad)
-                val finding = if (data.millenniumMissedRecipe()) data.millenniumLookup() ?: banner else banner
+                val finding = if (data.millenniumEvidenceKey() == "lookup") data.millenniumLookup() ?: banner else banner
                 text(ui("diagnostic_brief"), card.copy(height = 11), M_MUTED, Role.LABEL, 9)
                 text(finding, card.copy(y = card.y + 12, height = 17),
                     if (data.millenniumAttention() == null) M_TITLE else M_WARN, Role.ACTION, 11)

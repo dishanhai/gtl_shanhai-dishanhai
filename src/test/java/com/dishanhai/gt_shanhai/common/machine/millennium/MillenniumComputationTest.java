@@ -1,7 +1,11 @@
 package com.dishanhai.gt_shanhai.common.machine.millennium;
 
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTransmitter.Address;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationNode;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationScheduler;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationSource;
@@ -9,12 +13,59 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumComputation.Route.CLOUD;
 import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumComputation.Route.WIRE;
+import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumComputation.Route.WIRELESS;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MillenniumComputationTest {
+    @Test
+    void pairingRetainsDimensionPositionAndIdentityAndRejectsIncompleteRecords() {
+        var address = new Address(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"),
+                new BlockPos(-300000, -42, 9134), UUID.randomUUID());
+        assertEquals(address, Address.read(address.save()));
+        assertNull(Address.read(null));
+        assertNull(Address.read(new CompoundTag()));
+        for (String key : List.of("Dimension", "Pos", "Id")) {
+            var data = address.save();
+            data.remove(key);
+            assertNull(Address.read(data), key);
+        }
+        var data = address.save();
+        data.putString("Dimension", "Broken dimension");
+        assertNull(Address.read(data));
+    }
+
+    @Test
+    void pairedTransmitterSharesBudgetWithOtherRoutesWithoutLightingTheCable() {
+        var source = new Source(64);
+        var port = new Node(true, source);
+        var wire = new Node(false, port);
+        var pool = new MillenniumComputation.Pool();
+        port.online = false;
+        assertFalse(WIRELESS.draw(port, source::equals, false));
+        connect(pool, WIRELESS, port);
+        assertTrue(pool.providers.isEmpty());
+        port.online = true;
+        assertTrue(WIRELESS.draw(port, source::equals, true));
+        connect(pool, WIRELESS, port);
+        connect(pool, WIRE, wire);
+        connect(pool, CLOUD, new Node(false, source));
+        assertEquals(List.of(source), pool.providers);
+        var scheduler = new ComputationScheduler();
+        scheduler.advance(12);
+        try (var payment = reserve(scheduler, pool, 64)) {
+            assertNotNull(payment);
+            payment.commit();
+        }
+        assertEquals(64, source.used);
+        assertNull(reserve(scheduler, pool, 1));
+        assertEquals(0, wire.transferred);
+        assertEquals(0, port.transferred);
+    }
+
     @Test
     void cloudOnlyOffersDirectTeamProvidersAndStopsAtFirstPayment() {
         var unrelated = new Node(false);

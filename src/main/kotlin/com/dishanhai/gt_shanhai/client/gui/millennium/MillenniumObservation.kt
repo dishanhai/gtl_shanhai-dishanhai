@@ -67,6 +67,12 @@ internal fun MillenniumOpsPage.framing(): MillenniumCameraPose = when (this) {
 internal fun WorkbenchArea.previewZoom(zoom: Float): Float =
     zoom * minOf(1f, width / (minOf(width, height).coerceAtLeast(1) * 1.46f))
 
+// Keep short instructions in the left third of the lens. If even two lines cannot fit,
+// the native hint layout can still use the full row or its timed fallback.
+internal fun MillenniumLayout.stackObservationGesture(textWidth: Int, lineHeight: Int): Boolean =
+    textWidth + 12 > sceneAnchor.width / 3 &&
+        hintSpace(true, 0, navigation).any { it.height >= 12 + 2 * maxOf(10, lineHeight + 1) }
+
 internal val MillenniumOpsPage.hasModel get() =
     this == MillenniumOpsPage.OVERVIEW || this == MillenniumOpsPage.OBSERVATION
 
@@ -148,7 +154,8 @@ internal class ObservationControls(
         (index < builtShells || index >= Geometry.LAYERS.size)
 
     fun installedGrade(grade: Int) {
-        val next = grade.coerceIn(1, Geometry.LAYERS.size)
+        if (grade !in 1..6) return
+        val next = minOf(grade, Geometry.LAYERS.size)
         if (next == builtShells) return
         builtShells = next
         if (held == MODEL || held >= PART && !installed(held - PART)) cancelGesture()
@@ -492,6 +499,7 @@ internal class ObservationControls(
     }
 
     private fun hit(mx: Double, my: Double): Int {
+        if (!mx.isFinite() || !my.isFinite()) return -1
         val layout = body ?: return -1
         if (!observing || layout.deferSheet || layout.notice?.contains(mx, my) == true) return -1
         val clip = visible
@@ -742,7 +750,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     private val failedLabel = text("failed")
     private val retry = text("retry")
 
-    private fun unavailable() = when (previewState) {
+    val cameraNotice: Component get() = when (previewState) {
         "pending" -> pending
         "stale" -> staleLabel
         "unformed" -> unformed
@@ -764,7 +772,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
         }
         val c = controls
         if (!c.ready) {
-            val status = unavailable()
+            val status = cameraNotice
             val safe = c.unavailableArea(layout)
             val hint = if (diagnose) inspectHint else if (status === failedLabel) retry else null
             var size = if (hint != null && safe.height < 24) 9 else 13
@@ -832,7 +840,8 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
             val down = c.held == index && hot
             val enabled = c.enabled(index)
             val action: (() -> Unit)? = if (enabled) ({ c.key(toolbarKeys[index]); Unit }) else null
-            keyboard?.bind(box, MillenniumDockAction("observing-tool:" + index, tips[index], action),
+            val unavailable = if (!c.ready && index in OUT..RESET) cameraNotice else null
+            keyboard?.bind(box, MillenniumDockAction("observing-tool:" + index, tips[index], action, unavailable),
                 pointer = false)
             val light = c.light(index, enabled && hot)
             if (enabled && light > .01f) {
@@ -858,7 +867,7 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                 label(labels[index], box.x + 2, y - 5, box.width - 4, ink, Role.BODY, 10, true)
             if (keyboard?.focused(box) == true)
                 TerminalActionStyle.focus(g, box.x, box.y, box.width, box.height, 5f)
-            if (hot) tooltip = tips[index]
+            if (hot) tooltip = unavailable ?: tips[index]
         }
         val clip = c.visible
         if (clip != null) {
@@ -1020,9 +1029,10 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
                     val textY = y + (step - 9) / 2
                     val badge = WorkbenchArea(keyX - 5, textY - 2, keyWidth + 10, 13)
                     badge.plate(g, tint(0x3b536885), tint(0x66778cab))
-                    label(cameraActions[i], body.x, textY, badge.x - body.x - 4, 9, M_TITLE)
-                    label(key, keyX, textY, keyWidth, 9, M_GOLD, Role.LABEL)
-                    if (my in y until y + step && mx in body.x until body.right) hint = cameraTips[i]
+                    label(cameraActions[i], body.x, textY, badge.x - body.x - 4, 9, if (c.ready) M_TITLE else M_MUTED)
+                    label(key, keyX, textY, keyWidth, 9, if (c.ready) M_GOLD else M_MUTED, Role.LABEL)
+                    if (my in y until y + step && mx in body.x until body.right)
+                        hint = if (c.ready) cameraTips[i] else cameraNotice
                 }
             }
         }
@@ -1110,15 +1120,22 @@ internal class MillenniumObservation(private val machine: MillenniumControllerMa
     }
 
     fun workbench(area: WorkbenchArea, partial: Float, sample: Snapshot?, stale: Boolean,
-                  camera: MillenniumBenchCamera, preview: Int) {
+                  camera: MillenniumBenchCamera, preview: Int): Boolean {
         val liveGrade = sample.liveModelGrade(stale)
         val reduced = MillenniumGlass.reduceMotion
-        val grade = if (preview > 0) preview else liveGrade
+        val grade = when (preview) {
+            0 -> liveGrade
+            in 1..6 -> preview
+            else -> 0
+        }
         val pose = camera.pose(System.nanoTime(), reduced, grade)
-        pass.present(area, pose.yaw, pose.pitch, area.previewZoom(pose.zoom), partial,
+        val available = pass.present(area, pose.yaw, pose.pitch, area.previewZoom(pose.zoom), partial,
             preview == 0 && sample?.millenniumOperation() == "working", reduced, MillenniumGlass.effectiveQuality,
             allowModel = grade > 0, previewGrade = preview, isolate = camera.isolate, liveGrade = liveGrade)
-        previewState = sample.millenniumPreviewState(stale, pass.failed)
+        // A design plate is independent of the host's operating state. Sky alone cannot own a drag.
+        previewState = if (preview != 0 && !available) "failed" else sample.millenniumPreviewState(stale, pass.failed)
+        if (!available) camera.finish(true)
+        return available
     }
 
     /** One presentation before any foreground on all eight pages. No tool or panel owns a camera. */

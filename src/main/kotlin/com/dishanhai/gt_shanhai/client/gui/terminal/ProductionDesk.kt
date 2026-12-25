@@ -6,6 +6,7 @@ import com.dishanhai.gt_shanhai.client.gui.millennium.gradeNumber
 import com.dishanhai.gt_shanhai.client.gui.millennium.millenniumModeName
 import com.dishanhai.gt_shanhai.client.gui.millennium.millenniumWorkLabel
 import com.dishanhai.gt_shanhai.client.gui.millennium.materialName
+import com.dishanhai.gt_shanhai.client.gui.millennium.techText
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes
 import com.dishanhai.gt_shanhai.common.recipe.MillenniumFusionRecipes
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability
@@ -23,8 +24,10 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import com.lowdragmc.lowdraglib.gui.modular.ModularUIGuiContainer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.Tag
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
@@ -121,6 +124,62 @@ internal fun planRecipe(id: String): Component {
         Component.translatable(key) else literal(id)
 }
 
+internal fun ListTag.consumerIndex(address: String): Int {
+    if (address.isEmpty()) return -1
+    return indices.firstOrNull { getCompound(it).getString("Address") == address } ?: -1
+}
+
+/** A live address can keep its identity while another editor changes its allocation. */
+internal class ProductionReceiver(row: CompoundTag) {
+    val address = row.getString("Address")
+    private val reserve = row.getLong("Reserve")
+    private val limit = row.getLong("Limit")
+
+    fun matches(row: CompoundTag) = address == row.getString("Address") &&
+        reserve == row.getLong("Reserve") && limit == row.getLong("Limit")
+
+    fun load(draft: CompoundTag) {
+        draft.putLong("Reserve", reserve)
+        draft.putLong("Limit", limit)
+    }
+}
+
+internal class ProductionReview(val command: CompoundTag, val detail: Component, val revision: Long, val rules: Long) {
+    var stale = false
+        private set
+
+    // A receiver can disappear from the live list without changing the saved rule revision.
+    fun check(view: CompoundTag) {
+        if (stale) return
+        stale = view.getLong("Revision") != revision || view.getLong("Rules") != rules ||
+            command.getString("Action") == "dispatch" &&
+            view.getList("Consumers", Tag.TAG_COMPOUND.toInt()).consumerIndex(command.getString("Address")) < 0
+    }
+}
+
+/** An activation belongs to the layer where it started, through its physical release. */
+internal class ProductionInput {
+    private val actions = intArrayOf(GLFW_KEY_ESCAPE, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE, GLFW_KEY_P)
+    private val down = mutableSetOf<Int>()
+    var pressed = ""
+
+    fun resume(visible: Boolean, held: (Int) -> Boolean) {
+        down.removeIf { !held(it) }
+        if (visible) for (key in actions) if (held(key)) down.add(key)
+    }
+
+    fun repeat(key: Int, visible: Boolean): Boolean {
+        if (key !in actions) return false
+        return if (visible) !down.add(key) else key in down
+    }
+
+    fun keyUp(key: Int) { down.remove(key) }
+
+    fun drag(target: String?) {
+        if (pressed != target) pressed = ""
+    }
+}
+
 internal class ProductionDesk(private val host: ModularUIGuiContainer, private val star: Boolean) {
     private val control = host.modularUI.mainGroup.widgets.filterIsInstance<StellarControl>().singleOrNull()
     private val mining = host.modularUI.mainGroup.widgets.filterIsInstance<AsteriaTelemetry>().singleOrNull()
@@ -138,19 +197,20 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
     private var page = 0
     private var pages = 1
     private var focus = ""
-    private var pressed = ""
+    private val input = ProductionInput()
+    private var resumeKeys = false
     private var editing = ""
     private var digits = ""
     private var pending = -1
+    private var pendingReceiver: String? = null
     private var reply = ""
     private var draft = CompoundTag()
     private var loaded = false
-    private var address = ""
+    private var receiver: ProductionReceiver? = null
     private val history = ArrayDeque<Pair<BigInteger?, Long>>()
     private var sample = Long.MIN_VALUE
     private var skip = false
-    private data class Review(val command: CompoundTag, val detail: Component, val revision: Long, val rules: Long)
-    private var review: Review? = null
+    private var review: ProductionReview? = null
     private data class Hit(val id: String, val box: Box, val label: Component, val action: () -> Unit)
     private val hits = mutableListOf<Hit>()
     var visible = false
@@ -165,28 +225,38 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         if (control == null || visible) return
         loaded = false
         visible = true
+        if (star) resumeInput()
         lastFrame = 0L
         motion = ProductionMotion()
         keyboardFocus = false
         pending = -1
+        pendingReceiver = null
         reply = ""
         review = null
         history.clear()
         sample = Long.MIN_VALUE
-        address = ""
+        receiver = null
         navigate(tabs.first())
         control.watch(true)
         client.narrator.sayNow(planText("title"))
     }
 
-    fun blur() { pressed = "" }
+    private fun resumeInput() {
+        input.resume(visible) { glfwGetKey(client.window.window, it) != GLFW_RELEASE }
+        resumeKeys = false
+    }
+
+    fun blur() {
+        input.pressed = ""
+        resumeKeys = star
+    }
 
     private fun navigate(next: String) {
         tab = next
         if (pending < 0) reply = ""
         page = 0
         editing = ""
-        pressed = ""
+        input.pressed = ""
         focus = ""
         hits.clear()
     }
@@ -206,17 +276,26 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
     }
 
     fun intercept(event: ScreenEvent, ready: Boolean): Boolean {
-        if (!visible || !event.isCancelable) return false
+        if (!event.isCancelable) return false
+        if (star) {
+            if (resumeKeys && ready && event is ScreenEvent.Render.Pre) resumeInput()
+            if (event is ScreenEvent.KeyReleased.Pre) input.keyUp(event.keyCode)
+            if (event is ScreenEvent.KeyPressed.Pre && input.repeat(event.keyCode, visible)) return true
+        }
+        if (!visible) return false
         if (!ready) { blur(); return true }
         when (event) {
             is ScreenEvent.MouseButtonPressed.Pre -> if (event.button == 0) {
                 keyboardFocus = false
-                pressed = hit(event.mouseX, event.mouseY)?.id.orEmpty()
+                input.pressed = hit(event.mouseX, event.mouseY)?.id.orEmpty()
+            }
+            is ScreenEvent.MouseDragged.Pre -> if (star && event.mouseButton == 0) {
+                input.drag(hit(event.mouseX, event.mouseY)?.id)
             }
             is ScreenEvent.MouseButtonReleased.Pre -> {
                 val target = hit(event.mouseX, event.mouseY)
-                val previous = pressed
-                pressed = ""
+                val previous = input.pressed
+                input.pressed = ""
                 if (event.button == 0 && target != null && target.id == previous) activate(target)
             }
             is ScreenEvent.KeyPressed.Pre -> key(event.keyCode, event.modifiers)
@@ -241,6 +320,11 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         }
         focus = hit.id
         if (pending < 0) reply = ""
+        // A second event before repaint must not run callbacks built for the previous draft.
+        if (star) {
+            hits.clear()
+            input.pressed = ""
+        }
         hit.action()
     }
 
@@ -254,6 +338,7 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         }
         editing = ""
         reply = ""
+        if (star) input.pressed = ""
         return true
     }
 
@@ -261,15 +346,18 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         page = (page + delta).coerceIn(0, pages - 1)
         hits.clear()
         focus = ""
-        pressed = ""
+        input.pressed = ""
     }
 
     private fun key(code: Int, mods: Int) {
         keyboardFocus = true
-        if (code == GLFW_KEY_ESCAPE) return back()
+        if (code == GLFW_KEY_ESCAPE) {
+            if (star && input.pressed.isNotEmpty()) input.pressed = "" else back()
+            return
+        }
         if (editing.isNotEmpty()) {
             when (code) {
-                GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> commitNumber()
+                GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> if (commitNumber() && star) hits.clear()
                 GLFW_KEY_BACKSPACE -> {
                     digits = digits.dropLast(1)
                     reply = if (digits.isEmpty() || digits.toLongOrNull() != null) "" else "invalid"
@@ -283,7 +371,10 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
                     digits = pasted?.toString().orEmpty()
                     reply = if (pasted == null) "invalid" else ""
                 }
-                GLFW_KEY_TAB -> if (commitNumber()) step(mods and GLFW_MOD_SHIFT != 0)
+                GLFW_KEY_TAB -> if (commitNumber()) {
+                    step(mods and GLFW_MOD_SHIFT != 0)
+                    if (star) hits.clear()
+                }
             }
             return
         }
@@ -320,16 +411,30 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         val command = CompoundTag()
         command.putString("Action", action)
         command.fill()
-        review = Review(command, detail, view.getLong("Revision"), view.getLong("Rules"))
+        review = ProductionReview(command, detail, view.getLong("Revision"), view.getLong("Rules"))
         hits.clear()
         focus = "cancel"
         client.narrator.sayNow(detail)
     }
 
-    private fun send(request: Review) {
-        val ack = control?.state()?.getInt("Ack")
-        if (ack != null && control.submit(request.command, request.revision, request.rules)) {
-            pending = ack + 1
+    private fun checkReview(request: ProductionReview, view: CompoundTag) {
+        if (!star || request.stale) return
+        request.check(view)
+        if (request.stale) {
+            input.pressed = ""
+            hits.clear()
+            focus = "cancel"
+            client.narrator.sayNow(techText("receipt.stale"))
+        }
+    }
+
+    private fun send(request: ProductionReview) {
+        val view = control?.state()
+        if (view != null) checkReview(request, view)
+        if (request.stale) return
+        if (view != null && control.submit(request.command, request.revision, request.rules)) {
+            pending = view.getInt("Ack") + 1
+            pendingReceiver = request.command.getString("Address").takeIf { star && it.isNotEmpty() }
             reply = "pending"
         } else reply = "rejected"
         review = null
@@ -398,7 +503,7 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
             if (fuel != null) {
                 // Keep the two selectors in place and the per-batch figures in the seventh, full-width field.
                 rows += Row("recipe", planText("grade").append("  ").append(stage), planRecipe(id), run = { choose(false) })
-                rows += Row("jobGroup", planText("fuelGate").append(" · ").append(view.planCwu(fuel)),
+                rows += Row("jobGroup", millenniumWorkLabel("compute_output").append(" · ").append(view.planCwu(fuel)),
                     fuel.gateText(), run = { choose(true) })
                 field("strategyPick", planText(strategy)) { cycle("Strategy", strategies) }
                 line("research", planText("researchWeight", fuel.researchWeight(), fuel.researchPoints(strategy)))
@@ -477,22 +582,37 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         fun dispatch() {
             line("capacity", read("Capacity", " CWU/t"))
             line("shared", read("Shared", " CWU/t"))
+            val list = view.getList("Consumers", Tag.TAG_COMPOUND.toInt())
+            val selected = receiver
+            val index = list.consumerIndex(selected?.address.orEmpty())
+            val changedReceiver = selected != null && (index < 0 || !selected.matches(list.getCompound(index)))
+            if (changedReceiver) {
+                // A missing address or edited rule retires the old input and its pointer capture.
+                receiver = null
+                editing = ""
+                digits = ""
+                focus = ""
+                input.pressed = ""
+                if (pending < 0) {
+                    reply = "invalid"
+                    client.narrator.sayNow(techText("receipt.stale"))
+                }
+            }
             if (!view.contains("Consumers",Tag.TAG_LIST.toInt())) {
                 line("consumer",planText("unknown"))
                 return
             }
-            val list = view.getList("Consumers", 10)
             if (list.isEmpty()) { line("consumer", planText("noDevice")); return }
-            fun select(i: Int) {
-                val row = list.getCompound(i)
-                address = row.getString("Address")
-                draft.putLong("Reserve", row.getLong("Reserve")); draft.putLong("Limit", row.getLong("Limit"))
+            fun select(position: Int) {
+                input.pressed = ""
+                receiver = ProductionReceiver(list.getCompound(position)).also { it.load(draft) }
             }
-            fun index() = (0 until list.size).indexOfFirst { list.getCompound(it).getString("Address") == address }
-            if (index() < 0) select(0)
-            val i = index()
+            val i = index.coerceAtLeast(0)
+            if (receiver == null) select(i)
             val row = list.getCompound(i)
-            field("consumer", literal(address)) { select((i + 1) % list.size) }
+            val address = row.getString("Address")
+            if (list.size == 1) line("consumer", literal(address))
+            else field("consumer", literal(address)) { select((i + 1) % list.size) }
             line("usage", readNumber(row, "Spent").append(" CWU/t  ·  ").append(planText(if (row.getBoolean("Recent")) "recent" else "quiet")))
             number("Reserve")
             number("Limit")
@@ -603,10 +723,17 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
     fun draw(g: GuiGraphics, mx: Int, my: Int, reduced: Boolean, contrast: Boolean) {
         val view = control?.state()
         if (view != null) {
+            review?.let { checkReview(it, view) }
             if (pending >= 0 && view.getInt("Ack") >= pending) {
                 reply = if (view.getBoolean("Accepted")) "accepted" else "rejected"
                 if (reply == "accepted" && !star) loaded = false
-                address = ""
+                val dispatched = pendingReceiver
+                if (dispatched != null && reply == "accepted") {
+                    val consumers = view.getList("Consumers", Tag.TAG_COMPOUND.toInt())
+                    val index = consumers.consumerIndex(dispatched)
+                    receiver = if (index < 0) null else ProductionReceiver(consumers.getCompound(index)).also { it.load(draft) }
+                }
+                pendingReceiver = null
                 pending = -1
                 client.narrator.sayNow(planText(reply))
             }
@@ -632,16 +759,22 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         val pointerX = client.mouseHandler.xpos() * window.guiScaledWidth / window.screenWidth.coerceAtLeast(1)
         val pointerY = client.mouseHandler.ypos() * window.guiScaledHeight / window.screenHeight.coerceAtLeast(1)
         val canvas = ProductionCanvas(g,type,style,scale,(pointerX-x)/scale,(pointerY-y)/scale,
-            high,pressed,if (keyboardFocus) focus else "",editing,motion)
+            high,input.pressed,if (keyboardFocus) focus else "",editing,motion)
         g.pose().pushPose()
         try {
             g.pose().translate(x, y, 370f)
             g.pose().scale(scale, scale, 1f)
             paint(canvas,view,high)
+            if (star && input.pressed.isNotEmpty() && hits.none { it.id == input.pressed }) input.pressed = ""
             g.flush()
         } finally { g.pose().popPose() }
         // Native tooltips use unscaled screen coordinates and their own depth.
-        canvas.tooltip()?.let { g.renderTooltip(client.font,it,mx,my) }
+        canvas.tooltip()?.let { hint ->
+            if (star) {
+                val width = (host.width - 24).coerceIn(1, 300)
+                g.renderTooltip(client.font, client.font.split(hint, width), DefaultTooltipPositioner.INSTANCE, mx, my)
+            } else g.renderTooltip(client.font,hint,mx,my)
+        }
     }
 
     private fun drawSky(g: GuiGraphics, reduced: Boolean, high: Boolean, now: Long) {
@@ -696,6 +829,7 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         val state = when {
             view == null -> "sync"
             !view.getBoolean("Edit") -> "read"
+            question?.stale == true -> "invalid"
             reply.isNotEmpty() -> reply
             else -> "edit"
         }
@@ -733,10 +867,10 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
                 else -> null
             }
             c.review(question.detail,planText(note),parameters)
-            button(ProductionLayout.cancel,"cancel",planText("cancel"),"millennium/cancel") { back() }
-            button(ProductionLayout.confirm,"confirm",planText("confirm"),"millennium/yes",true,
-                view?.getBoolean("Edit")==true && pending<0) { send(question) }
-            c.footer(null)
+            button(ProductionLayout.reviewButton(false,star,key),"cancel",planText("cancel"),"millennium/cancel") { back() }
+            button(ProductionLayout.reviewButton(true,star,key),"confirm",planText("confirm"),"millennium/yes",true,
+                view?.getBoolean("Edit") == true && pending < 0 && !question.stale) { send(question) }
+            c.footer(if (question.stale) techText("receipt.stale") else null)
             return
         }
         if (!high) {
@@ -776,7 +910,11 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
             controls.forEachIndexed { i,row ->
                 val b = ProductionLayout.action(i,controls.size)
                 val label = if (row.id == "loop") row.title.copy().append(" · ").append(row.value) else row.title
-                val main = row.id in listOf("add","apply","start","stop","dispatch")
+                val main = when (row.id) {
+                    "add", "apply", "start", "dispatch" -> true
+                    "stop" -> !star || view.getBoolean("Running")
+                    else -> false
+                }
                 val detail = row.title.copy().append("  ").append(row.value)
                 // The dispatch tab and its submit button share a translation, not a hit target.
                 val id = if (row.id == "dispatch") "applyDispatch" else row.id
@@ -784,6 +922,10 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
                 if (row.run != null) hits += Hit(id,b,detail,row.run)
             }
         }
-        c.footer(planText(if (editing.isNotEmpty()) "typing" else "hint.$tab"))
+        c.footer(when {
+            editing.isNotEmpty() -> planText("typing")
+            tab == "dispatch" && reply == "invalid" -> techText("receipt.stale")
+            else -> planText("hint.$tab")
+        })
     }
 }

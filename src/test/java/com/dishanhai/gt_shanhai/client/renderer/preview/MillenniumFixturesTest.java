@@ -1,6 +1,9 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumGeometry;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumOrbit;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumRing;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -257,6 +260,70 @@ class MillenniumFixturesTest {
             assertEquals(24, lights.size());
             lights.forEach((id, colors) -> assertEquals(EnumSet.of(RED, WHITE), colors));
         }
+    }
+
+    @Test
+    void inclinedBeltAndTrimInterpolateWithinTheirOwnArcAcrossTheAtanSeam() {
+        for (int ring = 0; ring < 2; ring++) {
+            MillenniumOrbitMesh.emit((x, y, z, u, v, layer, face, seed, edge, color) -> {
+                double halfArc = Math.PI / (face < 4 ? MillenniumOrbit.SEGMENTS : 36);
+                double centre = -2 * halfArc * (face < 4 ? seed + .5 : seed);
+                double angle = Math.atan2(z, x);
+                double phase = angle + Math.TAU * Math.floor((centre - angle) / Math.TAU + .5);
+                assertTrue(Math.abs(phase - centre) <= halfArc + 1e-6);
+                assertEquals(Math.cos(8 * angle), Math.cos(8 * phase), 1e-12);
+            }, ring);
+        }
+    }
+
+    private record DroneFrame(Vector3f axis, Vector3f right) {}
+
+    // The two bisector reflections in millennium_ring.vsh, for drone 11 at its neutral patrol angle.
+    private static DroneFrame steer(Vector3f aim, float flight) {
+        float diagonal = (float) Math.sqrt(.5);
+        var axis = new Vector3f(diagonal, -.42f, diagonal).normalize();
+        var right = new Vector3f(0, 1, 0).cross(axis).normalize();
+        var pole = new Vector3f(0, 0, -1);
+        var approach = new Vector3f(aim).fma(aim.length(), pole);
+        if (flight == 0 || approach.lengthSquared() <= 1e-8f) return new DroneFrame(axis, right);
+        var departure = new Vector3f(axis).add(pole).normalize();
+        approach.normalize();
+        var midpoint = new Vector3f(departure).add(approach).normalize();
+        var steer = new Vector3f(departure).lerp(approach, flight).fma(2 * flight * (1 - flight), midpoint).normalize();
+        return new DroneFrame(pole.negate().reflect(steer), right.reflect(departure).reflect(steer));
+    }
+
+    @Test
+    void deployedDroneKeepsItsWingsLevelAcrossTheFormerVerticalCutoff() {
+        var order = new MillenniumWork(1, 2, "g1", 39, 60, "running", 1, "", 0, "off");
+        double advance = (order.constructionFront() - .18) / .68;
+        double az = 11 * Math.PI / 6 - .17 * Math.sin(5 * advance);
+        double radius = 19.8 * Math.sin(advance * Math.PI / 2) + 12;
+        var aim = new Vector3f((float) (radius * Math.cos(az)), (float) (-19.8 * Math.cos(advance * Math.PI / 2)),
+                (float) (radius * Math.sin(az)));
+        var shell = MillenniumGeometry.LAYERS.get(1);
+        var before = steer(shell.orientation(302).transform(new Vector3f(aim)), 1);
+        var after = steer(shell.orientation(302 + 1. / 3).transform(aim), 1);
+        assertTrue(before.axis.dot(after.axis) > .9999f);
+        assertTrue(before.right.dot(after.right) > .9999f);
+    }
+
+    @Test
+    void oppositeHeadingsAndDegenerateAimPreserveARigidDroneFrame() {
+        var patrol = steer(new Vector3f(), 0);
+        assertEquals(patrol, steer(new Vector3f(), .5f));
+        assertEquals(patrol, steer(new Vector3f(0, 0, 1), 1));
+        var opposite = new Vector3f(patrol.axis).negate();
+        var previous = patrol;
+        for (int step = 1; step <= 100; step++) {
+            var frame = steer(opposite, step / 100f);
+            assertEquals(1f, frame.axis.length(), 1e-5f);
+            assertEquals(1f, frame.right.length(), 1e-5f);
+            assertEquals(0f, frame.axis.dot(frame.right), 1e-5f);
+            assertTrue(frame.right.dot(previous.right) > .995f);
+            previous = frame;
+        }
+        assertTrue(previous.axis.distance(opposite) < 1e-5f);
     }
 
     @Test

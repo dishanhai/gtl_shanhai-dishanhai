@@ -24,6 +24,7 @@ import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -50,7 +51,15 @@ public final class MillenniumTelemetry extends Widget {
     public record Snapshot(long tick, boolean formed, boolean enabled, String phase, int mode, boolean canControl,
                            @Nullable Job job, List<Job> recipes, long available, long capacity, long maxVoltage,
                            @Nullable Component reason, @Nullable BlockPos failedPos, boolean unloaded,
-                           List<Port> ports, boolean detailed, boolean complete, Research research) {
+                           List<Port> ports, boolean detailed, boolean complete, Research research, CompoundTag mining) {
+        public Snapshot(long tick, boolean formed, boolean enabled, String phase, int mode, boolean canControl,
+                        @Nullable Job job, List<Job> recipes, long available, long capacity, long maxVoltage,
+                        @Nullable Component reason, @Nullable BlockPos failedPos, boolean unloaded,
+                        List<Port> ports, boolean detailed, boolean complete, Research research) {
+            this(tick, formed, enabled, phase, mode, canControl, job, recipes, available, capacity, maxVoltage,
+                    reason, failedPos, unloaded, ports, detailed, complete, research, new CompoundTag());
+        }
+
         public Snapshot(long tick, boolean formed, boolean enabled, String phase, int mode, boolean canControl,
                         @Nullable Job job, List<Job> recipes, long available, long capacity, long maxVoltage,
                         @Nullable Component reason, @Nullable BlockPos failedPos, boolean unloaded,
@@ -99,6 +108,9 @@ public final class MillenniumTelemetry extends Widget {
 
     private static final int SUBSCRIPTION = 80, DATA = 81, RESEARCH = 82, MAX_PORTS = 8, MAX_SLOTS = 128, MAX_RECIPES = 128;
     private static final int BUILD_REQUEST = 83, BUILD_DATA = 84;
+    private static final int MINING_REQUEST = 85;
+    private int miningIssued, miningAnswered;
+    private String miningResult = "";
     private final MillenniumControllerMachine machine;
     private final MillenniumBuildOrders build;
     private int buildIssued;
@@ -188,6 +200,36 @@ public final class MillenniumTelemetry extends Widget {
         return issued;
     }
 
+    record MiningRequest(int fence, int number, long revision, String action, int value) {
+        boolean valid() {
+            return fence > 0 && number > 0 && revision >= 0 && MillenniumMining.valid(action, value);
+        }
+
+        void write(FriendlyByteBuf out) {
+            out.writeInt(fence).writeInt(number).writeLong(revision);
+            out.writeUtf(action, 12);
+            out.writeInt(value);
+        }
+
+        static @Nullable MiningRequest read(FriendlyByteBuf in) {
+            if (in.readableBytes() < 22 || in.readableBytes() > 33) return null;
+            try {
+                var request = new MiningRequest(in.readInt(), in.readInt(), in.readLong(), in.readUtf(12), in.readInt());
+                return !in.isReadable() && request.valid() ? request : null;
+            } catch (RuntimeException malformed) {
+                return null;
+            }
+        }
+    }
+
+    public int submitMining(String action, int value, long revision) {
+        var request = new MiningRequest(fence, miningIssued + 1, revision, action, value);
+        if (depth == 0 || !request.valid()) return 0;
+        miningIssued = request.number;
+        writeClientAction(MINING_REQUEST, request::write);
+        return miningIssued;
+    }
+
     private boolean bound(ServerPlayer player) {
         var gui = getGui();
         var level = player.serverLevel();
@@ -202,6 +244,14 @@ public final class MillenniumTelemetry extends Widget {
     @Override
     public void handleClientAction(int id, FriendlyByteBuf buf) {
         if (!(getGui().entityPlayer instanceof ServerPlayer player)) return;
+        if (id == MINING_REQUEST) {
+            var request = MiningRequest.read(buf);
+            if (depth == 0 || request == null || request.fence != fence || request.number <= miningAnswered || !bound(player)) return;
+            miningAnswered = request.number;
+            miningResult = machine.mining().command(player, request.action, request.value, request.revision);
+            nextSample = 0;
+            return;
+        }
         if (id == BUILD_REQUEST) {
             int length = buf.readableBytes();
             if (depth == 0 || length != 10 && length != 26 || !bound(player)) return;
@@ -287,9 +337,11 @@ public final class MillenniumTelemetry extends Widget {
     }
 
     private @Nullable Component reason(RecipeLogic logic) {
-        var grid = machine.gridIssue();
-        if (grid != null) return Component.translatable("gt_shanhai.production.reason." + grid);
-        var reasons = new LinkedHashSet<>(logic.getFancyTooltip());
+        var status = machine.planDiagnostic();
+        var plan = status == null ? null : Component.translatable("gt_shanhai.production.reason." + status);
+        var reasons = new LinkedHashSet<Component>();
+        if (plan != null) reasons.add(plan);
+        reasons.addAll(logic.getFancyTooltip());
         if (logic instanceof IRecipeStatus statuses) {
             var working = statuses.getWorkingStatus();
             var recipe = statuses.getRecipeStatus();
@@ -303,7 +355,7 @@ public final class MillenniumTelemetry extends Widget {
             result.append(message.plainCopy());
         }
         // Do not forward large rich-text/hover payloads sent by unrelated integrations.
-        return Component.Serializer.toJson(result).length() <= 1024 ? result : null;
+        return Component.Serializer.toJson(result).length() <= 1024 ? result : plan;
     }
 
     /** One bounded, server-thread observation; no simulated recipes, extraction, network queries or pattern scans. */
@@ -354,7 +406,8 @@ public final class MillenniumTelemetry extends Widget {
                     formed ? machine.getMaxVoltage() : -1, formed ? reason(logic) : null,
                     formed || unloaded ? null : machine.lastFailedPosition(), unloaded, ports, detailed, complete,
                     new Research(machine.archive().current(), machine.activeProductionTech(),
-                            machine.archive().access(player, machine), answered, result, machine.researchView()));
+                            machine.archive().access(player, machine), answered, result, machine.researchView()),
+                    machine.mining().view(player, miningAnswered, miningResult));
         }
 
         private List<Port> ports() {
@@ -386,6 +439,7 @@ public final class MillenniumTelemetry extends Widget {
             var slots = new ArrayList<Slot>();
             var roles = new LinkedHashSet<String>();
             if (MillenniumComputation.TRANSMITTERS.contains(port.getDefinition().getBlock())) roles.add("transmitter");
+            if (port instanceof MillenniumMinerHatch) roles.add("mining");
             for (var handler : part.getRecipeHandlers()) {
                 var cap = handler.getCapability();
                 var io = handler.getHandlerIO();
@@ -562,6 +616,7 @@ public final class MillenniumTelemetry extends Widget {
         b.writeVarInt(state.request);
         b.writeUtf(state.result, 8);
         state.work.write(b);
+        b.writeNbt(s.mining);
     }
 
     private static void writeJob(FriendlyByteBuf b, Job job) {
@@ -589,7 +644,7 @@ public final class MillenniumTelemetry extends Widget {
                             return new Slot(fluid ? "fluid" : "item", in.readBoolean(), in.readUnsignedByte(), id,
                                     in.readVarLong(), in.readVarLong(), in.readNullable(FriendlyByteBuf::readResourceLocation));
                         })), buf.readLong(), buf.readLong(), buf.readLong(), buf.readLong()))), b.readBoolean(), b.readBoolean(),
-                readResearch(b));
+                readResearch(b), java.util.Objects.requireNonNull(b.readNbt()));
     }
 
     private static Research readResearch(FriendlyByteBuf b) {

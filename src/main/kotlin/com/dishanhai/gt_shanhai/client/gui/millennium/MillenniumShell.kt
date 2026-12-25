@@ -112,10 +112,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val stages = MillenniumStageView()
     private val homeCamera = MillenniumBenchCamera()
     private val camera get() = if (upgrading) stages.camera else homeCamera
+    private var cameraReady = false
     private val tree get() = research.visible && !upgrading
     private fun cameraArea() = if (upgrading) MillenniumStageLayout(layout).model else layout.overviewModel
     private fun cameraHit(x: Double, y: Double) =
-        (upgrading || page == 0) && cameraArea().contains(x, y)
+        cameraReady && (upgrading || page == 0) && cameraArea().contains(x, y)
 
     private val motion = MillenniumMotion()
     private val entrance = MillenniumMotion.Entrance()
@@ -203,12 +204,14 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     private val input = MillenniumInput(::open)
     private val view = lazy(LazyThreadSafetyMode.NONE) { MillenniumObservation(machine) }
     private val observation by view
-    fun coversWorld() = !production.visible && !suspended && view.isInitialized() &&
+    fun coversWorld() = !production.visible && !miningDesk.visible && !suspended && view.isInitialized() &&
         observation.coversWindow(client.window.width, client.window.height)
     private val actions = MillenniumActions(machine, host)
     val production = com.dishanhai.gt_shanhai.client.gui.terminal.ProductionDesk(host, true)
     private val research = MillenniumTechBoard(letters, actions)
     private var researchFocus: Pair<Int, String?>? = null
+    private val miningDesk = MillenniumMiningDesk(letters, actions, ::leaveMining)
+    private var miningFocus: Pair<Int, String?>? = null
     private val workspace = MillenniumWorkspace(::navigate, ::command, ::openPort, machine)
     init {
         MillenniumResearchSky.enter(net.minecraft.Util.getMillis())
@@ -284,6 +287,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun cancel(keepView: Boolean = false) {
         stages.cancelDrag()
+        if (miningDesk.visible) {
+            if (keepView) miningDesk.interrupt() else miningDesk.leave()
+        }
+        if (!keepView) miningFocus = null
         input.cancel(keepView)
         navigationOrigin = null
         if (view.isInitialized()) {
@@ -327,6 +334,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val (railFocus, dockFocus) = dock.bookmark(input.focused)
         cancelGesture()
         if (research.visible) research.interrupt()
+        if (miningDesk.visible) miningDesk.interrupt()
         restoreFocus(railFocus to dockFocus)
         heldKey = null
         buttons = 0
@@ -341,6 +349,29 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         reflowRail()
         routes.invalidate()
         MillenniumTechSounds.play("select")
+    }
+
+    private fun canOpenMining() = shown && !suspended && !tree && !upgrading && !readings &&
+        !production.visible && !miningDesk.visible && !input.optionsOpen && !workspace.confirmingChange &&
+        !actions.pending && !actions.stale && actions.snapshot != null && workReady
+
+    private fun openMining() {
+        if (!canOpenMining()) return
+        miningFocus = dock.bookmark(input.focused)
+        workspace.leavePage()
+        cancelGesture()
+        expanded = false
+        cameraReady = false
+        if (view.isInitialized()) observation.pause()
+        miningDesk.open()
+    }
+
+    private fun leaveMining() {
+        miningDesk.leave()
+        cancelGesture()
+        miningFocus?.let(::restoreFocus)
+        miningFocus = null
+        announce = true
     }
 
     private fun openResearch() {
@@ -361,7 +392,8 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         cancelGesture()
         expanded = false
         workspace.leavePage()
-        stages.open(actions.snapshot?.research(), research.selectedNode.takeIf { research.visible })
+        stages.open(actions.snapshot?.research(), research.selectedNode.takeIf { research.visible }, actions.constructionReply)
+        cameraReady = false
         upgrading = true
         reflowRail()
         MillenniumTechSounds.play("select")
@@ -370,6 +402,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     private fun exitPreview() {
         stages.camera.finish(true)
+        cameraReady = false
         upgrading = false
         dock.cancel()
         reflowRail()
@@ -614,6 +647,13 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun press(x: Double, y: Double, button: Int): Boolean {
         val here = inside(x, y)
+        if (miningDesk.visible) {
+            if (!suspended && here && !obscured(x, y) && heldKey == null && buttons == 0) {
+                buttons = 1 shl button
+                miningDesk.press(x, y, button)
+            }
+            return true
+        }
         if (entrance.active) {
             if (!suspended && here && button == GLFW_MOUSE_BUTTON_LEFT && !obscured(x, y)) entrance.requestSkip()
             return true
@@ -664,6 +704,13 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
 
     fun drag(x: Double, y: Double, button: Int): Boolean {
+        if (miningDesk.visible) {
+            if (!suspended && buttons and (1 shl button) != 0) {
+                if (inside(x, y) && !obscured(x, y)) miningDesk.drag(x, y)
+                else miningDesk.drag(-1.0, -1.0)
+            }
+            return true
+        }
         if (buttons and (1 shl button) == 0) return buttons != 0 || inside(x, y)
         if (tree) {
             research.drag(x, y, button)
@@ -681,10 +728,18 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
 
     fun release(x: Double, y: Double, button: Int): Boolean {
         val bit = 1 shl button
+        if (miningDesk.visible) {
+            if (buttons and bit != 0) {
+                buttons = buttons and bit.inv()
+                if (!suspended && inside(x, y) && !obscured(x, y)) miningDesk.release(x, y, button)
+                else miningDesk.release(-1.0, -1.0, button)
+            }
+            return true
+        }
         if (buttons and bit == 0) return buttons != 0 || inside(x, y)
         buttons = buttons and bit.inv()
         if (camera.dragging && button == 0) {
-            camera.finish(!inside(x, y) || obscured(x, y))
+            camera.release(x, y, cameraReady, !inside(x, y) || obscured(x, y))
             return true
         }
         if (tree) {
@@ -723,6 +778,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
 
     fun scroll(x: Double, y: Double, delta: Double): Boolean {
+        if (miningDesk.visible) {
+            if (!suspended && buttons == 0 && inside(x, y) && !obscured(x, y)) miningDesk.scroll(x, y, delta)
+            return true
+        }
         if (entrance.active || windowPanel.moving) return true
         if (!inside(x, y)) return buttons != 0
         if (readings) return true
@@ -778,6 +837,14 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         }
         gestureUntil = 0L
         val escape = key == GLFW_KEY_ESCAPE
+        if (miningDesk.visible) {
+            val back = escape || client.options.keyInventory.matches(key, scan)
+            if (back || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE) heldKey = key
+            if (buttons != 0) {
+                if (back) miningDesk.interrupt()
+            } else miningDesk.key(if (back) GLFW_KEY_ESCAPE else key, modifiers)
+            return
+        }
         if (readings && buttons == 0) {
             when (if (client.options.keyInventory.matches(key, scan)) GLFW_KEY_ESCAPE else key) {
                 GLFW_KEY_ESCAPE, GLFW_KEY_G, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE -> {
@@ -806,13 +873,19 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         }
         if (buttons != 0) return
         val plain = modifiers == 0
+        if (plain && key == GLFW_KEY_M && !matches(MILLENNIUM_DISPLAY, key, scan, modifiers) &&
+            !matches(MILLENNIUM_SKY, key, scan, modifiers) && canOpenMining()) {
+            heldKey = key
+            return openMining()
+        }
         if (plain && key == GLFW_KEY_P && !tree && !upgrading && !input.optionsOpen && !expanded &&
             !workspace.confirmingChange && workReady) return production.open()
         val tab = key == GLFW_KEY_TAB && (plain || modifiers == GLFW_MOD_SHIFT)
         val activate = plain && (key == GLFW_KEY_SPACE || key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
         if (tree) {
+            val toggleReadings = plain && key == GLFW_KEY_G && !research.searching
             research.key(key, modifiers)
-            if (activate) heldKey = key
+            if (activate || toggleReadings) heldKey = key
             return
         }
         if (input.optionsOpen) {
@@ -927,6 +1000,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
     }
     fun keyUp(key: Int) {
         input.keyUp(key)
+        if (miningDesk.visible) miningDesk.keyUp(key)
         if (heldKey != key) return
         heldKey = null
         if (exit && buttons == 0) close()
@@ -942,6 +1016,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val amount = windowPanel.frame(windowed, MillenniumGlass.reduceMotion || suspended, now)
         if (notice != layout.notice || amount != windowAmount) {
             val focus = dock.bookmark(input.focused)
+            if (miningDesk.visible && buttons != 0) miningDesk.drag(-1.0, -1.0)
             cancelGesture()
             windowAmount = amount
             layout = measure()
@@ -960,6 +1035,11 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         val sourcePage = origins.previous?.page
         actions.update(active = shown, detailed = upgrading || research.visible || domain.needsDetails(sourcePage))
         research.observe(suspended)
+        if (miningDesk.visible) {
+            val track = !suspended && !obscured(mx.toDouble(), my.toDouble())
+            miningDesk.draw(g, host.width, host.height, notice, if (track) mx else -1, if (track) my else -1, suspended)
+            return
+        }
         if (tree) {
             val track = !suspended && !obscured(mx.toDouble(), my.toDouble())
             research.draw(g, host.width, host.height, notice, if (track) mx else -1, if (track) my else -1,
@@ -1017,7 +1097,6 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         }
 
         val cover = a.appearance.takeIf { appearancePanel.value > 0f && !a.deferHeader }
-        val frame = MillenniumBenchFrame(a, g, letters, pointerX, pointerY, dock.takeIf { pageReady }, touch, cover)
         fun WorkbenchArea.frameGlass() {
             if (observation.dense) MillenniumGlass.draw(g, this, 4, 0f) else smoke(g)
         }
@@ -1104,12 +1183,16 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
         g.pose().pushPose()
         try {
             // Present the single, live viewport before the first foreground pixel on every page.
+            cameraReady = false
             if (suspended) {
                 if (view.isInitialized()) observation.showPausedBackdrop()
             } else if ((upgrading || page == 0) && sheet) {
-                observation.workbench(if (upgrading) cameraArea() else a.overviewFrame, partial, snapshot, actions.stale,
+                cameraReady = observation.workbench(if (upgrading) cameraArea() else a.overviewFrame, partial, snapshot, actions.stale,
                     camera, if (upgrading) stages.grade else 0)
             } else observation.backdrop(a, partial, phase == "working", snapshot, actions.stale, domain)
+            val cameraNotice = if (!cameraReady && sheet && (upgrading || page == 0)) observation.cameraNotice else null
+            val frame = MillenniumBenchFrame(a, g, letters, pointerX, pointerY, dock.takeIf { pageReady }, touch, cover,
+                cameraReady, cameraNotice)
             val bright = !suspended && !observation.failed && MillenniumSky.effectiveTheme() == 1
             g.pose().translate(0f, 0f, 800f)
             if (suspended) {
@@ -1124,7 +1207,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 val px = if (pageReady && (!railVisible || !rail.contains(x, y))) pointerX else -1
                 val py = if (px >= 0) pointerY else -1
                 if (upgrading) {
-                    stages.draw(frame, snapshot?.research(), actions.stale, actions, ::openResearch, { target, review ->
+                    stages.draw(frame, snapshot?.research(), actions.stale, actions, research.plan, ::openResearch, { target, review ->
                         openResearch()
                         research.focusNode(target)
                         if (review) research.requestNode()
@@ -1298,12 +1381,18 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                     if (heading.contains(x, y)) tooltip = nav.label
                     focus(heading)
                 }
-                val divider = (tiles.last().bottom + a.quick(rail, 1).y) / 2
+                val divider = (tiles.last().bottom + a.quick(rail, 3).y) / 2
                 g.fill(rail.x + 7, divider, rail.right - 7, divider + 1, M_RULE)
+                val miningTitle = pulseText("mining")
+                val miningHint = if (client.options.keyInventory.matches(GLFW_KEY_M, 0) ||
+                    matches(MILLENNIUM_DISPLAY, GLFW_KEY_M, 0, 0) || matches(MILLENNIUM_SKY, GLFW_KEY_M, 0, 0))
+                    miningTitle else pulseText("shortcut", "M")
                 val shortcuts = listOf(
                     MillenniumDockAction("rail:observe", labels.last(), { navigate(MillenniumOpsPage.OBSERVATION) }),
                     MillenniumDockAction("rail:research", millenniumWorkLabel("research"), ::openResearch),
-                    MillenniumDockAction("rail:upgrade", techText("upgrade"), ::upgrade))
+                    MillenniumDockAction("rail:upgrade", techText("upgrade"), ::upgrade),
+                    MillenniumDockAction("rail:mining", miningTitle, if (canOpenMining()) ::openMining else null,
+                        description = miningHint))
                 shortcuts.forEachIndexed { i, shortcut ->
                     val box = a.quick(rail, i)
                     if (obscured(box)) return@forEachIndexed
@@ -1314,21 +1403,27 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                     if (on) box.selectedRail(g, dock.down(box))
                     else if (hover || dock.down(box)) box.control(g, hover, dock.down(box), false, shimmer)
                     else box.reflection(g, shimmer)
-                    val ink = if (on) M_GOLD else if (hover) M_TITLE else M_TEXT
-                    val display = box.width >= 46
-                    val icon = when (i) { 0 -> "star"; 1 -> "chart"; else -> "layers" }
-                    if (i == 0 && !display) {
-                        benchGlyph(g, icon, box.copy(height = 13), 11, ink)
-                        val slot = box.copy(y = box.y + 13, height = box.height - 15)
-                        val title = compactLabels.last()
+                    val ink = if (shortcut.run == null) M_MUTED else if (on) M_GOLD else if (hover) M_TITLE else M_TEXT
+                    val display = box.width >= 46 || i == 3
+                    val icon = when (i) { 0 -> "star"; 1 -> "chart"; 2 -> "layers"; else -> "status_orbit" }
+                    if (!display) {
+                        val slot = box.railCaption()
+                        val top = slot.y - box.y
+                        benchGlyph(g, icon, box.copy(height = top), minOf(11, top - 1), if (i == 1) M_GOLD else ink)
+                        val title = when (i) {
+                            1 -> label("ops_short_research")
+                            2 -> label("ops_short_upgrade")
+                            else -> compactLabels.last()
+                        }
                         text(title, slot, Role.LABEL, ink, true, letters.fittedEm(font, title, slot.width, Role.LABEL, 9, 8))
-                    } else if (display) {
-                        benchGlyph(g, icon, box.copy(x = box.x + 4, width = 13), 11, if (i == 1) M_GOLD else ink)
-                        val cell = box.copy(x = box.x + 19, width = box.width - 21)
-                        text(shortcut.label, cell, Role.BODY, ink,
-                            em = letters.fittedEm(font, shortcut.label, cell.width, Role.BODY, 10, 8))
-                    } else benchGlyph(g, icon, box, minOf(11, box.height - 2), ink)
-                    if (hover) tooltip = shortcut.label
+                    } else {
+                        val cell = box.railSideCaption()
+                        benchGlyph(g, icon, box.copy(width = cell.x - box.x), 11, if (i == 1) M_GOLD else ink)
+                        val title = if (i == 3 && box.width < 64) millenniumWorkLabel("mining") else shortcut.label
+                        text(title, cell, Role.BODY, ink,
+                            em = letters.fittedEm(font, title, cell.width, Role.BODY, 10, 8))
+                    }
+                    if (hover) tooltip = shortcut.description ?: shortcut.label
                     focus(box)
                 }
                 tiles.forEachIndexed { i, cell ->
@@ -1350,8 +1445,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                     val iconInk = if (on || hot == i || MillenniumGlass.reduceTransparency) tint else stellarChrome.muted
                     if (a.twoColumn && cell.width < 46) {
                         // All seven work routes remain visible before expanding.
-                        benchGlyph(g, railIcons[i], cell.copy(height = 13), 11, iconInk)
-                        val slot = cell.copy(y = cell.y + 13, height = cell.height - 15)
+                        val slot = cell.railCaption()
+                        val top = slot.y - cell.y
+                        benchGlyph(g, railIcons[i], cell.copy(height = top), minOf(11, top - 1), iconInk)
                         val title = compactLabels[i]
                         text(title, slot, Role.LABEL, ink, true,
                             letters.fittedEm(font, title, slot.width, Role.LABEL, 9, 8))
@@ -1386,7 +1482,7 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 if (bench) {
                     val buttons = a.commands
                     val task = if (upgrading) observe else workspace.mainTask ?: MillenniumDockAction("waiting", status, null)
-                    button(buttons[0], task, primary = true, bind = pageReady, icon = if (upgrading) "observe" else null)
+                    button(buttons[0], task, primary = !upgrading, bind = pageReady, icon = if (upgrading) "observe" else null)
                     button(buttons[1], readingsAction, bind = pageReady, icon = "data", iconOnly = true)
                     val divider = (buttons[2].right + buttons[3].x) / 2
                     g.fill(divider, buttons[3].y + 4, divider + 1, buttons[3].bottom - 4, M_LINE)
@@ -1547,7 +1643,9 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
             }
             // A deliberate keyboard visit can discover the same gestures without parking a mouse
             // on the icon. Pointer hints win; changing focus, opening a modal or leaving ends it.
-            val keyHint = normal && sheet && observing && !blocked && tooltip == null &&
+            if (observing && buttons != 0) gestureUntil = 0L
+            val keyHint = normal && sheet && observing && observation.ready && !observation.detailsOpen &&
+                !blocked && tooltip == null &&
                 (input.focused == page || input.focused < 0 && !dock.focused) && now < gestureUntil
             if (keyHint) tooltip = gesture
             // A navigation click must not immediately cover the first reading with a tooltip.
@@ -1565,7 +1663,10 @@ internal class MillenniumShell(val machine: MillenniumControllerMachine, val hos
                 } else if (navigation) {
                     val separate = (if (tip === gesture) gestureRows else labels.getOrNull(hot))
                         ?.let { letters.selectedFace(it, Role.BODY) }
-                    if (sheet) a.railHint(g, font, readable, observing, a.hintReadingBottom(domain, workspace.readingBottom),
+                    if (sheet && observing && tip === gesture && separate != null &&
+                        a.stackObservationGesture(font.width(readable), font.lineHeight)) {
+                        a.railHint(g, font, separate, true, 0, readable, now - tooltipAfter, rail)
+                    } else if (sheet) a.railHint(g, font, readable, observing, a.hintReadingBottom(domain, workspace.readingBottom),
                         separate, now - tooltipAfter, rail)
                 } else if (y >= a.dock.y) {
                     // A dock tooltip goes above the controls, not over the paired actions.

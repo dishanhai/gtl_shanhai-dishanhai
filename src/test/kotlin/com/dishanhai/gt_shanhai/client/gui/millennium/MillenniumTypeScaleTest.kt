@@ -59,8 +59,13 @@ class MillenniumTypeScaleTest {
                 assertTrue(em >= floor && em <= box.height && actual <= box.width, "$caption: $actual / $box")
             }
         }
-        for (cell in a.tabs) fit(cell.copy(y = cell.y + 13, height = cell.height - 15), Role.LABEL, 8,
-            "总览", "算力", "介面", "Main", "CWU", "Diag")
+        for (cell in a.tabs + Array(3) { a.quick(a.navigation, it) }) {
+            val slot = cell.railCaption()
+            assertTrue(cell.contains(slot) && slot.y > cell.y)
+            fit(slot, Role.LABEL, 8, "总览", "算力", "介面", "科研", "升级", "Main", "CWU", "Diag")
+        }
+        val mining = a.quick(a.navigation, 3)
+        fit(mining.railSideCaption(), Role.BODY, 8, "挖矿", "挖礦", "Mining")
         fit(a.action.inset(3), Role.BODY, 9, "查看本模式配方", "查看對應介面", "Mode recipes", "View ports")
         for (slot in listOf(a.secondary, a.dockObservation, a.observationInspect, a.dockSettings, a.sky)) {
             assertEquals(slot.height, slot.width)

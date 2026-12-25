@@ -1,0 +1,24 @@
+{
+  "type": "gtceu:millennium_engineering",
+  "data": { "euTier": 13 },
+  "duration": 40,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"item":"gt_shanhai:millennium_signal"}},
+      {"content":{"item":"gtceu:quantum_eye"}},
+      {"content":{"item":"gtceu:normal_optical_pipe"}},
+      {"content":{"item":"minecraft:compass"}}
+    ],
+    "fluid": [{"content":{"amount":144,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}}]
+  },
+  "outputs": {
+    "item": [{"content":{"item":"gt_shanhai:millennium_computation_tuner"}}]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:millennium_engineering/millennium_computation_tuner",
+    "defaultEnabled": true
+  }]
+}

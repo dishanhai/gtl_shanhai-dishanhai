@@ -22,7 +22,7 @@ class MillenniumPortTest {
                     char socket = MillenniumStructure.symbolAt(HOST, front, pos);
                     assertTrue(MillenniumStructure.port(socket));
                     sockets++;
-                    for (char role : "KLMNOPQ".toCharArray()) {
+                    for (char role : "KLMNOPQR".toCharArray()) {
                         assertEquals(role, MillenniumControlPanel.skinRole(socket, role));
                     }
                 }
@@ -33,7 +33,7 @@ class MillenniumPortTest {
 
     @Test
     void controllerDockShellAndClearanceCannotActAsSockets() {
-        for (char cell : "~JBCDEFGHI. ".toCharArray()) {
+        for (char cell : "~JBCDEFGHIR. ".toCharArray()) {
             assertFalse(MillenniumStructure.port(cell));
             assertEquals(' ', MillenniumControlPanel.skinRole(cell, 'K'));
             assertEquals(' ', MillenniumControlPanel.skinRole(cell, 'P'));

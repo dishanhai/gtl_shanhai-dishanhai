@@ -298,11 +298,20 @@ internal class MillenniumActions(
     }
 
     val constructionReply get() = feed?.buildReply()
+    val constructionSubscription get() = subscription
 
     fun construction(action: Int, stage: Int, plan: UUID? = null): Boolean {
         val live = feed?.received() ?: return false
         return controls(research = true) != null && live.research().access() == "write" &&
             feed.received() === live && feed.requestBuild(action, stage, plan)
+    }
+
+    fun submitMining(order: MiningOrder): Int {
+        val current = feed ?: return 0
+        val sample = current.received() ?: return 0
+        if (controls(research = true) == null || current.received() !== sample ||
+            !order.allowed(sample)) return 0
+        return current.submitMining(order.action, order.value, order.revision)
     }
 
     fun submitResearch(proposal: MillenniumProposal): Int {

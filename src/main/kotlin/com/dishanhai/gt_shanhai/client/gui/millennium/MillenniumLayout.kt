@@ -4,6 +4,17 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalViewport
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
 import kotlin.math.roundToInt
 
+/** Keep a full caption row when the icon and the label share a compact navigation tile. */
+internal fun WorkbenchArea.railCaption(): WorkbenchArea {
+    val iconHeight = minOf(13, height - 10)
+    return copy(y = y + iconHeight, height = height - iconHeight - 1)
+}
+
+internal fun WorkbenchArea.railSideCaption(): WorkbenchArea {
+    val shift = if (width < 64) 14 else 19
+    return copy(x = x + shift, width = width - shift - 1)
+}
+
 /** Foreground coordinates are shared by drawing, keyboard focus and pointer hit tests.
  * Never re-fit the scene to a drawer, sheet, navigation change or incoming native toast. */
 internal class MillenniumLayout @JvmOverloads constructor(width: Int, height: Int, val notice: WorkbenchArea? = null,
@@ -84,15 +95,15 @@ internal class MillenniumLayout @JvmOverloads constructor(width: Int, height: In
     private val toolH = if (compact) 22 else view.units(24)
     private val railPages = MillenniumOpsPage.OBSERVATION.ordinal
     private val room = dock.y - firstY - gap
-    val twoColumn = width < 540 || room < 202 || railFolded
+    val twoColumn = width < 540 || room < 220 || railFolded
     private val railHeading = if (twoColumn) 15 else 13
     private val columns = if (twoColumn) 2 else 1
     private val inset = if (twoColumn) 2 else 3
     private val groupGap = if (twoColumn) 3 else 4
     private val rowGap = if (twoColumn) 2 else 1
     private val railWidth = if (twoColumn) 49 else (width * .11f).roundToInt().coerceIn(72, 120)
-    // Eight services followed by research and upgrades. Preferences live in the header.
-    private val rows = 10 / columns
+    // The mining workbench has a full row between the eight numbered routes and the two tools.
+    private val rows = 10 / columns + 1
     private val railTrim = railHeading + 2 * inset + groupGap + (rows - 1) * rowGap
     private val tabHeight = minOf(if (twoColumn) 24 else (height / 24).coerceIn(17, 25),
         (room - railTrim) / rows)
@@ -120,7 +131,11 @@ internal class MillenniumLayout @JvmOverloads constructor(width: Int, height: In
         return WorkbenchArea(x, y + if (i < 8) 0 else groupGap, w, tabHeight)
     }
     private fun tiles(rail: WorkbenchArea) = Array(railPages) { i -> slot(rail, if (twoColumn || i == 0) i else i + 1) }
-    fun quick(rail: WorkbenchArea, index: Int) = slot(rail, if (index == 0 && !twoColumn) 1 else index + 7)
+    fun quick(rail: WorkbenchArea, index: Int) = when (index) {
+        0 -> slot(rail, if (twoColumn) 7 else 1)
+        3 -> slot(rail, 8).copy(width = rail.width - inset * 2)
+        else -> slot(rail, 7 + columns + index)
+    }
     val tabs = tiles(navigation)
     val expandedTabs = if (twoColumn) tiles(expandedRail) else tabs
     fun tabsAt(rail: WorkbenchArea) = when (rail) {

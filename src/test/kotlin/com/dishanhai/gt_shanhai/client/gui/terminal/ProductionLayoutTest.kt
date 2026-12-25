@@ -4,12 +4,133 @@ import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumFuel
 import com.dishanhai.gt_shanhai.client.gui.millennium.compactCwu
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea as Box
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.network.chat.Component
 import java.math.BigInteger
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.lwjgl.glfw.GLFW.*
 
 class ProductionLayoutTest {
     private val layout = ProductionLayout
+
+    @Test fun heldActionsCannotCrossTheProductionDeskBoundary() {
+        val input = ProductionInput()
+        input.resume(true) { it == GLFW_KEY_ENTER || it == GLFW_KEY_P }
+        assertTrue(input.repeat(GLFW_KEY_ENTER, true))
+        assertTrue(input.repeat(GLFW_KEY_P, false))
+        for (key in listOf(GLFW_KEY_ESCAPE, GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER, GLFW_KEY_SPACE)) {
+            input.keyUp(key)
+            assertFalse(input.repeat(key, true))
+            assertTrue(input.repeat(key, true))
+            assertTrue(input.repeat(key, false))
+            input.keyUp(key)
+            assertFalse(input.repeat(key, false))
+        }
+        input.resume(false) { false }
+        assertFalse(input.repeat(GLFW_KEY_P, false))
+        repeat(3) { assertFalse(input.repeat(GLFW_KEY_BACKSPACE, true)) }
+    }
+
+    @Test fun leavingAButtonCancelsThePressEvenWhenThePointerReturns() {
+        val input = ProductionInput()
+        for (outside in listOf(null, "cancel")) {
+            input.pressed = "confirm"
+            input.drag("confirm")
+            assertEquals("confirm", input.pressed)
+            input.drag(outside)
+            input.drag("confirm")
+            assertEquals("", input.pressed)
+        }
+    }
+
+    @Test fun dispatchReviewTracksTheReceiverAcrossReorderingAndExpiresOnDisappearance() {
+        val receivers = ListTag()
+        val first = CompoundTag().apply { putString("Address", "A") }
+        val second = CompoundTag().apply { putString("Address", "B") }
+        receivers.add(first)
+        receivers.add(second)
+        val view = CompoundTag().apply { put("Consumers", receivers) }
+        val command = CompoundTag().apply {
+            putString("Action", "dispatch")
+            putString("Address", "A")
+        }
+        val review = ProductionReview(command, Component.empty(), 0L, 0L)
+        assertEquals(0, receivers.consumerIndex("A"))
+        receivers.remove(first)
+        receivers.add(first)
+        assertEquals(1, receivers.consumerIndex("A"))
+        review.check(view)
+        assertFalse(review.stale)
+        receivers.remove(first)
+        assertEquals(-1, receivers.consumerIndex("A"))
+        assertEquals(0, receivers.consumerIndex("B"))
+        review.check(view)
+        assertTrue(review.stale)
+        receivers.add(first)
+        review.check(view)
+        assertTrue(review.stale)
+    }
+
+    @Test fun reviewRequiresBothServerRevisionsButIgnoresARegularTelemetryUpdate() {
+        for (field in listOf("Revision", "Rules")) {
+            val view = CompoundTag().apply {
+                putLong("Revision", 3L)
+                putLong("Rules", 7L)
+            }
+            val command = CompoundTag().apply { putString("Action", "start") }
+            val review = ProductionReview(command, Component.empty(), 3L, 7L)
+            view.putLong("Tick", 5L)
+            review.check(view)
+            assertFalse(review.stale)
+            view.putLong(field, view.getLong(field) + 1)
+            review.check(view)
+            assertTrue(review.stale, field)
+        }
+    }
+
+    @Test fun changedAllocationsAreReloadedWithoutLosingDraftValuesToUsageUpdates() {
+        val row = CompoundTag().apply {
+            putString("Address", "A")
+            putLong("Reserve", 12L)
+            putLong("Limit", 42L)
+        }
+        val receiver = ProductionReceiver(row)
+        val draft = CompoundTag()
+        receiver.load(draft)
+        assertEquals(12L, draft.getLong("Reserve"))
+        assertEquals(42L, draft.getLong("Limit"))
+        draft.putLong("Reserve", 21L)
+        row.putLong("Spent", 40L)
+        assertTrue(receiver.matches(row))
+        assertEquals(21L, draft.getLong("Reserve"))
+        assertFalse(receiver.matches(row.copy().apply { putString("Address", "B") }))
+        assertFalse(receiver.matches(row.copy().apply { putLong("Limit", 100L) }))
+        row.putLong("Reserve", 33L)
+        assertFalse(receiver.matches(row))
+        ProductionReceiver(row).load(draft)
+        assertEquals(33L, draft.getLong("Reserve"))
+    }
+
+    @Test fun doubleClickOnAnyReviewSourceCannotConfirmOrCancelTheNewReview() {
+        for (action in listOf("add", "strategy", "start", "stop", "clear", "loop", "dispatch", "remove")) {
+            val buttons = listOf(false, true).map { layout.reviewButton(it, true, action) }
+            separate(buttons + layout.reviewParameters + layout.reviewNote)
+            for (button in buttons) {
+                if (action == "remove") {
+                    for (size in 3..layout.capacity(true)) for (i in 0 until size)
+                        assertFalse(button.overlaps(layout.line(i, size, true)))
+                } else {
+                    for (count in 1..4) for (i in 0 until count)
+                        assertFalse(button.overlaps(layout.action(i, count)))
+                }
+            }
+        }
+        for (action in listOf("apply", "reset")) {
+            assertEquals(layout.confirm, layout.reviewButton(true, false, action))
+            assertEquals(layout.cancel, layout.reviewButton(false, false, action))
+        }
+    }
 
     @Test fun historyKeepsThePaidTickSeparateFromTheNextBatchRating() {
         val view = CompoundTag()
@@ -120,6 +241,11 @@ class ProductionLayoutTest {
             val scale = layout.scale(w,h)
             val x = (w - layout.WIDTH*scale)/2
             val y = (h - layout.HEIGHT*scale)/2
+            for (accept in listOf(false, true)) for (action in listOf("remove", "dispatch")) {
+                val target = layout.reviewButton(accept, true, action)
+                assertTrue(x + target.x * scale >= 0 && y + target.y * scale >= 0)
+                assertTrue(x + target.right * scale <= w && y + target.bottom * scale <= h)
+            }
             for (target in targets) {
                 assertTrue(x+target.x*scale >= 0 && x+target.right*scale <= w)
                 assertTrue(y+target.y*scale >= 0 && y+target.bottom*scale <= h)

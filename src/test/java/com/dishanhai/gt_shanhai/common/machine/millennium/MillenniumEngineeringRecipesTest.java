@@ -17,6 +17,8 @@ class MillenniumEngineeringRecipesTest {
     private static final String ENGINEERING = "gtceu:millennium_engineering";
     private static final String ORIGINAL = "suprachronal_assembly_line/millennium_stars/millennium_";
     private static final String MINIATURE = "millennium_engineering/millennium_miniature";
+    private static final String TUNER = "millennium_engineering/millennium_computation_tuner";
+    private static final String MINER = "millennium_engineering/millennium_miner_";
     private static final String RESEARCH = "millennium_synthesis/research_hatch";
     private static final Set<String> RETIRED = Set.of("input_bus", "output_bus", "dynamo", "reagent_hatch", "product_hatch");
 
@@ -43,16 +45,33 @@ class MillenniumEngineeringRecipesTest {
     }
 
     @Test
-    void miniatureUsesEngineeringWhileResearchStillRequiresStellarSynthesis() throws IOException {
+    void miniatureAndTunerUseEngineeringWhileResearchStillRequiresStellarSynthesis() throws IOException {
         engineeringRecipe(MINIATURE, "miniature");
+        engineeringRecipe(TUNER, "computation_tuner");
         var research = read(RESEARCH);
         assertEquals("gtceu:millennium_synthesis", research.get("type").getAsString());
         assertEquals("gt_shanhai:millennium_research_hatch", output(research).get("item").getAsString());
     }
 
     @Test
+    void miningHardwareUsesIndependentEngineeringRecipesWithMatchingItemModels() throws IOException {
+        for (String part : Set.of("hatch", "board")) {
+            var recipe = engineeringRecipe(MINER + part, "miner_" + part);
+            assertEquals(13, recipe.getAsJsonObject("data").get("euTier").getAsInt());
+            assertEquals(503_316_480, energy(recipe));
+            assertEquals(40, recipe.get("duration").getAsInt());
+            var inputs = recipe.getAsJsonObject("inputs");
+            assertEquals(4, inputs.getAsJsonArray("item").size());
+            assertEquals(144, inputs.getAsJsonArray("fluid").get(0).getAsJsonObject()
+                    .getAsJsonObject("content").get("amount").getAsInt());
+            var model = Path.of("src/main/resources/assets/gt_shanhai/models/item/millennium_miner_" + part + ".json");
+            assertTrue(Files.readString(model).contains("/millennium_miner_" + part));
+        }
+    }
+
+    @Test
     void noDuplicateConstructionRouteOrRetiredPortsRemainInRecipes() throws IOException {
-        Set<String> expected = new HashSet<>(Set.of(MINIATURE, RESEARCH));
+        Set<String> expected = new HashSet<>(Set.of(MINIATURE, TUNER, RESEARCH, MINER + "hatch", MINER + "board"));
         for (var batch : MIGRATED) expected.add(ORIGINAL + batch.part());
         Set<String> actual = new HashSet<>();
         try (var paths = Files.walk(RECIPES)) {

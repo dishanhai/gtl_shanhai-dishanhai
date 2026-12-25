@@ -74,11 +74,17 @@ public final class MillenniumArchive {
         work = MillenniumWork.idle(grade(current, legacyRing, creativeGrade), current.profile());
     }
     public MillenniumTech active() { return batch == null ? current : batch; }
+    void advanceRevision() { current = current.revised(); }
     public String job() { return job; }
 
     void begin(String job) {
+        begin(job, current);
+    }
+
+    /** A paid automatic profile belongs to this batch only. Leave manual tuning unchanged. */
+    void begin(String job, MillenniumTech admitted) {
         this.job = current.duration(job) > 0 ? job : "";
-        batch = this.job.isEmpty() ? MillenniumTech.empty() : current;
+        batch = this.job.isEmpty() ? MillenniumTech.empty() : admitted;
         dirty.run();
     }
 

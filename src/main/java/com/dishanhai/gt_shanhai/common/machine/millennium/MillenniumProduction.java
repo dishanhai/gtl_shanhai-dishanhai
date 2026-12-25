@@ -24,15 +24,19 @@ import org.gtlcore.gtlcore.api.recipe.ingredient.LongIngredient;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /** Only validated built-in generators and the three standard synthesis jobs earn research. */
 final class MillenniumProduction {
     static final MillenniumTech BASE = MillenniumTech.empty();
     private static final ResourceLocation GENERATION = new ResourceLocation("gtceu", "millennium_generation");
     private static final ResourceLocation SYNTHESIS = new ResourceLocation("gtceu", "millennium_synthesis");
-    private static final List<ResourceLocation> AUTOMATIC = MillenniumFuel.ALL.stream()
-            .filter(fuel -> fuel.tier() == 1).map(MillenniumFuel::id).toList();
+    static final AutomaticFuels AUTOMATIC = new AutomaticFuels(MillenniumFuel.ALL);
+    private static final List<ResourceLocation> PLASMAS = MillenniumFuel.ALL.stream()
+            .filter(fuel -> !fuel.rod()).map(MillenniumFuel::id).toList();
     private static final List<ResourceLocation> ISOTOPES = List.of(id(SYNTHESIS, "deuterium"), id(SYNTHESIS, "tritium"));
     private static final ResourceLocation HATCH = id(SYNTHESIS, "research_hatch");
     static final List<ResourceLocation> COMPUTE = List.of(id(GENERATION, "compute_helium"),
@@ -46,10 +50,33 @@ final class MillenniumProduction {
 
     static boolean computation(ResourceLocation id) { return id != null && COMPUTE.contains(id); }
     static boolean generator(ResourceLocation id) { return MillenniumFuel.find(id) != null; }
-    static boolean planOnly(ResourceLocation id) {
-        var fuel = MillenniumFuel.find(id);
-        return computation(id) || fuel != null && fuel.tier() > 1;
+    /** Compare the input identity once. Counts, power and current stock do not affect tier precedence. */
+    static final class AutomaticFuels {
+        private final Map<ResourceLocation, MillenniumFuel> fuels = new HashMap<>();
+        private final Map<ResourceLocation, List<MillenniumFuel>> upgrades = new HashMap<>();
+        private final List<ResourceLocation> ids;
+
+        AutomaticFuels(List<MillenniumFuel> catalog) {
+            ids = catalog.stream().map(MillenniumFuel::id).toList();
+            for (var fuel : catalog) {
+                fuels.put(fuel.id(), fuel);
+                var higher = catalog.stream().filter(other -> other.tier() > fuel.tier()
+                        && other.rod() == fuel.rod() && other.ingredient().equals(fuel.ingredient())).toList();
+                if (!higher.isEmpty()) upgrades.put(fuel.id(), higher);
+            }
+        }
+
+        boolean allows(ResourceLocation id, int grade, Predicate<ResourceLocation> registered) {
+            var fuel = fuels.get(id);
+            if (fuel == null) return !computation(id);
+            if (grade < fuel.grade()) return false;
+            for (var higher : upgrades.getOrDefault(id, List.of())) {
+                if (grade >= higher.grade() && registered.test(higher.id())) return false;
+            }
+            return true;
+        }
     }
+
     static boolean synthesis(ResourceLocation id) {
         return id != null && (ISOTOPES.contains(id) || HATCH.equals(id) || MillenniumFusionRecipes.isFusion(id));
     }
@@ -72,13 +99,13 @@ final class MillenniumProduction {
                 ? "gtceu:oxygen_plasma" : "gtceu:helium_plasma";
     }
 
-    // The opt-in computation jobs can occupy the same plasma lookup entry as ordinary generators.
-    static List<ResourceLocation> fallback(ResourceLocation type, MillenniumTech tech) {
-        return GENERATION.equals(type) ? AUTOMATIC : discounted(type, tech);
+    // GTL may expose only one match. A rejected candidate must not hide another usable fuel.
+    static List<ResourceLocation> fallback(ResourceLocation type, MillenniumTech tech, boolean rejected) {
+        return rejected && GENERATION.equals(type) ? AUTOMATIC.ids : discounted(type, tech);
     }
 
     static List<ResourceLocation> discounted(ResourceLocation type, MillenniumTech tech) {
-        if (GENERATION.equals(type) && tech.fuel("helium") < BASE.fuel("helium")) return AUTOMATIC;
+        if (GENERATION.equals(type) && tech.fuel("helium") < BASE.fuel("helium")) return PLASMAS;
         if (SYNTHESIS.equals(type) && tech.fuel("deuterium") < BASE.fuel("deuterium")) return ISOTOPES;
         return List.of();
     }
