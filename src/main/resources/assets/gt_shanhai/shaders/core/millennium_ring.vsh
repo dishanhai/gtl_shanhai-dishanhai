@@ -75,7 +75,7 @@ vec3 polar(float radius, float angle, float height) {
 }
 
 // All placements are in the controller frame. WorkA/B are exactly the rotations of the growing mesh.
-void worksite(float id, float lane, float side, out vec3 target, out vec3 site) {
+void worksite(float id, float lane, float side, out vec3 target, out vec3 site, out vec3 pole) {
     float advance = clamp((Construction.z-.18)/.68,0.,1.);
     if (Construction.y <= 4.) {
         float a = id*PI/6. + side*.17*sin(5.*advance);
@@ -84,6 +84,8 @@ void worksite(float id, float lane, float side, out vec3 target, out vec3 site) 
         vec3 n = radial*sin(theta) - vec3(0.,cos(theta),0.);
         target = mat3(WorkA)*(n*(Fleet.z+1.2));
         site = mat3(WorkA)*(n*(Fleet.z+16.+mod(id,2.)*5.) + radial*12.);
+        // Shells spin about Z. Choose the hemisphere of this half of the fleet.
+        pole = vec3(0.,0.,side);
         return;
     }
     float angle = side*clamp(PI*advance, .06, PI-.04);
@@ -94,6 +96,7 @@ void worksite(float id, float lane, float side, out vec3 target, out vec3 site) 
         float h = top * (shift == 0. ? Fleet.w : 3.);
         target = polar(r,angle,h);
         site = polar(r+14.,angle+side*.083*(shift-1.),h+top*(17.+2.*shift));
+        pole = vec3(0.,top,0.);
     } else {
         // Six machines per inclined belt, distributed over both advancing ends.
         mat3 orbit = top > 0. ? mat3(WorkA) : mat3(WorkB);
@@ -101,6 +104,7 @@ void worksite(float id, float lane, float side, out vec3 target, out vec3 site) 
         float a = angle + side*.034*(shift-1.);
         target = orbit*polar(r+5.*(shift-1.),a,2.);
         site = orbit*polar(r+13.*(shift-1.),a+side*.05,shift == 1. ? -17. : 17.);
+        pole = vec3(0.,shift == 1. ? -1. : 1.,0.);
     }
 }
 
@@ -138,18 +142,33 @@ vec3 fleet(float id) {
     float side = id < 6. ? 1. : -1.;
     float lane = mod(id,6.);
     float t = FixtureMotion.x;
-    float az = -radians(45.+45.*lane+(lane >= 3. ? 45. : 0.))+.34*sin(5.*t+.83*id);
-    vec3 home = polar(138.,az,side*((Construction.x >= 5. ? 12. : 21.)+3.*sin(10.*t+id)));
-    vec3 axis = normalize(polar(1.,az,side*.42));
+    float az = -radians(45.+45.*lane+(lane >= 3. ? 45. : 0.));
+    float patrol = .34*sin(5.*t+.83*id);
+    vec3 home = polar(138.,az+patrol,side*((Construction.x >= 5. ? 12. : 21.)+3.*sin(10.*t+id)));
+    vec3 axis = normalize(polar(1.,az+patrol*(1.-Fleet.x),side*.42));
+    vec3 right = normalize(cross(vec3(0,1,0),axis));
     vec3 body = home;
     vec3 target = home;
     if (Fleet.x > 0.) {
-        vec3 site;
-        worksite(id,lane,side,target,site);
+        vec3 site, pole;
+        worksite(id,lane,side,target,site,pole);
         body = mix(home,site,Fleet.x);
-        axis = normalize(mix(axis, normalize(site-target),Fleet.x)+vec3(.001,0.,0.));
+        // Two reflections carry the entire patrol frame through the same rotation.
+        // Both bisectors face the lane's fixed pole, even for opposite flight headings.
+        vec3 aim = site-target;
+        vec3 approach = aim + length(aim)*pole;
+        if (dot(approach,approach) > 1.e-8) {
+            vec3 departure = normalize(axis+pole);
+            vec3 steer = normalize(approach);
+            if (Fleet.x < 1.) {
+                // Ease long turns through their midpoint instead of snapping through a short chord.
+                vec3 midpoint = normalize(departure+steer);
+                steer = normalize(mix(departure,steer,Fleet.x)+2.*Fleet.x*(1.-Fleet.x)*midpoint);
+            }
+            right = reflect(reflect(right,departure),steer);
+            axis = reflect(-pole,steer);
+        }
     }
-    vec3 right = normalize(cross(abs(axis.y) > .99 ? vec3(1,0,0) : vec3(0,1,0),axis));
     mat3 axes = mat3(right,cross(axis,right),axis);
     edge = .55+.45*Fleet.x;
     if (part == 10) return body + axes*Position*(1.56+.32*Fleet.x);
@@ -222,20 +241,24 @@ void main() {
         model = fixture(model, part, face, id, edge);
     }
     if (Construction.x > 0. && part != 10 && part < 15) {
-        float angle = atan(model.z,model.x);
-        if (part >= 13) orbitPhase = angle;
-        if (Construction.x < (part >= 13 ? 6. : 5.)) {
+        bool orbit = part >= 13;
+        bool trim = orbit && face >= 4;
+        float a = 0.;
+        if (orbit) {
+            // Unwrap around the rigid piece's bearing before interpolating across its triangles.
+            a = trim ? -2.*PI*id/36. : -2.*PI*(id+.5)/192.;
+            float angle = atan(model.z,model.x);
+            orbitPhase = angle + 2.*PI*floor((a-angle)/(2.*PI)+.5);
+        }
+        if (Construction.x < (orbit ? 6. : 5.)) {
             bool latitude = part == 12 && face >= 19;
-            bool orbit = part >= 13;
-            bool trim = orbit && face >= 4;
             // One pivot per actual chord, socket, relay or wing. The service pipes and
             // continuous frames are stationary and receive their current after the track.
-            float a = angle;
             if (part < 5) a = -2.*PI*id/256.;
             else if (part <= 6) a = -radians(45.+90.*id);
             else if (part <= 8) a = -radians(22.5+45.*id);
-            else if (latitude || (orbit && !trim)) a = -2.*PI*(id+.5)/192.;
-            else if (trim) a = -2.*PI*id/36.;
+            else if (latitude) a = -2.*PI*(id+.5)/192.;
+            else if (!orbit) a = atan(model.z,model.x);
             float rank = abs(fract(a/(2.*PI)+.5)-.5)*2.;
             float delay = trim ? .077 : part == 1 || latitude ? .042 : part >= 5 && !orbit ? .073 : 0.;
             float q = (Construction.z-.68*min(1.,rank*.92+delay))/.32;

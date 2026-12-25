@@ -69,7 +69,8 @@ internal class MillenniumWorkHome(area: WorkbenchArea, folded: BooleanArray) {
     val icon = (head - 4).coerceIn(0, 12)
     private val buttonHeight = if (area.height < 160) 14 else minOf(head + 2, 22)
     private val room = (area.height - head * 3 - gap * 2).coerceIn(0, 304)
-    private val weights = intArrayOf(9, 5, 5).apply {
+    // Make room for the live order bar only in the short, full-width KPI layout.
+    private val weights = (if (area.height in 160..199) intArrayOf(8, 5, 6) else intArrayOf(9, 5, 5)).apply {
         for (i in indices) if (folded[i]) this[i] = 0
     }
     val groups = buildList {

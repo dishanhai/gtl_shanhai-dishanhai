@@ -166,15 +166,44 @@ class MillenniumProductionTest {
     }
 
     @Test
+    void onlyHigherUnlockedGeneratorsUsingTheSameInputSuppressAnAutomaticRecipe() {
+        var oxygen = MillenniumFuel.find("oxygen");
+        var upgraded = new MillenniumFuel("oxygen_ii", 2, 320, 12, 0, null, "gtceu:oxygen_plasma");
+        var peer = new MillenniumFuel("oxygen_alternate", 1, 350, 0, 12345, null, "gtceu:oxygen_plasma");
+        var helium = MillenniumFuel.find("helium");
+        var rod = MillenniumFuel.find("draconium_antimatter_fuel_rod");
+        var strongerRod = new MillenniumFuel("draconium_iii", 3, 800, 25, 0, rod.item());
+        var otherRod = MillenniumFuel.find("neutronium_antimatter_fuel_rod");
+        var choices = new AutomaticFuels(List.of(oxygen, upgraded, peer, helium, rod, strongerRod, otherRod));
+        assertNotEquals(oxygen.amount(), upgraded.amount());
+        assertNotEquals(oxygen.rate("standard"), upgraded.rate("standard"));
+        assertTrue(choices.allows(oxygen.id(), 2, id -> true));
+        assertFalse(choices.allows(upgraded.id(), 2, id -> true));
+        assertFalse(choices.allows(oxygen.id(), 3, id -> true));
+        assertFalse(choices.allows(peer.id(), 3, id -> true));
+        assertTrue(choices.allows(upgraded.id(), 3, id -> true));
+        assertTrue(choices.allows(oxygen.id(), 3, id -> !id.equals(upgraded.id())));
+        assertTrue(choices.allows(helium.id(), 6, id -> true));
+        assertTrue(choices.allows(rod.id(), 4, id -> true));
+        assertFalse(choices.allows(rod.id(), 5, id -> true));
+        assertTrue(choices.allows(otherRod.id(), 5, id -> true));
+        assertFalse(choices.allows(COMPUTE.getLast(), 6, id -> true));
+    }
+
+    @Test
     void retryOnlyReducedRecipesInTheSelectedModeAndNeverTheHatch() {
         assertEquals(List.of(), discounted(GENERATION, BASE));
-        var automatic = List.of("helium", "oxygen", "nitrogen", "argon", "iron", "silver", "nickel");
-        assertEquals(automatic, MillenniumProduction.fallback(GENERATION, BASE).stream()
-                .map(id -> identify(GENERATION, id)).toList());
+        var automatic = MillenniumProduction.fallback(GENERATION, BASE, true);
+        assertEquals(28, automatic.size());
+        assertTrue(automatic.contains(MillenniumFuel.find("draconium_antimatter_fuel_rod").id()));
+        assertTrue(automatic.contains(MillenniumFuel.find("chaos").id()));
+        assertTrue(automatic.stream().noneMatch(MillenniumProduction::computation));
         assertEquals(List.of(), discounted(SYNTHESIS, BASE));
         var heat = MillenniumTech.before("g1").research("g1");
-        assertEquals(automatic, discounted(GENERATION, heat).stream()
-                .map(id -> identify(GENERATION, id)).toList());
+        var reduced = discounted(GENERATION, heat);
+        assertEquals(22, reduced.size());
+        assertTrue(reduced.contains(MillenniumFuel.find("mithril").id()));
+        assertFalse(reduced.contains(MillenniumFuel.find("draconium_antimatter_fuel_rod").id()));
         assertEquals(List.of(), discounted(SYNTHESIS, heat));
         assertEquals(List.of(), discounted(SYNTHESIS, MillenniumTech.before("s4")));
         var recycling = MillenniumTech.before("s4").research("s4");

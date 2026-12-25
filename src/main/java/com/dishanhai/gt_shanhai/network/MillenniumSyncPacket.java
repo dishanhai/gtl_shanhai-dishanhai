@@ -16,14 +16,23 @@ import java.util.function.Supplier;
 
 /** One controller change, independent of block-entity tracking range. Null facing removes it. */
 public record MillenniumSyncPacket(ResourceLocation dimension, BlockPos controller, @Nullable Direction front,
-                                    long startTick, MillenniumWork work) {
+                                    long startTick, MillenniumWork work, int pulseStyle) {
+    public MillenniumSyncPacket {
+        if ((pulseStyle & ~127) != 0 || (pulseStyle & 31) > 27) throw new IllegalArgumentException("Invalid pulse style");
+    }
+
+    public MillenniumSyncPacket(ResourceLocation dimension, BlockPos controller, @Nullable Direction front,
+                                long startTick, MillenniumWork work) {
+        this(dimension, controller, front, startTick, work, 0);
+    }
     public MillenniumSyncPacket(ResourceLocation dimension, BlockPos controller, @Nullable Direction front, long startTick) {
         this(dimension, controller, front, startTick, MillenniumWork.idle(5, "off"));
     }
 
     public MillenniumSyncPacket(FriendlyByteBuf buffer) {
         this(buffer.readResourceLocation(), buffer.readBlockPos(),
-                buffer.readNullable(input -> input.readEnum(Direction.class)), buffer.readLong(), MillenniumWork.read(buffer));
+                buffer.readNullable(input -> input.readEnum(Direction.class)), buffer.readLong(), MillenniumWork.read(buffer),
+                buffer.readUnsignedByte());
         if (front != null && !front.getAxis().isHorizontal()) throw new IllegalArgumentException("Vertical shell axis");
     }
 
@@ -33,6 +42,7 @@ public record MillenniumSyncPacket(ResourceLocation dimension, BlockPos controll
         buffer.writeNullable(front, FriendlyByteBuf::writeEnum);
         buffer.writeLong(startTick);
         work.write(buffer);
+        buffer.writeByte(pulseStyle);
     }
 
     public static void handle(MillenniumSyncPacket packet, Supplier<NetworkEvent.Context> context) {

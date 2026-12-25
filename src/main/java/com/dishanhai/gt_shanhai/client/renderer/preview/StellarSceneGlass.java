@@ -93,6 +93,8 @@ public final class StellarSceneGlass implements AutoCloseable {
     // The owner alone resizes, presents and destroys it. Only the blur pyramid belongs here.
     private RenderTarget borrowed;
     private int outputWidth, outputHeight, requestedWidth, requestedHeight, spectrum, blur, tint;
+    private int blurBudget;
+    private BlurSource blurSource;
     private final StellarTargetRetry retry = new StellarTargetRetry();
     private long lastScene;
     private boolean refraction, nativeScene, buffersReady;
@@ -133,9 +135,17 @@ public final class StellarSceneGlass implements AutoCloseable {
     public void drawScene(GuiGraphics g, int width, int height, int pixelBudget, int blur, int tint, boolean refraction,
                           int spectrum, int tier, long now, int fps, boolean refresh, boolean nativeScene,
                           Runnable drawBackground) {
+        drawScene(g, width, height, pixelBudget, pixelBudget, blur, tint, refraction, spectrum, tier, now, fps,
+                refresh, nativeScene, drawBackground);
+    }
+
+    public void drawScene(GuiGraphics g, int width, int height, int pixelBudget, int blurBudget, int blur, int tint,
+                          boolean refraction, int spectrum, int tier, long now, int fps, boolean refresh,
+                          boolean nativeScene, Runnable drawBackground) {
         if (borrowed != null) close();
         boolean blurChanged = (this.blur == 0) != (blur == 0);
-        boolean blurGeometryChanged = this.nativeScene != nativeScene;
+        boolean blurGeometryChanged = this.nativeScene != nativeScene || this.blurBudget != blurBudget;
+        this.blurBudget = blurBudget;
         refresh |= blurChanged || blurGeometryChanged;
         this.blur = blur;
         this.nativeScene = nativeScene;
@@ -238,6 +248,14 @@ public final class StellarSceneGlass implements AutoCloseable {
         return Math.min(1, Math.sqrt(budget / (width * height)));
     }
 
+    record BlurSource(int width, int height) {}
+
+    // Preserve both the blur pyramid and its first tap spacing when capturing a sharper scene.
+    static BlurSource blurSource(int width, int height, int budget) {
+        double scale = pixelScale(width, height, budget);
+        return new BlurSource(Math.max(1, (int) (width * scale)), Math.max(1, (int) (height * scale)));
+    }
+
     private boolean reserve(int width, int height) {
         glGetIntegerv(GL_VIEWPORT, viewport);
         int texture = glGetInteger(GL_TEXTURE_BINDING_2D);
@@ -249,10 +267,11 @@ public final class StellarSceneGlass implements AutoCloseable {
                     if (scene == null) scene = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
                     resize(scene, width, height);
                 }
+                blurSource = borrowed == null ? blurSource(width, height, blurBudget) : new BlurSource(width, height);
                 for (int i = 0; blur > 0 && i < levels.length; i++) {
                     int reduction = (nativeScene ? 1 : 2) + i;
                     if (levels[i] == null) levels[i] = new TextureTarget(1, 1, false, Minecraft.ON_OSX);
-                    resize(levels[i], Math.max(1, width >> reduction), Math.max(1, height >> reduction));
+                    resize(levels[i], Math.max(1, blurSource.width >> reduction), Math.max(1, blurSource.height >> reduction));
                 }
                 if (blur == 0) releaseLevels();
                 return true;
@@ -292,7 +311,8 @@ public final class StellarSceneGlass implements AutoCloseable {
                         levels[i].bindWrite(true);
                         samplers(input, input, input);
                         shader.safeGetUniform("Mode").set(1);
-                        shader.safeGetUniform("Texel").set(1f / input.width, 1f / input.height);
+                        shader.safeGetUniform("Texel").set(1f / (i == 0 ? blurSource.width : input.width),
+                                1f / (i == 0 ? blurSource.height : input.height));
                         quad(IDENTITY, 0, 0, 1, 1);
                         input = levels[i];
                         StarLifterProfile.framebuffer(profile);

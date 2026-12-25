@@ -3,11 +3,14 @@ package com.dishanhai.gt_shanhai.client.gui;
 import com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingPreferences;
 import com.dishanhai.gt_shanhai.config.ShanhaiConfigPaths;
 import com.dishanhai.sh_better_ui.client.api.UiScreen;
+import com.dishanhai.sh_better_ui.client.api.UiFrame;
 import com.dishanhai.sh_better_ui.client.gui.display.GraphicIcon;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiButton;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 import com.dishanhai.sh_better_ui.theme.token.ColorValue;
 import com.dishanhai.sh_common_lib.api.client.announcement.AnnouncementCatalog;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
@@ -52,6 +55,40 @@ public final class AnnouncementEdition {
     public static boolean reader(UiScreen page) {
         var state = pages.get(page);
         return state != null && state.article;
+    }
+
+    public static AnnouncementLayout.Mode mode(UiScreen page) {
+        return AnnouncementLayout.of(AnnouncementPrint.layout(page.width, page.height)).mode();
+    }
+
+    public static int progress(UiScreen page) {
+        if (!reader(page)) return 0;
+        for (var child : page.children()) {
+            if (child instanceof AnnouncementTextAccess text) {
+                return percent(text.gtShanhai$offset(), text.gtShanhai$maxScroll());
+            }
+        }
+        return 0;
+    }
+
+    static int percent(int offset, int max) {
+        return max <= 0 ? 100 : Math.clamp(100L * offset / max, 0, 100);
+    }
+
+    /** Keep the percentage intact when a translated label cannot fit beside the outline title. */
+    static void drawStatus(UiScreen page, UiFrame frame, int left, int right, int y) {
+        int progress = progress(page);
+        boolean done = progress == 100;
+        Component state = Component.translatable(done
+                ? "gui.gt_shanhai.announcement.status.complete"
+                : "gui.gt_shanhai.announcement.status.reading", progress);
+        var font = Minecraft.getInstance().font;
+        if (font.width(state) > right - left) state = Component.literal(progress + "%");
+        int x = right - font.width(state);
+        if (x < left) return;
+        GuiGraphics gui = frame.graphics();
+        gui.drawString(font, state, x, y, done ? CLAY : 0xffd6cabb, false);
+        if (x > left + 8) gui.fill(left, y + 4, x - 8, y + 5, 0x55e9d3ae);
     }
 
     static void follow(UiScreen next) {

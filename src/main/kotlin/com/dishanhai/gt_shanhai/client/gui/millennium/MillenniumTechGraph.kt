@@ -20,6 +20,13 @@ private val oct = polygon(8, PI / 8)
 private val ring = polygon(72)
 private val badge = polygon(16)
 
+// Matte editorial ink for the research board. Cosmic branch hues remain visible,
+// while selection and action feedback share one restrained clay accent.
+internal const val TECH_BASE = 0xff141413.toInt()
+internal const val TECH_PAPER = 0xff191919.toInt()
+internal const val TECH_PANEL = 0xff1f1f1f.toInt()
+internal const val TECH_CLAY = 0xffd97757.toInt()
+
 // 保留旧节点的资源名。星核后的六项使用终端已经提供的独立图标。
 internal fun techIcon(id: String) = "millennium/" + when (id) {
     "g5" -> "orbit"
@@ -111,14 +118,15 @@ private fun Int.opacity(value: Int) = (this and 0xffffff) or (value shl 24)
 internal fun shadeTechBackdrop(g: GuiGraphics, layout: MillenniumTechLayout, bright: Boolean) {
     val box = layout.frame
     // Change the chart's contrast with the sky rather than stepping it on the first frame.
-    val from = if (MillenniumSky.previousTheme() == 1) 140 else 64
-    val to = if (bright) 140 else 64
+    val from = if (MillenniumSky.previousTheme() == 1) 158 else 86
+    val to = if (bright) 158 else 86
     val shade = from + ((to - from) * MillenniumSky.transition()).toInt()
+    val paper = if (MillenniumGlass.reduceTransparency) TECH_PAPER else TECH_BASE
     g.fill(box.x, box.y, box.right, box.bottom,
-        if (MillenniumGlass.reduceTransparency) M_SURFACE else 0x050e1d.opacity(shade))
+        if (MillenniumGlass.reduceTransparency) paper else paper.opacity(shade))
 }
 
-internal val techGold get() = M_GOLD
+internal val techGold get() = TECH_CLAY
 private val dial = polygon(120)
 
 internal fun chartState(tech: MillenniumTech?, work: MillenniumWork?, id: String) = when {
@@ -275,6 +283,25 @@ internal fun drawTechLinks(g: GuiGraphics, layout: MillenniumTechLayout, tech: M
     val lines = ChartLines(g)
     val contrast = MillenniumGlass.reduceTransparency
     wires.chart(layout, lines, contrast)
+    // 旁注仅用细实线和圆点，区别于带方向的依赖路径。
+    for (node in layout.allNodes) {
+        val label = node.callout ?: continue
+        val left = label.right < node.x
+        val end = if (left) label.right + 1.0 else label.x - 1.0
+        val bend = end + if (left) 8.0 else -8.0
+        val y = label.y + label.height * .5
+        val active = node.id == selected
+        val color = when {
+            node !in layout.nodes -> if (contrast) M_MUTED else M_MUTED.opacity(55)
+            active -> M_GOLD
+            contrast -> M_TEXT
+            else -> techColor(node.id[0]).opacity(174)
+        }
+        val pen = if (active || contrast) 1.0 else .65
+        wires.line(node.x.toDouble(), node.y.toDouble(), bend, y, color, pen)
+        wires.line(bend, y, end, y, color, pen)
+        wires.fill(badge, end, y, if (active) 1.7 else 1.05, color)
+    }
     val unit = layout.unit.coerceIn(.32, .78)
     val chain = if (links) MillenniumTech.before(selected).mask() or (MillenniumTech.node(selected)?.bit() ?: 0) else 0
     for (dest in layout.allNodes) {
@@ -290,7 +317,7 @@ internal fun drawTechLinks(g: GuiGraphics, layout: MillenniumTechLayout, tech: M
                 else -> techColor(lane)
             }
             val dim = lane !in layout.lanes
-            val c = color.opacity(when { contrast -> 255; dim -> 36; hot -> 255; met -> 219; else -> 125 })
+            val c = color.opacity(when { contrast -> 255; dim -> 36; hot -> 255; met -> 206; else -> 145 })
             val weight = when {
                 contrast -> if (hot) 1.7 else 1.15
                 hot -> maxOf(1.15, 3 * unit)
@@ -392,16 +419,16 @@ internal fun drawTechLinks(g: GuiGraphics, layout: MillenniumTechLayout, tech: M
         if (node.id == "x") {
             ink.core(lines, x, y, r, light, contrast)
         } else {
-            if (!contrast && !dim && (done || selectedNode)) {
-                val alpha = 79 + ((light?.breath ?: .5) * 43).toInt()
-                lines.glow(x, y, r * 1.96, accent.opacity(alpha))
+            if (!contrast && !dim && (selectedNode || work?.node() == node.id)) {
+                val alpha = 71 + ((light?.breath ?: .5) * 32).toInt()
+                lines.glow(x, y, r * 1.78, accent.opacity(alpha))
             }
             ink.fill(shape, x, y, r, if (contrast) M_SURFACE else 0xff060f22.toInt())
             if (!contrast && !dim) {
                 val face = when {
-                    selectedNode -> 0xff34517b.toInt()
-                    done -> 0xff304255.toInt()
-                    else -> 0xff202e44.toInt()
+                    selectedNode -> 0xff4a526a.toInt()
+                    done -> 0xff304c55.toInt()
+                    else -> 0xff243348.toInt()
                 }
                 ink.fill(shape, x, y, r * .88, 0xff0b1526.toInt())
                 lines.face(shape, x, y, r * .88, face)
@@ -439,8 +466,8 @@ internal fun drawTechLinks(g: GuiGraphics, layout: MillenniumTechLayout, tech: M
                 ink.outline(shape, x, y, r + flash * 4, highlight, 1.9)
             }
         }
-        val bx = x + node.radius * 3 / 4
-        val by = y + node.radius * 2 / 3
+        val bx = node.badgeX.toDouble()
+        val by = node.badgeY.toDouble()
         val br = (r * .48).coerceIn(3.5, 6.4)
         ink.fill(badge, bx, by, br, M_SURFACE)
         when (state) {

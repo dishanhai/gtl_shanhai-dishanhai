@@ -111,6 +111,13 @@ public final class AsteriaTelemetry extends Widget {
 
     private static final int DATA = 80, COMMAND = 81, HISTORY = 8, RECIPES_PER_MODE = 16, MAX_FLOWS = 16;
     private static final List<String> ACTIONS = List.of("pause", "resume", "after", "cancel", "core", "miner");
+    // Separate opt-in widget update: legacy DATA/COMMAND shapes and six original action IDs stay intact.
+    private static final int RESEARCH = 82;
+    private static final int NO_RESEARCH = -2;
+    private int researchMask = NO_RESEARCH, publishedResearch = NO_RESEARCH;
+    private long legacyBase;
+    public int researchMask() { return researchMask; }
+    public long legacyBase() { return legacyBase; }
     private final AsteriaMachine machine;
     private Snapshot received;
     private int issued, answered, revision;
@@ -135,13 +142,18 @@ public final class AsteriaTelemetry extends Widget {
         static @Nullable Request read(FriendlyByteBuf b) {
             if (b.readableBytes() != 9) return null;
             var request = new Request(b.readInt(), b.readInt(), b.readUnsignedByte());
-            return request.number > 0 && request.revision > 0 && request.action < ACTIONS.size() ? request : null;
+            return request.number > 0 && request.revision > 0 && request.action < ACTIONS.size() + AsteriaResearch.NODES.size() ? request : null;
         }
     }
 
     public int submit(String action) {
         if (action == null) return 0;
         int index = ACTIONS.indexOf(action);
+        if (index < 0 && researchMask >= 0) {
+            for (int i = 0; i < AsteriaResearch.NODES.size(); i++) {
+                if (("research:" + AsteriaResearch.NODES.get(i).id()).equals(action)) index = ACTIONS.size() + i;
+            }
+        }
         if (received == null || !received.canControl || index < 0 || revision <= 0 || issued == Integer.MAX_VALUE) return 0;
         var request = new Request(++issued, revision, index);
         writeClientAction(COMMAND, request::write);
@@ -218,7 +230,8 @@ public final class AsteriaTelemetry extends Widget {
         // The revision changes on completion even if GT immediately starts an identical recipe.
         success = published != null && request.revision == revision && bound(player) && canControl(player)
                 && publishedPlan == machine.productionRevision() && published.equals(controls())
-                && apply(ACTIONS.get(request.action));
+                && (request.action < ACTIONS.size() ? apply(ACTIONS.get(request.action))
+                    : publishedResearch == machine.researchMask() && machine.unlockResearch(request.action - ACTIONS.size()));
         if (success) machine.markDirty();
         nextSample = 0;
     }
@@ -235,8 +248,11 @@ public final class AsteriaTelemetry extends Widget {
             return;
         }
         var current = controls();
-        if (!current.equals(published) || publishedPlan != machine.productionRevision()) {
+        int mask = machine.researchMask();
+        boolean changedResearch = mask != publishedResearch;
+        if (changedResearch || !current.equals(published) || publishedPlan != machine.productionRevision()) {
             published = current;
+            publishedResearch = mask;
             publishedPlan = machine.productionRevision();
             revision++;
         }
@@ -245,6 +261,10 @@ public final class AsteriaTelemetry extends Widget {
             // LDLib skips widget updates while JEI owns the screen. Periodically refresh even unchanged catalogs.
             catalog = recipes(player);
             nextCatalog = tick + 100;
+        }
+        if (sendCatalog || changedResearch || legacyBase != machine.legacyParallel()) {
+            legacyBase = machine.legacyParallel();
+            writeUpdateInfo(RESEARCH, b -> b.writeInt(mask).writeLong(legacyBase));
         }
         var snapshot = capture(tick, player, current);
         writeUpdateInfo(DATA, out -> {
@@ -255,6 +275,14 @@ public final class AsteriaTelemetry extends Widget {
 
     @Override
     public void readUpdateInfo(int id, FriendlyByteBuf buf) {
+        if (id == RESEARCH) {
+            researchMask = -1;
+            if (buf.readableBytes() != 12) return;
+            int candidate = buf.readInt();
+            legacyBase = buf.readLong();
+            if (AsteriaResearch.coherent(candidate) && legacyBase > 0) researchMask = candidate;
+            return;
+        }
         if (id != DATA) return;
         revision = buf.readInt();
         received = revision == 0 ? null : read(buf, catalog);

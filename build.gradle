@@ -253,10 +253,35 @@ minecraft {
 def privateSponsorExports = 'assets/gt_shanhai/loading/sponsors*.json'
 tasks.withType(Zip).configureEach { exclude privateSponsorExports }
 
+// Only project the local historical list into the meteor renderer's display schema.
+// Raw exports stay out of both source archives and runtime artifacts.
+def meteorHistoryPath = 'assets/gt_shanhai/loading/meteor_history.json'
+def meteorHistory = layout.buildDirectory.file("generated/meteors/${meteorHistoryPath}")
+def prepareMeteorHistory = tasks.register('prepareMeteorHistory') {
+    def source = file('src/main/resources/assets/gt_shanhai/loading/sponsors.json')
+    inputs.files(source)
+    outputs.file(meteorHistory)
+    doLast {
+        def rows = source.isFile() ? new groovy.json.JsonSlurper().parse(source, 'UTF-8') : []
+        if (!(rows instanceof List)) throw new GradleException('Invalid meteor history')
+        def display = rows.collect { row ->
+            if (!(row instanceof Map) || row.keySet() != ['name', 'dates', 'totalFen', 'tier'].toSet()
+                    || !(row.name instanceof String) || !(row.dates instanceof List)
+                    || !row.dates.every { it instanceof String }
+                    || !(row.totalFen instanceof Integer || row.totalFen instanceof Long)
+                    || !(row.tier in ['tea', 'advanced', 'super', 'max', 'custom', 'unknown'])) {
+                throw new GradleException('Invalid historical meteor fields')
+            }
+            [name: row.name, records: row.dates, totalFen: row.totalFen, tiers: [row.tier], effect: row.tier]
+        }
+        meteorHistory.get().asFile.setText(groovy.json.JsonOutput.toJson(display), 'UTF-8')
+    }
+}
+
 processResources {
     filteringCharset = 'UTF-8'
-    // Historical exports are private. Only the expiring, consent-filtered feed may provide credits.
     exclude privateSponsorExports
+    from(prepareMeteorHistory) { into 'assets/gt_shanhai/loading' }
     // Share the Asteria terminal's original procedural plates, without its HTML or preview images.
     from('design/asteria/GTSH/terminal-v2') {
         include 'firmament.frag', 'eclipse.glsl', 'aurora.glsl', 'spiral.glsl',
@@ -314,7 +339,7 @@ def verifyShanhaiJar = { File artifact, boolean runtime ->
     def zip = new java.util.zip.ZipFile(artifact)
     try {
         if (zip.entries().any { it.name ==~ /assets\/gt_shanhai\/loading\/sponsors[^\/]*\.json/ }) {
-            throw new GradleException("Do not bundle sponsor data")
+            throw new GradleException("Do not bundle raw sponsor exports")
         }
         def leaked = zip.entries().find { entry ->
             def name = entry.name

@@ -118,7 +118,8 @@ internal class StellarWorkbenchScene(private val terminal: StarLifterTerminalVie
                 !reduced && WorkbenchEffect.POINTER_REFLECTION.enabled(), highContrast, now)
         val cap = StellarSceneOption.FRAME_CAP.current()
         val idleCap = if (idleMillis >= 180_000 && (cap == 0 || cap > 30)) 30 else cap
-        glass.drawScene(g, width, height, budget, blur, StellarSceneOption.DENSITY.current(),
+        val sceneBudget = StarLifterTerminalPreview.sceneBudget(view != null, budget)
+        glass.drawScene(g, width, height, sceneBudget, budget, blur, StellarSceneOption.DENSITY.current(),
             !highContrast && rank >= 3 && WorkbenchEffect.GLASS_REFRACTION.enabled(), visual.spectrum(), visual.engineeringTier(), now, idleCap, refresh, true) {
             g.fill(0, 0, width, height, StellarTerminalPresentation.SPACE)
             sky.draw(g, 0, 0, width, height, mx, my, StellarBackgroundRenderer.Page.OBSERVATION, visual, tick, heading,

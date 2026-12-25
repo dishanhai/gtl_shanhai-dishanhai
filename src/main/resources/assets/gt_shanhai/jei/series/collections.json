@@ -68,6 +68,7 @@
         {"id": "shell", "items": ["gt_shanhai:millennium_armor", "gt_shanhai:millennium_rim", "gt_shanhai:millennium_reflector", "gt_shanhai:millennium_joint"]},
         {"id": "control", "items": ["gt_shanhai:millennium_dock", "gt_shanhai:millennium_signal"]},
         {"id": "hatches", "items": ["gt_shanhai:millennium_fuel_hatch", "gt_shanhai:millennium_research_hatch", "gt_shanhai:millennium_transmitter"]},
+        {"id": "mining", "items": ["gt_shanhai:millennium_miner_hatch", "gt_shanhai:millennium_miner_board"]},
         {"id": "model", "items": ["gt_shanhai:millennium_miniature"]}
       ]
     },

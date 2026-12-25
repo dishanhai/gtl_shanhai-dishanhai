@@ -26,6 +26,16 @@ class MillenniumWorkHomeTest {
     }
 
     @Test
+    fun compactHomeShowsTheHeldOrderAndThePaidJobAboveTheirButtons() {
+        val layout = MillenniumLayout(480, 270)
+        val home = MillenniumWorkHome(layout.overviewInfo, BooleanArray(3))
+        assertTrue(home.hasDetail(0, 24))
+        assertTrue(home.hasDetail(1, 12))
+        assertTrue(home.hasDetail(2, 16))
+        assertEquals(layout.overviewInfo.bottom, home.groups.last().bottom)
+    }
+
+    @Test
     fun compactHeadersHaveRoomForStatusWithoutDuplicatingItOnTheButton() {
         val layout = MillenniumLayout(427, 240)
         val home = MillenniumWorkHome(layout.overviewInfo, BooleanArray(3))

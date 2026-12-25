@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+@org.spongepowered.asm.mixin.Pseudo
 @Mixin(targets = "com.dishanhai.sh_common_lib.api.client.announcement.AnnouncementOutline", remap = false)
 abstract class AnnouncementOutlineMixin {
     @Shadow @Final private UiScreen owner;

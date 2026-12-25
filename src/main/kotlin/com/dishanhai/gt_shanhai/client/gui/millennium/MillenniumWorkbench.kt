@@ -67,8 +67,10 @@ internal class MillenniumBenchCamera {
     private var x = 0.0
     private var y = 0.0
     val dragging get() = origin != null
+    fun rotating(reduced: Boolean) = spinning && !reduced
 
     fun begin(mx: Double, my: Double) {
+        if (dragging || !mx.toFloat().isFinite() || !my.toFloat().isFinite()) return
         // Take over the last displayed frame, including an interrupted return or zoom.
         turn.snapTo(1f)
         lens.snapTo(ln(zoom))
@@ -80,12 +82,28 @@ internal class MillenniumBenchCamera {
 
     fun drag(mx: Double, my: Double) {
         val from = origin ?: return
-        yaw = from.yaw + ((mx - x) * .012).toFloat()
-        pitch = (from.pitch + ((my - y) * .012).toFloat()).coerceIn(-1.55f, 1.55f)
+        val nextYaw = from.yaw + ((mx - x) * .012).toFloat()
+        val nextPitch = from.pitch + ((my - y) * .012).toFloat()
+        if (!nextYaw.isFinite() || !nextPitch.isFinite()) return finish(true)
+        yaw = nextYaw
+        pitch = nextPitch.coerceIn(-1.55f, 1.55f)
+    }
+
+    fun release(mx: Double, my: Double, cameraReady: Boolean, cancel: Boolean) {
+        val restore = cancel || !cameraReady
+        if (!restore) drag(mx, my)
+        finish(restore)
     }
 
     fun finish(cancel: Boolean) {
-        if (cancel) origin?.let { yaw = it.yaw; pitch = it.pitch }
+        if (cancel) origin?.let {
+            yaw = it.yaw
+            pitch = it.pitch
+            zoom = it.zoom
+            targetZoom = it.zoom
+            turn.snapTo(1f)
+            lens.snapTo(ln(zoom))
+        }
         origin = null
     }
 
@@ -117,6 +135,7 @@ internal class MillenniumBenchCamera {
     }
 
     fun focus(layer: Int) {
+        if (layer !in 0..4 && layer != 6) return
         // The core's optical scale would crop the full assembly. Ease within the
         // new layer's own framing as soon as its geometry is selected.
         if (layer != isolate) zoom = home.zoom * .84f
@@ -131,12 +150,13 @@ internal class MillenniumBenchCamera {
             val amount = if (turn.running()) turn.sample(t) else 1f
             yaw = if (turn.running()) fromYaw + arc * amount else home.yaw
             pitch = if (turn.running()) fromPitch + (home.pitch - fromPitch) * amount else home.pitch
-        } else if (spinning && !reduced && !dragging && stamp != Long.MIN_VALUE)
+        } else if (rotating(reduced) && !dragging && stamp != Long.MIN_VALUE)
             yaw += (now - stamp).coerceIn(0, 100_000_000L) * 1.7e-10f
         if (reduced) lens.finish() else if (lens.running()) lens.sample(t)
         zoom = if (lens.running()) exp(lens.value()) else targetZoom
         stamp = now
-        if (isolate in 1..4 && isolate > grade) isolate = 0
+        // A missing or stale sample says nothing about which shells are still installed.
+        if (grade in 1..6 && isolate in 1..4 && isolate > grade) isolate = 0
         val scale = when (isolate) {
             6 -> 79f / MillenniumGeometry.CORE_RADIUS
             in 1..4 -> 108f / MillenniumGeometry.LAYERS[isolate - 1].radius()
@@ -183,7 +203,8 @@ internal class MillenniumCameraStrip(area: WorkbenchArea, compact: Boolean, grad
 internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics, val type: TerminalTypography,
                                     val mx: Int, val my: Int, val dock: MillenniumDock?,
                                     private val touch: MillenniumMotion.Touch? = null,
-                                    private val cover: WorkbenchArea? = null) {
+                                    private val cover: WorkbenchArea? = null,
+                                    val cameraReady: Boolean = true, val cameraNotice: Component? = null) {
     val font = Minecraft.getInstance().font
     var hint: Component? = null
     val compact = !a.sideBySide
@@ -298,6 +319,24 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
         val strip = MillenniumCameraStrip(area, compact, grade, upgrade)
         val h = strip.side
         if (!area.contains(strip.tools)) return
+        if (!cameraReady) {
+            val eye = WorkbenchArea(area.right - h, area.y, h, h)
+            if (cover?.overlaps(eye) != true) {
+                eye.glass(g, true)
+                action(eye, "camera:observe", wb("observe"), icon = "millennium/observe", run = observe)
+            }
+            val status = cameraNotice ?: Component.translatable("gt_shanhai.millennium.ui.observation.failed")
+            val height = minOf(h + 6, area.height - h - 3)
+            if (height < 12) return
+            val width = minOf(area.width, type.width(font, status, 10, Role.BODY) + 20)
+            val box = WorkbenchArea(area.x + (area.width - width) / 2,
+                maxOf(eye.bottom + 3, area.y + (area.height - height) / 2), width, height)
+            if (cover?.overlaps(box) != true) {
+                box.glass(g, true)
+                text(box.inset(3), status, M_TITLE, center = true)
+            }
+            return
+        }
         if (view.grid) {
             val step = (area.width / 12).coerceAtLeast(18)
             for (x in area.x until area.right step step) g.fill(x, area.y, x + 1, area.bottom, 0x23b1b7ec)
@@ -315,7 +354,13 @@ internal class MillenniumBenchFrame(val a: MillenniumLayout, val g: GuiGraphics,
             strip.tools.glass(g, true)
             tool("reset", "fit", false, view::reset)
             if (strip.group >= 3) {
-                tool("rotate", if (view.spinning) "pause" else "play", view.spinning) { view.spinning = !view.spinning }
+                if (MillenniumGlass.reduceMotion) {
+                    val disabled = wb("rotate").append(" · ").append(Component.translatable("gt_shanhai.star_lifter.terminal.motion.reduced"))
+                    action(WorkbenchArea(left, area.y, h, h), "camera:rotate", disabled, icon = "play", run = null)
+                    left += h
+                } else {
+                    tool("rotate", if (view.spinning) "pause" else "play", view.spinning) { view.spinning = !view.spinning }
+                }
                 tool("grid", "machine_parts", view.grid) { view.grid = !view.grid }
             }
             if (strip.parts) {

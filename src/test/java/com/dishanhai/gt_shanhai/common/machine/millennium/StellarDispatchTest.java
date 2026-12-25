@@ -39,6 +39,21 @@ class StellarDispatchTest {
         assertEquals(Long.MAX_VALUE, dispatch.drainExport());
     }
 
+    @Test void localMiningConsumesSupplyWithoutLightingExternalRoutes() {
+        var dispatch = new StellarDispatch();
+        var source = new Source();
+        dispatch.quote("star", 2, () -> dispatch.available(2, source.remaining));
+        assertTrue(dispatch.configure("star", 64, 64, 256));
+        assertNotNull(dispatch.withdraw(2, source, 32));
+        assertNotNull(dispatch.withdraw(2, source, 160));
+        dispatch.localPayment(2, 160);
+        assertEquals(0, dispatch.available(2, source.remaining));
+        assertEquals(64, source.remaining);
+        assertEquals(32, dispatch.drainExport());
+        assertNotNull(dispatch.quote("star", 2, () -> dispatch.withdraw(2, source, 64)));
+        assertEquals(64, dispatch.drainExport());
+    }
+
     @Test void keepsReservedWorkOutOfGenericDemandAndRefundsAReplacedRoute() {
         var rules = new StellarDispatch();
         var source = new Source();

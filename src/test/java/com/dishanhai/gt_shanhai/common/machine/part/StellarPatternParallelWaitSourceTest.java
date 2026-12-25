@@ -41,7 +41,9 @@ class StellarPatternParallelWaitSourceTest {
         String coreSource = Files.readString(core);
         assertFalse(coreSource.contains("method = \"getRecipe\""), "GTLA 對 getRecipe 使用 @Overwrite，不能直接注入");
         assertTrue(coreSource.contains("findAndHandleRecipe") && coreSource.contains("onRecipeFinish"));
-        assertTrue(Files.readString(input).contains("getRealParallels()"));
+        assertTrue(Files.readString(input).contains("StellarPatternParallelCapture.inputHandled(machine, recipe)"));
+        assertTrue(Files.readString(MAIN.resolve("common/machine/part/StellarPatternParallelCapture.java"))
+                .contains("getRealParallels()"));
         assertTrue(Files.readString(input).contains("cir.getReturnValue()"));
         assertTrue(Files.readString(add).contains("allocation.getParallels()"));
         String watch = Files.readString(MAIN.resolve("common/machine/part/StellarPatternStuckWatch.java"));

@@ -22,8 +22,10 @@ internal class MillenniumChartTap(
         now - time in 0L until 320L && sameSpot(px, py) && sameChart(layout, id)
 }
 
-// 设计图上的长度统一等比投影，避免切换侧栏后把星轨拉成不同的椭圆。
+// 星轨和节点始终等比投影。工程图只放宽工序列之间的间距。
 private fun WorkbenchArea.chartUnit() = minOf(width / 960.0, height / 810.0)
+private fun WorkbenchArea.columnUnit(engineering: Boolean) =
+    if (engineering) minOf(width / 960.0, chartUnit() * 2.4) else chartUnit()
 
 /** Screen-space translation, shared by the hit map and its projected chart. */
 internal class MillenniumTechCamera {
@@ -35,15 +37,17 @@ internal class MillenniumTechCamera {
         private set
 
     private var unit = 0.0
-    data class Bookmark(val zoom: Double, val x: Double, val y: Double, val unit: Double = 0.0)
+    private var columns = 0.0
+    data class Bookmark(val zoom: Double, val x: Double, val y: Double, val unit: Double = 0.0, val columns: Double = unit)
 
-    fun bookmark() = Bookmark(zoom, x, y, unit)
+    fun bookmark() = Bookmark(zoom, x, y, unit, columns)
 
     fun restore(view: Bookmark) {
         zoom = view.zoom
         x = view.x
         y = view.y
         unit = view.unit
+        columns = view.columns
     }
 
     fun reset() {
@@ -51,23 +55,30 @@ internal class MillenniumTechCamera {
         x = 0.0
         y = 0.0
         unit = 0.0
+        columns = 0.0
     }
 
     // 保留画面中心对应的图上坐标。列表没有相机，短暂切到列表不能覆盖之前的图幅。
-    fun rebase(area: WorkbenchArea) {
+    fun rebase(area: WorkbenchArea, engineering: Boolean) {
         val next = area.chartUnit()
-        if (unit == next || next <= 0.0) return
-        val old = unit * zoom
+        val nextColumns = area.columnUnit(engineering)
+        if (next <= 0.0 || unit == next && columns == nextColumns) return
+        val oldX = columns * zoom
+        val oldY = unit * zoom
         zoom = zoom.coerceIn(minimum(area), 2.6)
-        val ratio = if (old > 0.0) next * zoom / old else 1.0
-        move(area, x * ratio, y * ratio)
+        columns = nextColumns
+        unit = next
+        move(area, if (oldX > 0.0) x * columns * zoom / oldX else x,
+            if (oldY > 0.0) y * unit * zoom / oldY else y)
     }
 
     fun move(area: WorkbenchArea, dx: Double, dy: Double) {
         unit = area.chartUnit()
-        val reach = zoom * unit * .48
-        x = dx.coerceIn(-960 * reach, 960 * reach)
-        y = dy.coerceIn(-810 * reach, 810 * reach)
+        if (columns == 0.0) columns = unit
+        val reachX = 960 * columns * zoom * .48
+        val reachY = 810 * unit * zoom * .48
+        x = dx.coerceIn(-reachX, reachX)
+        y = dy.coerceIn(-reachY, reachY)
     }
 
     fun minimum(area: WorkbenchArea) = (23 / (125 * area.chartUnit())).coerceIn(.70, 1.0)
@@ -135,7 +146,7 @@ internal class MillenniumTechLayout(
 
     // Compact windows retain a second toolbar because a projection switch would displace the search field.
     val projections = tabs.copy(width = (tabs.width * 31 / 100).coerceIn(144, 228))
-    private val locateWidth = if (wide) (tabs.width / 5).coerceIn(118, 148) else (tabs.width / 5).coerceIn(58, 86)
+    private val locateWidth = if (wide) (tabs.width / 5).coerceIn(118, 148) else (tabs.width / 4).coerceIn(58, 124)
     val locate = tabs.copy(x = tabs.right - locateWidth, width = locateWidth)
     private val serviceWidth = minOf(if (roomy) 288 else 252, locate.x - projections.right - 2 * gutter)
     val services = tabs.copy(x = locate.x - gutter - serviceWidth, width = serviceWidth)
@@ -167,18 +178,21 @@ internal class MillenniumTechLayout(
     val zoomOut = tool(zoomLabel.x - bar, bar)
     val fit = tool(zoomOut.x - iconWidth, iconWidth)
 
-    init { if (graphical) camera.rebase(graph) }
+    init { if (graphical) camera.rebase(graph, engineering) }
     val scale = camera.zoom
     val unit = graph.chartUnit() * scale
+    private val columns = graph.columnUnit(engineering) * scale
     val centerX = graph.x + graph.width * .5 + camera.x
     val centerY = graph.y + graph.height * .5 + camera.y
-    fun projectX(fraction: Double) = centerX + (fraction - .5) * 960 * unit
+    fun projectX(fraction: Double) = centerX + (fraction - .5) * 960 * columns
     fun projectY(fraction: Double) = centerY + (fraction - .5) * 810 * unit
     val lanes = if (filter == '*') "gcs" else filter.toString()
 
-    data class NodeBox(val id: String, val cell: WorkbenchArea, val radius: Int) {
+    data class NodeBox(val id: String, val cell: WorkbenchArea, val radius: Int, val callout: WorkbenchArea? = null) {
         val x = cell.x + cell.width / 2
         val y = if (radius > 0) cell.y + radius + 1 else cell.y + cell.height / 2
+        val badgeX = x + if (radius < 11) radius else radius * 3 / 4
+        val badgeY = y + radius * 2 / 3
     }
 
     private fun coordinate(id: String): Pair<Int, Int> {
@@ -198,6 +212,27 @@ internal class MillenniumTechLayout(
     }
 
     private val coreIndex = MillenniumTech.nodes().indexOfFirst { it.id() == "x" }
+
+    // 矮而宽的星图将外围十项标注移到轨道两侧。引线跟随星图平移，出界后恢复节点下的短签。
+    private fun callout(id: String, cell: WorkbenchArea): WorkbenchArea? {
+        if (engineering || unit > .38 || !graph.contains(cell)) return null
+        val margin = (graph.width - 960 * unit).toInt() / 2
+        val width = minOf(124, margin - 20)
+        if (width < 74) return null
+        val row = when (id) {
+            "g2", "g3" -> 78
+            "c6", "s6" -> 211
+            "c2", "s3" -> 371
+            "c1", "s1" -> 557
+            "c3", "s2" -> 723
+            else -> return null
+        }
+        val left = cell.x < centerX
+        val edge = 480 * unit + 10
+        val x = if (left) centerX - edge - width else centerX + edge
+        val y = projectY(row / 810.0)
+        return WorkbenchArea(x.roundToInt(), y.roundToInt() - 11, width, 22).takeIf { graph.contains(it) }
+    }
 
     private fun position(id: String, index: Int): NodeBox {
         if (!graphical) {
@@ -219,15 +254,41 @@ internal class MillenniumTechLayout(
         val spacing = if (engineering) 130 else 125
         val radius = if (id == "x") (64 * unit).roundToInt().coerceIn(8, 78)
             else minOf((43 * unit).roundToInt(), ((spacing * unit - 13) / 2).toInt()).coerceIn(3, 52)
-        val w = ((if (engineering) 151 else 172) * unit).toInt().coerceAtMost(180)
+        val w = ((if (engineering) 151 else 172) * columns).toInt().coerceAtMost(180)
         val h = radius * 2 + 13
         val x = projectX(u / 960.0).roundToInt()
         val y = projectY(v / 810.0).roundToInt()
-        return NodeBox(id, WorkbenchArea(x - w / 2, y - radius - 1, w, h), radius)
+        val cell = WorkbenchArea(x - w / 2, y - radius - 1, w, h)
+        return NodeBox(id, cell, radius, callout(id, cell))
     }
 
     val allNodes = MillenniumTech.nodes().mapIndexed { i, node -> position(node.id(), i) }
     val nodes = if (filter == '*') allNodes else allNodes.filter { it.id[0] == filter || it.id == "x" }
+
+    fun calloutAt(x: Double, y: Double) = nodes.firstOrNull { it.callout?.contains(x, y) == true }
+
+    // 紧凑投影的默认指针提示会遮住星核。只在两翼实际留出的空行内放置节点提示。
+    val nodeHint: WorkbenchArea? by lazy {
+        if (!singlePane || !graphical) return@lazy null
+        val width = minOf(164, graph.width / 4)
+        val obstacles = allNodes.flatMap { listOfNotNull(it.cell, it.callout) }.sortedBy { it.y }
+        var best: WorkbenchArea? = null
+        for (x in listOf(graph.x + 5, graph.right - width - 5)) {
+            var top = graph.y + 3
+            fun gap(end: Int) {
+                val height = end - top - 2
+                if (height >= 14 && height > (best?.height ?: 0))
+                    best = WorkbenchArea(x, top + 1, width, height)
+            }
+            for (box in obstacles) {
+                if (box.right <= x || box.x >= x + width || box.y >= graph.bottom - 3) continue
+                gap(box.y)
+                top = maxOf(top, box.bottom)
+            }
+            gap(graph.bottom - 3)
+        }
+        best?.let { it.copy(y = it.y + (it.height - 14) / 2, height = 14) }
+    }
 
     fun move(selected: String, dx: Int, dy: Int): String {
         val from = nodes.singleOrNull { it.id == selected } ?: return nodes.first().id

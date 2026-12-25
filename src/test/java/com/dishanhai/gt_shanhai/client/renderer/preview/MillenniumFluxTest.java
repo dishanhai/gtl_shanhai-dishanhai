@@ -22,6 +22,48 @@ class MillenniumFluxTest {
     }
 
     @Test
+    void pulseChartReadsTheThreeOrderedSourcesIndependentlyOfCoreAndSpectrum() {
+        for (int flags : List.of(0, 32, 64, 96)) {
+            for (int code = 0; code < 32; code++) {
+                int style = flags | code;
+                if (code == 0 || code > 27) {
+                    for (int i = 0; i < 3; i++) assertEquals(-1, MillenniumRenderer.chartSource(style, i));
+                    continue;
+                }
+                int chart = code - 1;
+                assertEquals(chart / 9, MillenniumRenderer.chartSource(style, 0));
+                assertEquals(chart / 3 % 3, MillenniumRenderer.chartSource(style, 1));
+                assertEquals(chart % 3, MillenniumRenderer.chartSource(style, 2));
+            }
+        }
+    }
+
+    @Test
+    void pulseStarsAndTheirArcsShareStationaryAnchorsOverTheRail() {
+        var vertices = new ArrayList<Vertex>();
+        emitChart((x, y, z, u, v, layer, kind, seed, depth, fallback) ->
+                vertices.add(new Vertex(new Vector3f((float) x, (float) y, (float) z), u, v, layer, kind, seed, depth)));
+        assertEquals((64 + 1) * 4 * 3, vertices.size());
+        for (int sector = 0; sector < 3; sector++) {
+            var slice = vertices.subList(sector * 260, (sector + 1) * 260);
+            var point = slice.get(256).pos;
+            double angle = Math.TAU * (sector * 4 + 2) / 12;
+            assertEquals(Math.cos(angle), point.x(), 1e-6);
+            assertEquals(-Math.sin(angle), point.z(), 1e-6);
+            assertTrue(point.y() > MillenniumRing.HALF_HEIGHT);
+            assertEquals(slice.get(128).pos, point);
+            assertEquals(slice.get(253).pos, vertices.get((sector + 1) * 260 % vertices.size()).pos);
+            for (int i = 0; i < slice.size(); i++) {
+                var v = slice.get(i);
+                assertEquals(7, v.layer);
+                assertEquals(sector, v.seed);
+                assertEquals(i < 256 ? CHART_ARC : CHART_STAR, v.kind);
+                if (i >= 256) assertEquals(point, v.pos);
+            }
+        }
+    }
+
+    @Test
     void fixedBatchIsDeterministicAndEveryStripHasTwoContinuousEdges() {
         var vertices = mesh();
         assertEquals(vertices, mesh());

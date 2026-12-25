@@ -8,6 +8,7 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalIcons
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaLayout
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaParallel
+import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaResearch
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaTelemetry.Flow
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaTelemetry.Job
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea as Box
@@ -471,15 +472,15 @@ internal class ConsoleFrame(private val s: MiningConsole, private val l: Console
             else -> d.job()?.eut()
         }
         fun meter(i: Int, key: String, glyph: String, value: Number?, unit: String, ink: Int) {
-            val x = b.x+i*b.width/3
+            val x = b.x+i*b.width/4
             val title = tr(key)
             val tw = s.letters.width(font,title,10,Role.BODY)
-            val badge = tw+19 <= b.width/3
+            val badge = tw+19 <= b.width/4
             if (i!=0) g.fill(x,b.y+8,x+1,b.bottom-8,LINE)
-            if (badge) icon(glyph,Box(x+(b.width/3-tw-15)/2,b.y+5,12,16),ink,11)
+            if (badge) icon(glyph,Box(x+(b.width/4-tw-15)/2,b.y+5,12,16),ink,11)
             val pad = if (badge) 15 else 0
-            text(Box(x+pad,b.y+4,b.width/3-pad,16),title,10,muted,true)
-            reading(Box(x+4,b.y+20,b.width/3-8,22),value,unit,16,ink,true)
+            text(Box(x+pad,b.y+4,b.width/4-pad,16),title,10,muted,true)
+            reading(Box(x+4,b.y+20,b.width/4-8,22),value,unit,16,ink,true)
         }
         meter(0,if (local) "replay_power" else "power","bolt",power,"EU/t",GOLD)
         if (job == null) {
@@ -490,6 +491,12 @@ internal class ConsoleFrame(private val s: MiningConsole, private val l: Console
             meter(2,if (local) "replay_cost" else "cost","resources",
                 job.eut().toBigInteger()*progress.toBigInteger(),"EU",WHITE)
         }
+        val points = d?.parallel()?.delivered()?.let { delivered ->
+            s.researchMask.takeIf { it >= 0 }?.let { mask ->
+                AsteriaResearch.points(delivered,mask).takeIf { it >= 0 }
+            }
+        }
+        meter(3,"research_points","bolt",points,"",GOLD)
     }
 
     private fun inspector() {
@@ -655,86 +662,137 @@ internal class ConsoleFrame(private val s: MiningConsole, private val l: Console
 
     private fun research() {
         panel(main)
-        val x = main.x + 16
-        val y = main.y
-        val w = main.width - 32
-        val sample = d?.parallel()
-        val delivery = motion.delivered.frame(sample?.delivered(),motion.millis,reduced)
-        val p = sample ?: return text(Box(x,y+36,w,28),tr("sync"),12,muted)
-        val stages = AsteriaParallel.MILESTONES
-        val current = stages.count { p.delivered() >= it }
-        val selected = if (s.researchNode < 0) minOf(current + 1,stages.size) else s.researchNode
-        val goal = stages.getOrNull(selected-1) ?: 0L
-        val progress = if (goal == 0L) 1.0 else minOf(goal,p.delivered()).toDouble()/goal
-        val status = if (selected<=current) GREEN else VIOLET
-        if (delivery > 0f) {
-            val alpha = (delivery * 46).roundToInt()
-            if (alpha > 0) Box(x-5,y+8,w+10,33).plate(g,tint(GREEN,alpha))
+        val p = d?.parallel() ?: return text(main,tr("sync"),12,muted,true)
+        val content = main.inset(12)
+        val x = content.x
+        val y = content.y
+        val w = content.width
+        val mask = s.researchMask
+        if (mask < 0) return text(main,tr("research.unavailable"),12,muted,true)
+        val nodes = AsteriaResearch.NODES
+        val delivered = p.delivered()
+        val points = AsteriaResearch.points(delivered,mask)
+        val selected = s.researchNode.takeIf { it in nodes.indices }
+            ?: nodes.indices.firstOrNull { AsteriaResearch.available(mask,delivered,it) }
+            ?: nodes.indices.firstOrNull { !AsteriaResearch.active(mask,it) } ?: nodes.lastIndex
+        val n = nodes[selected]
+        fun title(i: Int) = tr("research." + nodes[i].id())
+        val owned = AsteriaResearch.active(mask,selected)
+        val available = AsteriaResearch.available(mask,delivered,selected)
+        val nodeTint = if (owned) GREEN else if (available) GOLD else muted
+        val safePoints = maxOf(0,points)
+        val spent = (delivered-safePoints).coerceAtLeast(0)
+        val researched = nodes.indices.count { AsteriaResearch.active(mask,it) }
+
+        // The balance card keeps the upgrade currency visible before the graph is inspected.
+        text(Box(x,y,w-110,24),tr("research.title"),15,WHITE,bold=true)
+        text(Box(x+w-108,y,108,24),tr("research.progress",researched,nodes.size),11,VIOLET,right=true)
+        val wallet=Box(x,y+29,w,54)
+        wallet.plate(g,tint(style.base,150),tint(GOLD,105))
+        icon("bolt",wallet.copy(width=26),GOLD,15)
+        text(Box(wallet.x+29,wallet.y+5,112,15),tr("research.available"),10,muted,bold=true)
+        reading(Box(wallet.x+29,wallet.y+18,112,27),safePoints,"",22,GOLD)
+        val statWidth=(wallet.width-150)/3
+        listOf(
+            Triple("research.spent",spent,VIOLET),
+            Triple("research.delivered",delivered,GREEN),
+            Triple("research.base",s.researchBase,WHITE)
+        ).forEachIndexed { i,(key,value,ink) ->
+            val stat=Box(wallet.x+150+i*statWidth,wallet.y+7,statWidth,40)
+            if (i>0) g.fill(stat.x-1,stat.y+2,stat.x,stat.bottom-2,LINE)
+            text(stat.copy(height=15),tr(key),9,muted,true)
+            reading(stat.copy(y=stat.y+15,height=22),value,"",13,ink,true)
         }
-        icon("bolt",Box(x,y+12,16,26),if (delivery > 0f) GREEN else VIOLET,16)
-        text(Box(x+22,y+12,w-91,26),tr("delivered_count",num(p.delivered())),13,WHITE,bold=true)
-        text(Box(x+w-68,y+12,68,26),literal(String.format(Locale.ROOT,"%.1f%%",100*progress)),
-            16,status,bold=true,right=true)
-        // The unlocked track and the inspected milestone are independent.
-        for (i in 0..stages.size) {
-            val cell = l.milestone(i,stages.size+1)
-            val color = if (i<=current) GREEN else muted
-            val mid = cell.x+cell.width/2
-            if (i>0) {
-                val previous = l.milestone(i-1,stages.size+1)
-                g.fill(previous.x+previous.width/2,y+46,mid,y+47,if (i<=current) GREEN else LINE)
-            }
-            val radius = if (i==selected) 4 else 3
-            Box(mid-radius,y+46-radius,2*radius,2*radius).plate(g,
-                if (i==selected) VIOLET else if (i<=current) GREEN else style.base,
-                if (i>current && i!=selected) muted else 0)
-            val threshold = stages.getOrNull(i-1) ?: 0L
-            val hint = tr(if (i<=current) "unlocked" else "unlock",num(threshold),1L shl i)
-            button(cell,"research$i",literal("× ${1L shl i}"),selected=i==selected,color=color,em=14,
-                face=if (i==selected) Face.PRIMARY else Face.PLAIN) {
+        val frontier = nodes.withIndex().filter { !AsteriaResearch.active(mask,it.index) &&
+            (mask and it.value.parents()) == it.value.parents() }.minByOrNull { it.value.cost() }
+        val required = frontier?.let { maxOf(0,it.value.cost()-safePoints) } ?: 0
+        val progress = frontier?.let { (safePoints.toDouble()/it.value.cost()).coerceIn(0.0,1.0) } ?: 1.0
+        val milestone=Box(x,y+88,w,18)
+        val milestoneText = frontier?.let { tr("research.next",title(it.index),num(required)) } ?: tr("research.complete")
+        text(milestone,milestoneText,10,if(frontier==null) GREEN else muted)
+        g.fill(x,milestone.bottom-2,x+w,milestone.bottom,LINE)
+        g.fill(x,milestone.bottom-2,x+(w*progress).roundToInt(),milestone.bottom,GOLD)
+
+        val graph=Box(x,y+112,w,92)
+        text(Box(graph.x,graph.y,graph.width,14),tr("research.graph"),10,muted,bold=true)
+        // Two specialist tracks converge, then split into late specialization before the resonance bus.
+        fun cell(i: Int): Box {
+            val gap=4
+            val span=(graph.width-gap*4)/5
+            val column=when(i){0,1->0;2,3->1;4,5->2;6,7->3;else->4}
+            val row=when(i){0,2,4,6->0;1,3,5,7->1;else->0}
+            val top=graph.y+17+row*42+if(i==8)21 else 0
+            return Box(graph.x+column*(span+gap),top,span,34)
+        }
+        for (i in nodes.indices) for (parent in 0 until i) {
+            if (nodes[i].parents() and (1 shl parent) == 0) continue
+            val a=cell(parent); val b=cell(i); val mid=(a.right+b.x)/2
+            val ay=a.y+a.height/2; val by=b.y+b.height/2
+            val ink=if (AsteriaResearch.active(mask,parent)) VIOLET else LINE
+            g.fill(a.right,ay,mid+1,ay+1,ink)
+            g.fill(mid,minOf(ay,by),mid+1,maxOf(ay,by)+1,ink)
+            g.fill(mid,by,b.x,by+1,ink)
+        }
+        for (i in nodes.indices) {
+            val learned=AsteriaResearch.active(mask,i)
+            val ready=AsteriaResearch.available(mask,delivered,i)
+            val state=tr(if(learned)"research.done" else if(ready)"research.ready" else "research.locked")
+            val b=cell(i)
+            val ink=if(learned)GREEN else if(ready)GOLD else muted
+            button(b,"research-${nodes[i].id()}",literal(""),selected=i==selected,
+                color=ink,face=if(i==selected)Face.PRIMARY else Face.SOFT) {
                 s.researchNode=i
-                Minecraft.getInstance().narrator.sayNow(hint)
+                s.researchConfirm=-1
+                Minecraft.getInstance().narrator.sayNow(title(i).copy().append(" · ").append(state))
             }
-            if (cell.contains(mx,my)) tip=hint
+            text(Box(b.x+5,b.y+3,b.width-10,14),title(i),9,ink,bold=true)
+            text(Box(b.x+5,b.y+18,b.width-10,11),literal("${n.cost()} · ").append(state),8,if(learned)GREEN else if(ready)GOLD else muted)
+            if(b.contains(mx,my))tip=title(i).copy().append(" · ").append(state)
         }
-        // The cursor follows the inspected milestone. Green dots and fill follow the server only.
-        val marker = motion.milestone.frame(l.milestone(selected,stages.size+1),reduced,motion.now)
-        val center = marker.x + marker.width/2
-        g.fill(center-9,y+88,center+9,y+90,VIOLET)
-        text(Box(x,y+92,w,22),tr(if (selected<=current) "unlocked" else "unlock",num(goal),1L shl selected),
-            11,status,true)
-        val fill = (w * progress).roundToInt()
-        g.fill(x,y+121,x+w,y+124,LINE)
-        if (fill>0) {
-            g.fill(x,y+121,x+fill,y+124,status)
-            if (fill<w) g.fill(x+fill-1,y+120,x+fill+1,y+125,WHITE)
+
+        val detail=Box(x,y+212,w,content.bottom-(y+212))
+        val detailEdge=(nodeTint and 0xffffff) or ((if(owned) 145 else 105) shl 24)
+        detail.plate(g,tint(style.base,112),detailEdge)
+        text(Box(detail.x+9,detail.y+6,detail.width-100,20),title(selected),13,nodeTint,bold=true)
+        text(Box(detail.right-91,detail.y+6,82,20),tr("research.cost",num(n.cost())),10,GOLD,right=true)
+        val parents=nodes.indices.filter { n.parents() and (1 shl it) != 0 }
+        val requires=if(parents.isEmpty())tr("research.independent")
+            else tr("research.requires",parents.joinToString(" + "){title(it).string})
+        text(Box(detail.x+9,detail.y+28,detail.width-18,17),requires,9,muted)
+        for(m in 0..1){
+            val before=AsteriaResearch.capacity(s.researchBase,mask,m)
+            val exponent=if(m==0)n.miningShift() else n.collectionShift()
+            val gain=if(owned)before else if(before>(Long.MAX_VALUE shr exponent))Long.MAX_VALUE else before shl exponent
+            val card=Box(detail.x+8+m*(detail.width-20)/2,detail.y+48,(detail.width-20)/2,30)
+            card.plate(g,tint(if(m==0)GOLD else VIOLET,18),tint(if(m==0)GOLD else VIOLET,90))
+            text(card.copy(y=card.y+2,height=11),mode(m),8,muted,true)
+            text(card.copy(y=card.y+13,height=14),literal(if(gain==before)"× "+num(before) else num(before)+" → "+num(gain)),11,
+                if(gain!=before)GOLD else WHITE,true,true)
         }
-        Box(x,y+142,w,60).plate(g,tint(style.base,90))
-        fun metric(column: Int, label: String, value: Long?, ink: Int) {
-            val slot = l.parallelReading(column)
-            if (column>0) g.fill(slot.x,slot.y+12,slot.x+1,slot.bottom-12,LINE)
-            val area = slot.inset(4)
-            text(area.copy(height=21),tr(label),11,muted,true)
-            reading(area.copy(y=slot.y+24,height=30),value,"",21,ink,true)
+        text(Box(detail.x+9,detail.y+80,detail.width-18,15),tr("research.cwu",num(p.available()),num(p.cost())),9,muted)
+        val canInvest=available && d?.formed()==true && canSend()
+        val confirm=s.researchConfirm==selected && canInvest
+        val actionY=detail.bottom-31
+        if(confirm){
+            button(Box(detail.x+8,actionY,detail.width/2-11,27),"research-yes",tr("research.confirm",n.cost()),"bolt",face=Face.PRIMARY){
+                s.researchConfirm=-1;s.send("research:"+n.id())
+            }
+            button(Box(detail.x+detail.width/2+3,actionY,detail.width/2-11,27),"research-no",tr("research.cancel"),face=Face.SOFT){s.researchConfirm=-1}
+        }else{
+            val label=when{
+                owned->tr("research.done")
+                parents.any{!AsteriaResearch.active(mask,it)}->tr("research.wait_parent")
+                safePoints<n.cost()->tr("research.need",num(n.cost()-safePoints))
+                else->tr("research.invest",num(n.cost()))
+            }
+            button(Box(detail.x+8,actionY,detail.width-16,27),"research-invest",label,"bolt",active=canInvest,
+                color=if(owned)GREEN else GOLD,face=Face.SOFT){s.researchConfirm=selected}
         }
-        metric(0,"base_parallel",p.base(),WHITE)
-        metric(1,"capacity",p.capacity(),VIOLET)
-        metric(2,"paid_parallel",p.lanes().takeIf { it>0 },GOLD)
-        fun compute(offset: Int, key: String, value: Long, ink: Int, glyph: String) {
-            val label = tr(key)
-            val labelWidth = minOf(w/2-24,s.letters.width(font,label,11,Role.BODY)+2)
-            icon(glyph,Box(x,y+offset,15,28),ink)
-            text(Box(x+20,y+offset,labelWidth,28),label,11,muted)
-            reading(Box(x+labelWidth+24,y+offset,w-labelWidth-24,28),value,"CWU/t",15,ink)
+        val linksY=detail.bottom-63
+        button(Box(detail.x+8,linksY,detail.width/2-11,23),"research-ports",tr("wire"),"bridge",face=Face.SOFT,em=9){
+            s.open(Page.STRUCTURE);s.focusPart(4)
         }
-        compute(214,"available_cwu",p.available(),GREEN,"bridge")
-        compute(245,"required_cwu",p.cost(),GOLD,"bolt")
-        text(Box(x,y+287,w,22),tr("boost",AsteriaParallel.FIRST_BOOST),11,WHITE)
-        text(Box(x,y+310,w,22),tr("limits"),11,muted)
-        button(Box(x,y+345,w/2-4,29),"research-ports",tr("wire"),"bridge",color=VIOLET,face=Face.SOFT) {
-            s.open(Page.STRUCTURE); s.focusPart(4)
-        }
-        button(Box(x+w/2+4,y+345,w/2-4,29),"research-io",tr("io"),"io",face=Face.SOFT) { s.live(); s.open(Page.IO) }
+        button(Box(detail.x+detail.width/2+3,linksY,detail.width/2-11,23),"research-io",tr("io"),"io",face=Face.SOFT,em=9){s.live();s.open(Page.IO)}
     }
 
     /** Draw the entering row under a scissor. Never arm an action on a clipped fragment. */

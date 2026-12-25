@@ -29,6 +29,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.ObjIntConsumer;
 
 /** The controller persists the clock. Only currently validated, running sites belong here. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
@@ -57,6 +59,7 @@ public final class MillenniumWorld {
         private final float heading;
         private final AABB bounds;
         private final MillenniumWork work;
+        private final int pulseStyle;
         final VoxelShape platform;
 
         public Installation(BlockPos controller, Direction front, long startTick) {
@@ -64,6 +67,11 @@ public final class MillenniumWorld {
         }
 
         public Installation(BlockPos controller, Direction front, long startTick, MillenniumWork work) {
+            this(controller, front, startTick, work, 0);
+        }
+
+        public Installation(BlockPos controller, Direction front, long startTick, MillenniumWork work, int pulseStyle) {
+            this.pulseStyle = pulseStyle;
             this.work = work;
             this.controller = controller.immutable();
             this.front = front;
@@ -84,9 +92,19 @@ public final class MillenniumWorld {
         public AABB bounds() { return bounds; }
         @Nullable public AABB platformBounds() { return platform.isEmpty() ? null : platform.bounds(); }
         public MillenniumWork work() { return work; }
+        public int pulseStyle() { return pulseStyle; }
 
         public void forEachShellSection(LongConsumer visitor) {
             MillenniumStructure.forEachShellSection(controller, front, visitor);
+        }
+
+        /** Template positions and symbols only. Manual and creative placements can extend beyond the research target. */
+        public void forEachUnfinishedCell(ObjIntConsumer<BlockPos> visitor) {
+            for (int grade = work.grade() + 1; grade <= 4; grade++) {
+                for (var cell : MillenniumStructure.additions(grade)) {
+                    visitor.accept(cell.world(controller, front), cell.symbol());
+                }
+            }
         }
     }
 
@@ -112,6 +130,20 @@ public final class MillenniumWorld {
             }
             for (Entity entity : level.getEntities((Entity) null, site.bounds, MillenniumWorld::movable)) {
                 MillenniumCollision.push(site, tick, entity);
+            }
+        }
+    }
+
+    /** Run after all dimensions, including the normal-priority Star Harvester transfer commit. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void mine(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()
+                || ShanhaiReplayGate.frozen(ShanhaiWorldClock.SERVER.getMode())) return;
+        for (var level : event.getServer().getAllLevels()) {
+            for (var site : installations(level)) {
+                if (level.hasChunkAt(site.controller)
+                        && MetaMachine.getMachine(level, site.controller) instanceof MillenniumControllerMachine controller)
+                    controller.mining().tick(level);
             }
         }
     }
@@ -169,8 +201,9 @@ public final class MillenniumWorld {
         return false;
     }
 
-    static void publish(ServerLevel level, BlockPos controller, @Nullable Direction front, long startTick, MillenniumWork work) {
-        var packet = new MillenniumSyncPacket(level.dimension().location(), controller, front, startTick, work);
+    static void publish(ServerLevel level, BlockPos controller, @Nullable Direction front, long startTick, MillenniumWork work,
+                        int pulseStyle) {
+        var packet = new MillenniumSyncPacket(level.dimension().location(), controller, front, startTick, work, pulseStyle);
         if (apply(level, packet, ignored -> {})) {
             ShanhaiNetwork.CHANNEL.send(PacketDistributor.DIMENSION.with(level::dimension), packet);
         }
@@ -188,8 +221,10 @@ public final class MillenniumWorld {
             }
         }
         if (old == null ? packet.front() == null
-                : old.front == packet.front() && old.startTick == packet.startTick() && old.work.equals(packet.work())) return false;
-        var next = packet.front() == null ? null : new Installation(packet.controller(), packet.front(), packet.startTick(), packet.work());
+                : old.front == packet.front() && old.startTick == packet.startTick() && old.work.equals(packet.work())
+                && old.pulseStyle == packet.pulseStyle()) return false;
+        var next = packet.front() == null ? null : new Installation(packet.controller(), packet.front(), packet.startTick(),
+                packet.work(), packet.pulseStyle());
         var updated = new ArrayList<>(current);
         if (old != null) updated.remove(old);
         if (next != null) updated.add(next);
@@ -234,7 +269,8 @@ public final class MillenniumWorld {
         var level = player.serverLevel();
         for (var site : installations(level)) {
             ShanhaiNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                    new MillenniumSyncPacket(level.dimension().location(), site.controller, site.front, site.startTick, site.work));
+                    new MillenniumSyncPacket(level.dimension().location(), site.controller, site.front, site.startTick, site.work,
+                            site.pulseStyle));
         }
     }
 }

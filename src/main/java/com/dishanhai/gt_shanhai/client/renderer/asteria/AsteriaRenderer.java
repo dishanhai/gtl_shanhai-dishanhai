@@ -285,8 +285,10 @@ public final class AsteriaRenderer {
                 bindPart(Part.BRIDGE, IDENTITY);
                 drawRange(0, world ? assets.worldBridgeFaces() : assets.faces().get(Part.BRIDGE).length / 4);
             }
-            if (layers.asteroid && frame.cut() < 65535) {
-                bindPart(Part.ASTEROID, IDENTITY);
+            if (layers.asteroid && frame.cut() < 65535 && frame.intake() > 0) {
+                // Seat the next ore before its cutters light. This never advances excavation or the rings.
+                float scale = Math.min(1f, frame.intake() / .80f);
+                bindPart(Part.ASTEROID, scale == 1 ? IDENTITY : new Matrix4f().scaling(scale));
                 assets.ore().draw(frame.cut(), AsteriaRenderer::drawRange);
             }
             shader.clear();

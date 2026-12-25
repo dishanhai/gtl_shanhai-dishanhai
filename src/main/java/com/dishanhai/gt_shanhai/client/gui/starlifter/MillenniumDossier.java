@@ -9,14 +9,16 @@ import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver;
 import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Placement;
 import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterDossier.*;
 
-/** Item reference only. Live readings and jobs belong to the controller terminal. */
-final class MillenniumDossier {
+/** Shared component identity and instructions. Live readings belong to the controller. */
+public final class MillenniumDossier {
     static final String KEY = "gt_shanhai.millennium.dossier.";
     private static final String MACHINE = "gt_shanhai.multiblock.millennium_stars.";
     private static final String RECEIVER = "gt_shanhai.millennium_research_hatch.";
@@ -48,9 +50,39 @@ final class MillenniumDossier {
         };
     }
 
-    Component inscription() { return Component.translatable(part + "inscription"); }
+    public static @Nullable MillenniumDossier forBlock(ResourceLocation id) {
+        var profile = StarLifterTooltipProfile.find(id);
+        return profile != null && profile.millennium() ? new MillenniumDossier(profile) : null;
+    }
 
-    Component subtitle() {
+    public boolean controller() { return profile.controller(); }
+    /** Stable motif numbers in millennium_jade.fsh, independent of the shared profile enum's order. */
+    public int jadeMotif() {
+        return switch (profile) {
+            case MILLENNIUM -> 0;
+            case OUTER_ARMOR -> 1;
+            case RIM -> 2;
+            case REFLECTOR -> 3;
+            case SIGNAL -> 4;
+            case JOINT -> 5;
+            case LATTICE -> 6;
+            case CORE -> 7;
+            case CORONA -> 8;
+            case DOCK -> 9;
+            case FUEL_HATCH -> 10;
+            case TRANSMITTER -> 11;
+            case RESEARCH_HATCH -> 12;
+            default -> throw new IllegalStateException("Not a Millennium block: " + profile);
+        };
+    }
+
+    public Component inscription() { return Component.translatable(part + "inscription"); }
+    public Component purpose() { return Component.translatable(part + "purpose"); }
+    public Component details() {
+        return controller() ? Component.translatable(MACHINE + "ports") : Component.translatable(part + "detail");
+    }
+
+    public Component subtitle() {
         return Component.translatable(KEY + (profile.controller() ? "controller" : group()));
     }
 

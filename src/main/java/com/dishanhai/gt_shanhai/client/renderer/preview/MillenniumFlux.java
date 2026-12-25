@@ -18,9 +18,36 @@ import org.lwjgl.opengl.GL11;
 /** World-only light geometry. Position is a direction or an unrotated socket; UV is the strip parameter. */
 public final class MillenniumFlux {
     static final int ARCH = 9, FEED = 10, LENS = 11, TRACK = 12, HARVEST = 16;
+    static final int CHART_STAR = 29, CHART_ARC = 30;
     private static final MillenniumFlares FLARES = new MillenniumFlares();
 
     private MillenniumFlux() {}
+
+    /** Twelve stations, starting at the controller. Each third of the circle has its own source. */
+    static void emitChart(MillenniumMesh.Sink out) {
+        for (int index = 0; index < 3; index++) {
+            for (int i = 0; i < 64; i++) {
+                chartVertex(out, index, i, -1);
+                chartVertex(out, index, i + 1, -1);
+                chartVertex(out, index, i + 1, 1);
+                chartVertex(out, index, i, 1);
+            }
+            var point = chartPoint(index, 32);
+            vertex(out, point, -1, -1, 7, CHART_STAR, index, 255);
+            vertex(out, point,  1, -1, 7, CHART_STAR, index, 255);
+            vertex(out, point,  1,  1, 7, CHART_STAR, index, 255);
+            vertex(out, point, -1,  1, 7, CHART_STAR, index, 255);
+        }
+    }
+
+    private static void chartVertex(MillenniumMesh.Sink out, int index, int step, int side) {
+        vertex(out, chartPoint(index, step), step / 64f, side, 7, CHART_ARC, index, 255);
+    }
+
+    private static Vector3f chartPoint(int index, int step) {
+        double a = Math.TAU * ((index * 64 + step) % 192) / 192.;
+        return new Vector3f((float) Math.cos(a), 5.5f, (float) -Math.sin(a));
+    }
 
     /** The three parallels and two inclined guides are light only, inside the 24-block cage. */
     static void emitBands(MillenniumMesh.Sink out) {

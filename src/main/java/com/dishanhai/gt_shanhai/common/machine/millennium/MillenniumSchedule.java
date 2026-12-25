@@ -195,6 +195,15 @@ final class MillenniumSchedule {
         return tag;
     }
 
+    /** Planner and terminal use this one server verdict. An empty queue is advice, not an inventory scan. */
+    String statusReason(boolean enabled) {
+        if (preserved != null) return "damaged";
+        if (finished) return "complete";
+        if (!enabled) return "paused";
+        if (running || gridIssue() != null) return reason;
+        return queue.isEmpty() ? "queue_empty" : "queue_ready";
+    }
+
     CompoundTag view(int grade, MillenniumTech tech, boolean enabled) {
         var tag = state();
         tag.putInt("Grade", grade);
@@ -202,8 +211,7 @@ final class MillenniumSchedule {
         tag.putLong("GenerationCWU", tech.cwu(false));
         tag.putString("FuelProfile", tech.profile());
         tag.putBoolean("Compute", tech.has("c1"));
-        tag.putString("Reason", preserved != null ? "damaged" : finished ? "complete"
-                : !enabled ? "paused" : running || gridIssue() != null ? reason : "idle");
+        tag.putString("Reason", statusReason(enabled));
         return tag;
     }
 
@@ -222,7 +230,9 @@ final class MillenniumSchedule {
     static MillenniumSchedule load(CompoundTag root, @Nullable ResourceLocation paid, int grade, MillenniumTech tech) {
         var plan = new MillenniumSchedule();
         // Saves predating plans cannot contain a paid calculation or a high-tier generator.
-        if (!root.contains(ROOT) && !MillenniumProduction.planOnly(paid)) return plan;
+        var fuel = MillenniumFuel.find(paid);
+        if (!root.contains(ROOT) && !MillenniumProduction.computation(paid)
+                && (fuel == null || !fuel.wireless())) return plan;
         try {
             plan.read(root.getCompound(ROOT), paid, grade, tech);
         } catch (IllegalArgumentException invalid) {

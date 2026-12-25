@@ -14,7 +14,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Canonical generator contracts. Keep the two original fuels first in the terminal. */
-public record MillenniumFuel(String job, int tier, int ticks, int exponent, long wiredEU, @Nullable String item) {
+public record MillenniumFuel(String job, int tier, int ticks, int exponent, long wiredEU, @Nullable String item,
+                             String fluid) {
+    // A higher tier may reuse a plasma while keeping a distinct recipe and research ID.
+    public MillenniumFuel(String job, int tier, int ticks, int exponent, long wiredEU, @Nullable String item) {
+        this(job, tier, ticks, exponent, wiredEU, item, "gtceu:" + job + "_plasma");
+    }
+
     private MillenniumFuel(String job, int tier, int ticks, int exponent) {
         this(job, tier, ticks, exponent, 0, null);
     }
@@ -76,7 +82,6 @@ public record MillenniumFuel(String job, int tier, int ticks, int exponent, long
 
     public boolean rod() { return item != null; }
     public String ingredient() { return rod() ? item : fluid(); }
-    public String fluid() { return "gtceu:" + job + "_plasma"; }
 
     public int grade() {
         return switch (tier) {
@@ -96,9 +101,9 @@ public record MillenniumFuel(String job, int tier, int ticks, int exponent, long
         return generationRating > Long.MAX_VALUE / tier ? Long.MAX_VALUE : generationRating * tier;
     }
 
-    /** Legacy shells can reach V without research. VI always requires the original tuning tree. */
+    /** Creative construction can certify even stage VI before any computation research. */
     public long minimumCwu() {
-        return cwu(grade() == 6 ? MillenniumTech.before("x").cwu(false) : MillenniumTech.BASE_CWU);
+        return cwu(MillenniumTech.BASE_CWU);
     }
 
     public int researchWeight() {

@@ -172,7 +172,7 @@ public final class MillenniumRecipeCard implements IGuiTexture {
                 Component.translatable(PLAN + "computeCost"), Component.translatable(WORK + "compute_note")
         } : fuelReadings(fuel);
         var cwu = computation ? MillenniumTech.before("c1").research("c1").cwu(false) : fuel.minimumCwu();
-        var reading = Component.translatable(WORK + "cwu", Component.literal("≥").append(count(cwu)));
+        var reading = Component.translatable(PLAN + "cwuOutput", count(cwu));
         capacity = fit(reading, span);
         destination = fit(Component.translatable(computation ? "gt_shanhai.millennium.compute.output"
                 : fuel.wireless() ? PLAN + "wirelessGrid" : WORK + "generated"), span);
@@ -202,7 +202,7 @@ public final class MillenniumRecipeCard implements IGuiTexture {
     }
 
     static Component[] fuelReadings(MillenniumFuel fuel) {
-        return new Component[]{
+        var tips = new java.util.ArrayList<>(List.of(
                 gateText(fuel),
                 Component.translatable("gt_shanhai.production.fuelRate",
                         MillenniumFuel.format(fuel.rate("standard")), count(fuel.ticks())),
@@ -212,8 +212,12 @@ public final class MillenniumRecipeCard implements IGuiTexture {
                 Component.translatable("gt_shanhai.production.researchCarry", MillenniumTech.UNITS_PER_POINT),
                 Component.translatable(PLAN + "cwuFactor", fuel.tier()),
                 Component.translatable(fuel.rod() ? PLAN + "rodInput" : fuel.wireless()
-                        ? PLAN + "wirelessOwner" : WORK + "power_note")
-        };
+                        ? PLAN + "wirelessOwner" : WORK + "power_note")));
+        if (fuel.wireless()) {
+            if (fuel.rod()) tips.add(Component.translatable(PLAN + "wirelessOwner"));
+            tips.add(Component.translatable(PLAN + "manualSteps"));
+        }
+        return tips.toArray(Component[]::new);
     }
 
     @Override

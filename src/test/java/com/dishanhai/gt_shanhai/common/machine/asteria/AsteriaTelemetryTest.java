@@ -54,14 +54,14 @@ class AsteriaTelemetryTest {
     void requestContainsOnlySequenceRevisionAndAClosedOperation() {
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
-            for (int op = 0; op < 6; op++) {
+            for (int op = 0; op < 6 + AsteriaResearch.NODES.size(); op++) {
                 var command = new Request(op + 1, 5, op);
                 command.write(buf);
                 assertEquals(command, Request.read(buf));
                 assertFalse(buf.isReadable());
             }
             for (var bad : List.of(new Request(0, 2, 1), new Request(1, -5, 1),
-                    new Request(1, 2, 6), new Request(1, 2, 255))) {
+                    new Request(1, 2, 6 + AsteriaResearch.NODES.size()), new Request(1, 2, 255))) {
                 bad.write(buf);
                 assertNull(Request.read(buf));
             }

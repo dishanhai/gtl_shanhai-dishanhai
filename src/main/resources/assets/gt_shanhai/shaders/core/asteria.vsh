@@ -75,7 +75,8 @@ void main() {
     }
     sourcePoint = local;
     point = mat3(Rotation) * local;
-    normal = mat3(Rotation) * n;
+    // The ore can scale in as it is seated; keep its unit lighting normal unchanged.
+    normal = Part == 3 ? n : mat3(Rotation) * n;
     vec4 eye = ModelViewMat * vec4(point,1.);
     view = toEye(eye);
     gl_Position = ProjMat * eye;

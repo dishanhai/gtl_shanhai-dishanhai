@@ -3,6 +3,8 @@ package com.dishanhai.gt_shanhai.client.gui;
 
 import com.dishanhai.sh_common_lib.api.client.announcement.AnnouncementCatalog;
 import com.dishanhai.sh_common_lib.api.client.announcement.FullscreenAnnouncements;
+import com.dishanhai.sh_common_lib.api.ulk.markdown.Markdown;
+import com.dishanhai.sh_common_lib.api.ulk.markdown.MarkdownDocument.Details;
 import com.dishanhai.sh_better_ui.client.api.UiFrame;
 import com.dishanhai.sh_better_ui.client.api.UiScreen;
 import com.dishanhai.sh_better_ui.client.gui.display.GraphicDisplayLayout.Bounds;
@@ -78,6 +80,24 @@ class ChangelogCompatibilityTest {
     }
 
     @Test
+    void progressOnlyReachesOneHundredAtTheBottom() {
+        assertEquals(100, AnnouncementEdition.percent(0, 0));
+        assertEquals(0, AnnouncementEdition.percent(-10, 600));
+        assertEquals(50, AnnouncementEdition.percent(300, 600));
+        assertEquals(99, AnnouncementEdition.percent(599, 600));
+        assertEquals(100, AnnouncementEdition.percent(600, 600));
+        assertEquals(100, AnnouncementEdition.percent(700, 600));
+    }
+
+    @Test
+    void editorialReaderSelectsSemanticLayoutModes() {
+        assertEquals(AnnouncementLayout.Mode.NARROW, AnnouncementLayout.mode(new Bounds(0, 0, 351, 300)));
+        assertEquals(AnnouncementLayout.Mode.COMPACT, AnnouncementLayout.mode(new Bounds(0, 0, 352, 300)));
+        assertEquals(AnnouncementLayout.Mode.COMPACT, AnnouncementLayout.mode(new Bounds(0, 0, 451, 300)));
+        assertEquals(AnnouncementLayout.Mode.WIDE, AnnouncementLayout.mode(new Bounds(0, 0, 452, 300)));
+    }
+
+    @Test
     void onlyTheFivePointZeroIssueGetsTheSpecialSky() {
         assertTrue(AnnouncementEdition.special("5.0.0"));
         assertTrue(AnnouncementEdition.special("5.0"));
@@ -139,7 +159,13 @@ class ChangelogCompatibilityTest {
             assertTrue(doc.title(false).endsWith("更新公告"));
             assertTrue(doc.title(true).endsWith("Release Notes"));
             assertFalse(doc.body(false).contains("<!-- lang:en -->"));
-            assertFalse(doc.body(true).contains("</details>"));
+            if (doc.version().equals("5.0.0")) {
+                assertFalse(doc.body(true).contains("<summary>English release notes</summary>"));
+                assertEquals(List.of("Full dependency versions and environment", "Sponsorship timeline, roster, and contributors"),
+                        Markdown.parse(doc.body(true)).blocks().stream()
+                                .filter(Details.class::isInstance).map(Details.class::cast)
+                                .map(details -> details.summary().plainText()).toList());
+            } else assertFalse(doc.body(true).contains("</details>"));
         }
         assertTrue(documents.get(0).body(false).contains("铂定向解构"));
         assertTrue(documents.get(0).body(true).contains("Targeted Platinum"));

@@ -99,6 +99,12 @@ record MillenniumConstruction(MillenniumWork work, float front, double pose, flo
         return work.grade() >= grade || work.target() == grade && front > 0;
     }
 
+    // The terminal has no chunk geometry. In the world, paid cells stay visible and
+    // collidable until MillenniumWorld.isReplaced hands the certified shell to us.
+    int panelGrade(boolean terminal) {
+        return terminal ? work.target() : work.grade();
+    }
+
     static int profile(MillenniumWork work) {
         return switch (work.profile()) {
             case "g" -> 1;

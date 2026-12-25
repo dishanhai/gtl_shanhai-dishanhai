@@ -56,12 +56,12 @@ public final class MillenniumBuildOrders {
         }
         if (action == CREATIVE) {
             boolean started = MillenniumCreativeBuild.start(host, player, stage, bound,
-                    (state, placed) -> {
-                        if (bound.getAsBoolean()) report.accept(new MillenniumOrderFrame(stage, state, placed, 0, List.of()));
+                    frame -> {
+                        if (bound.getAsBoolean()) report.accept(frame);
                     });
             if (started) reset(player);
-            report.accept(new MillenniumOrderFrame(stage, started ? "building"
-                    : MillenniumCreativeBuild.active(host) ? "build_busy" : "target_changed", 0, 0, List.of()));
+            else report.accept(new MillenniumOrderFrame(stage,
+                    MillenniumCreativeBuild.active(host) ? "build_busy" : "target_changed", 0, 0, List.of()));
             return;
         }
         if (target != null) return;

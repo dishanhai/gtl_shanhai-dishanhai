@@ -78,7 +78,7 @@ final class MillenniumRingRenderer {
 
     static void draw(StarLifterRenderer.WorldView view, Matrix4f heading, double tick, boolean reduced,
                      SurfacePass pass, MillenniumLight lighting, boolean detail, boolean preview, float[] weight, float[] phase,
-                     MillenniumConstruction build) {
+                     MillenniumConstruction build, boolean spectrum) {
         int grade = build.work().grade();
         if (shader == null && pass == SurfacePass.DEPTH) {
             if (poleFallback(grade, false)) {
@@ -124,6 +124,7 @@ final class MillenniumRingRenderer {
                 shader.safeGetUniform("RingShade").set(shade.m10(), shade.m11(), shade.m12(), outer.radius());
                 shader.safeGetUniform("RingEast").set(shade.m00(), shade.m01(), shade.m02());
                 shader.safeGetUniform("Sweep").set(reduced ? 0f : MillenniumConduit.sweep(tick));
+                shader.safeGetUniform("PulseSpectrum").set(spectrum ? 1f : 0f);
                 shader.safeGetUniform("Fade").set(view.fogStart(), view.fogEnd(), (float) view.fogShape(),
                         pass.solid() ? 0f : 1f);
                 shader.safeGetUniform("Mist").set(view.fogColor());

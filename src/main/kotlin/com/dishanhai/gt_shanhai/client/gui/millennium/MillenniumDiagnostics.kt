@@ -24,17 +24,37 @@ internal fun Snapshot.millenniumPowerShortfall(): Boolean {
 // GTL and plan failures are identified by key. A failed lookup does not establish a shortage.
 private fun Component.isRecipeFailure() = when ((contents as? TranslatableContents)?.key) {
     "gtceu.recipe.fail.Input", "gtceu.recipe.fail.Output", "gtceu.recipe.fail.voltage.tier",
-    "gt_shanhai.production.reason.wireless_owner", "gt_shanhai.production.reason.wireless_full",
-    "gt_shanhai.production.reason.wireless_unavailable",
+    "gt_shanhai.production.reason.missing", "gt_shanhai.production.reason.output",
+    "gt_shanhai.production.reason.locked", "gt_shanhai.production.reason.voltage",
+    "gt_shanhai.production.reason.transmitter", "gt_shanhai.production.reason.recipe",
+    "gt_shanhai.production.reason.damaged", "gt_shanhai.production.reason.wireless_owner",
+    "gt_shanhai.production.reason.wireless_full", "gt_shanhai.production.reason.wireless_unavailable",
     "gtceu.recipe.fail.no.enough.eu.out" -> true
     else -> false
 }
+
+internal fun Component.millenniumPlanSource() =
+    (contents as? TranslatableContents)?.key?.startsWith("gt_shanhai.production.reason.") == true
 
 internal fun Snapshot.millenniumReportedFailure(): Component? {
     if (!formed() || unloaded() || !enabled() || (phase() != "idle" && phase() != "waiting")) return null
     // Telemetry appends each source as a plain copy. Do not scan hover text, arguments or nested advice.
     val message = reason() ?: return null
     return if (message.isRecipeFailure()) message else message.siblings.firstOrNull { it.isRecipeFailure() }
+}
+
+// These facts describe the server queue, not a failure of an item bus or a player permission.
+internal fun Snapshot.millenniumPlanNotice(): Component? {
+    if (!millenniumEmptyIdle()) return null
+    val message = reason() ?: return null
+    fun notice(part: Component) = when ((part.contents as? TranslatableContents)?.key) {
+        "gt_shanhai.production.reason.queue_empty", "gt_shanhai.production.reason.queue_ready",
+        "gt_shanhai.production.reason.complete", "gt_shanhai.production.reason.stock",
+        "gt_shanhai.production.reason.waiting" -> true
+        else -> false
+    }
+    val result = message.takeIf(::notice) ?: message.siblings.firstOrNull(::notice) ?: return null
+    return if (result.siblings.isEmpty()) result else result.plainCopy()
 }
 
 // A lookup miss describes a lookup, not an admission verdict or a shortage of any material.
@@ -49,7 +69,7 @@ internal fun Snapshot.millenniumLookup(): Component? {
 // in the native report, and an explicit rejection (e.g. full output) in the current facts.
 internal fun Snapshot.millenniumCurrentEvidence(includeNote: Boolean = false): Component? {
     // Show the outcome only. Siblings may describe a different lookup and stay in the original report.
-    val outcome = millenniumReportedFailure() ?: millenniumLookup()?.let {
+    val outcome = millenniumReportedFailure() ?: millenniumPlanNotice() ?: millenniumLookup()?.let {
         if (!millenniumMissedRecipe()) return null
         it
     }
@@ -111,6 +131,7 @@ internal fun Snapshot.millenniumEvidenceKey(): String = when {
     !enabled() -> "enable"
     millenniumPowerShortfall() -> "voltage"
     millenniumReportedFailure() != null -> "reason"
+    millenniumPlanNotice() != null -> "plan_state"
     millenniumMissedRecipe() -> "lookup"
     millenniumOperation() == "working" -> "batch"
     else -> "operation"

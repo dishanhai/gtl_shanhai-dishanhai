@@ -1106,8 +1106,7 @@ public final class JeiPatternQuickEncodeService {
         ResourceLocation representativeTypeId = recipeTypeIds.iterator().next();
         Target target = new Target(levelKey, stellar.getPos().immutable(),
                 targetName, representativeTypeId,
-                PatternQuickUploadMetadata.recipeTypeName(representativeTypeId), null, null,
-                List.of(stellar.getPos().immutable()));
+                PatternQuickUploadMetadata.recipeTypeName(representativeTypeId), null, null);
         cache.targets.put(key, new CachedStellarTarget(target, recipeTypeIds));
     }
 
@@ -1159,7 +1158,7 @@ public final class JeiPatternQuickEncodeService {
                 if (isSameUploadPattern(inventory.getStackInSlot(slot), pattern)) {
                     Target resolvedTarget = new Target(target.levelKey(), position.immutable(),
                             target.targetName(), target.recipeTypeId(), target.recipeTypeName(),
-                            target.targetIcon(), target.targetMachineId(), List.of(position.immutable()));
+                            target.targetIcon(), target.targetMachineId());
                     return new PatternQuickUploadService.UploadResult(
                             PatternQuickUploadService.UploadStatus.DUPLICATE, resolvedTarget, slot);
                 }
@@ -1172,7 +1171,7 @@ public final class JeiPatternQuickEncodeService {
                 inventory.insertItem(slot, pattern.copy(), false);
                 Target resolvedTarget = new Target(target.levelKey(), position.immutable(),
                         target.targetName(), target.recipeTypeId(), target.recipeTypeName(),
-                        target.targetIcon(), target.targetMachineId(), List.of(position.immutable()));
+                        target.targetIcon(), target.targetMachineId());
                 return new PatternQuickUploadService.UploadResult(
                         PatternQuickUploadService.UploadStatus.INSERTED, resolvedTarget, slot);
             }
@@ -1295,9 +1294,8 @@ public final class JeiPatternQuickEncodeService {
     private static Target toRecipeTarget(Target target, String recipeTypeId) {
         ResourceLocation id = ResourceLocation.tryParse(recipeTypeId);
         if (id == null) return target;
-        return new Target(target.levelKey(), target.bufferPos(), target.targetName(), id,
-                PatternQuickUploadMetadata.recipeTypeName(id), target.targetIcon(),
-                target.targetMachineId(), target.bufferPositions());
+        return QuickUploadTargetCopy.of(target, target.bufferPos(), id, PatternQuickUploadMetadata.recipeTypeName(id),
+                target.bufferPositions());
     }
 
     private static void invalidateCachedTarget(IGridNode networkNode, Target target) {
@@ -1338,15 +1336,8 @@ public final class JeiPatternQuickEncodeService {
             }
         }
         if (stellarPositions.isEmpty()) return null;
-        return new PatternQuickUploadService.Target(
-                target.levelKey(),
-                stellarPositions.get(0),
-                target.targetName(),
-                target.recipeTypeId(),
-                target.recipeTypeName(),
-                target.targetIcon(),
-                target.targetMachineId(),
-                List.copyOf(stellarPositions));
+        return QuickUploadTargetCopy.of(target, stellarPositions.get(0), target.recipeTypeId(),
+                target.recipeTypeName(), List.copyOf(stellarPositions));
     }
 
     private static PatternQuickUploadService.Target filterToSupportedTarget(MinecraftServer server,

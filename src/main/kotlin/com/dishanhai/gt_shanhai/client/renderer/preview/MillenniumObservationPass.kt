@@ -165,54 +165,85 @@ internal object MillenniumOptics {
  * suspended screen transition. These values locate a component, not a machine event.
  */
 internal class MillenniumRouteLight {
+    private companion object {
+        const val BLEND_NS = 300_000_000L
+        const val SWEEP_NS = 860_000_000L
+    }
+
     private val count = MillenniumOpsPage.entries.size
     val weights = FloatArray(count)
     val phases = FloatArray(count) { 1f }
     private val from = FloatArray(count)
+    private val sweep = LongArray(count) { SWEEP_NS }
     private var current = MillenniumOpsPage.OVERVIEW
     private var last = Long.MIN_VALUE
-    private var blend = 300L
+    private var blend = BLEND_NS
 
     fun pause() { last = Long.MIN_VALUE }
 
     fun sample(next: MillenniumOpsPage, now: Long, reduced: Boolean): Boolean {
-        val elapsed = if (last == Long.MIN_VALUE) 0L else ((now - last) / 1_000_000L).coerceIn(0L, 100L)
-        if (elapsed > 0 || last == Long.MIN_VALUE) last = now
-        var changed = false
-        if (next != current) {
+        val elapsed = if (last == Long.MIN_VALUE) 0L else (now - last).coerceIn(0L, 100_000_000L)
+        last = now
+        val switched = next != current
+        // The initial overview stays neutral until the first page change.
+        if (!switched && blend == BLEND_NS && sweep[current.ordinal] == SWEEP_NS) return false
+        var changed = switched
+        if (switched) {
             weights.copyInto(from)
             current = next
             blend = 0L
-            if (phases[next.ordinal] == 1f) phases[next.ordinal] = 0f
-            changed = true
         } else {
-            blend = minOf(blend + elapsed, 300L)
+            blend = minOf(blend + elapsed, BLEND_NS)
         }
-        if (reduced) blend = 300L
-        val x = blend / 300f
-        val ease = x * x * (3f - 2f * x)
+        if (reduced) blend = BLEND_NS
+        val x = blend.toDouble() / BLEND_NS
+        val ease = (x * x * (3.0 - 2.0 * x)).toFloat()
         for (i in weights.indices) {
-            // The initial overview is neutral; only returning to it starts its optical sweep.
-            if (blend < 300L || phases[i] < 1f || weights[i] != 0f) {
-                val target = if (i == current.ordinal) 1f else 0f
-                val f = if (reduced || ease == 1f) target else from[i] + (target - from[i]) * ease
-                val p = if (reduced || f == 0f && i != current.ordinal) 1f
-                    else (phases[i] + elapsed / 860f).coerceAtMost(1f)
-                changed = changed || weights[i] != f || phases[i] != p
-                weights[i] = f
-                phases[i] = p
+            val selected = i == current.ordinal
+            val target = if (selected) 1f else 0f
+            val weight = if (blend == BLEND_NS) target else from[i] + (target - from[i]) * ease
+            sweep[i] = when {
+                reduced || !selected && weight == 0f -> SWEEP_NS
+                // The preceding frame belongs to the previous page. A reversal keeps its live wave.
+                switched && selected && sweep[i] == SWEEP_NS -> 0L
+                else -> minOf(sweep[i] + elapsed, SWEEP_NS)
             }
+            val phase = (sweep[i].toDouble() / SWEEP_NS).toFloat()
+            changed = changed || weights[i] != weight || phases[i] != phase
+            weights[i] = weight
+            phases[i] = phase
         }
         return changed
     }
 }
 
-/** A private colour/depth target, never a world event or another owner of the shared renderer. */
-internal class MillenniumObservationPass(private val machine: MillenniumControllerMachine) : RenderTarget(true) {
+/** World snapshots retain the identities of every installation untouched by a packet. */
+internal class MillenniumObservationSite {
     private var sites: List<Installation>? = null
     private var controller: BlockPos? = null
     private var facing: Direction? = null
-    private var visible = emptyList<Installation>()
+    var visible: Installation? = null
+        private set
+
+    fun update(current: List<Installation>, pos: BlockPos, front: Direction): Boolean {
+        if (sites === current && controller == pos && facing == front) return false
+        sites = current
+        controller = pos.immutable()
+        facing = front
+        val previous = visible
+        visible = current.firstOrNull { it.controller() == pos && it.front() == front }
+        return previous !== visible
+    }
+
+    fun clear() {
+        sites = null
+        visible = null
+    }
+}
+
+/** A private colour/depth target, never a world event or another owner of the shared renderer. */
+internal class MillenniumObservationPass(private val machine: MillenniumControllerMachine) : RenderTarget(true) {
+    private val observed = MillenniumObservationSite()
     private val projection = Matrix4f()
     private val inverse = Matrix4f()
     private val viewport = IntArray(4)
@@ -267,29 +298,16 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     var failed = false
         private set
 
-    // The packet handler replaces the immutable list on a change. A stale list cannot serve a click.
     private fun synchronizedSite(): Installation? {
         val level = Minecraft.getInstance().level
         if (level == null || machine.isInValid || machine.level !== level || !machine.isFormed ||
             !machine.isShowEnabled || !machine.frontFacing.axis.isHorizontal) {
-            if (sites != null) {
-                sites = null
-                visible = emptyList()
-                invalidate()
-            }
+            if (observed.visible != null) invalidate()
+            observed.clear()
             return null
         }
-        val pos = machine.pos
-        val front = machine.frontFacing
-        val current = MillenniumWorld.installations(level)
-        if (sites !== current || controller != pos || facing != front) {
-            sites = current
-            controller = pos.immutable()
-            facing = front
-            visible = listOfNotNull(current.firstOrNull { it.controller() == pos && it.front() == front })
-            invalidate()
-        }
-        return visible.firstOrNull()
+        if (observed.update(MillenniumWorld.installations(level), machine.pos, machine.frontFacing)) invalidate()
+        return observed.visible
     }
 
     fun invalidate() {
@@ -592,7 +610,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
     fun pick(mx: Double, my: Double): Int {
         if (framePickArea == null) return MillenniumOptics.UNAVAILABLE
         val site = synchronizedSite() ?: return MillenniumOptics.UNAVAILABLE
-        // The installation list may have changed, retiring the previously shown depth.
+        // A replacement of the observed installation retires its previous depth.
         val area = framePickArea ?: return MillenniumOptics.UNAVAILABLE
         if (frameGrade != site.work().grade() || frameWorkTarget != site.work().target()) return MillenniumOptics.UNAVAILABLE
         if (!area.contains(mx, my) || frameBufferId < 0 || glGetInteger(GL_PIXEL_PACK_BUFFER_BINDING) != 0 ||
@@ -628,8 +646,7 @@ internal class MillenniumObservationPass(private val machine: MillenniumControll
 
     fun close() {
         failed = false
-        sites = null
-        visible = emptyList()
+        observed.clear()
         retire()
     }
 

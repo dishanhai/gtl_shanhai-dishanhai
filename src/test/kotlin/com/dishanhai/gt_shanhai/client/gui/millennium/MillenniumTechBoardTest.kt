@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.gui.millennium
 
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalScroll
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Flow
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Job
@@ -7,9 +8,12 @@ import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Re
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Snapshot
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
+import com.google.gson.JsonParser
 import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
 
 class MillenniumTechBoardTest {
     private val before = MillenniumTech.before("c2")
@@ -28,6 +32,55 @@ class MillenniumTechBoardTest {
         MillenniumWork(2, 2, "c2", ticks, 30, state, id,
             if (state == "material") "block.gt_shanhai.millennium_core" else "",
             if (state == "material") 5 else 0, "off")
+
+    @Test
+    fun exactChartLabelsAndFullNamesSelectTheSameNodeOnEnterInEveryLocale() {
+        val dir = Path.of("src/main/resources/assets/gt_shanhai/lang")
+        val ids = MillenniumTech.nodes().map { it.id() }
+        for (locale in listOf("zh_cn", "zh_tw", "en_us")) {
+            val table = JsonParser.parseString(Files.readString(dir.resolve("$locale.json"))).asJsonObject
+            fun label(key: String) = table.get("gt_shanhai.millennium.ui.research.$key").asString
+            assertEquals(ids, researchMatches(" ", ::label))
+            for (id in ids) {
+                for (value in listOf(label("node.$id"), label("short.$id"), id.uppercase())) {
+                    val query = researchQuery(value)
+                    assertEquals(value, query, "$locale / $id")
+                    assertEquals(id, researchMatches(query, ::label).firstOrNull(), "$locale / $value")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tickingReadoutsKeepTheirHoverDelayUntilTheTargetChangesOrCaptureStarts() {
+        val delay = MillenniumHintDelay()
+        for (time in 0L..300L step 100L) assertFalse(delay.ready("task:19", time))
+        assertFalse(delay.ready("task:19", 389L))
+        assertTrue(delay.ready("task:19", 390L))
+        assertTrue(delay.ready("task:19", 500L))
+        assertFalse(delay.ready("task:20", 550L))
+        assertFalse(delay.ready(null, 940L))
+        assertFalse(delay.ready("task:20", 950L))
+        assertTrue(delay.ready("task:20", 1340L))
+        delay.reset()
+        assertFalse(delay.ready("task:20", 1350L))
+    }
+
+    @Test
+    fun detailAndReportTracksRollBackCancelledDragsAndRetireHiddenTargets() {
+        val track = TerminalScroll()
+        val bar = WorkbenchArea(180, 20, 6, 120)
+        assertEquals(0, track.bind(bar, 0, 120, 180))
+        assertFalse(track.press(179.0, 23.0))
+        assertTrue(track.press(182.0, 23.0))
+        assertTrue(track.drag(70.0) > 0)
+        assertEquals(0, track.cancel())
+        assertTrue(track.press(182.0, 23.0))
+        assertEquals(180, track.drag(170.0, release = true))
+        assertFalse(track.dragging)
+        track.hide()
+        assertFalse(track.press(182.0, 125.0))
+    }
 
     @Test
     fun admissionIsNotCompletionAndRemainsTrackedAcrossAHoldAndLongDisconnect() {

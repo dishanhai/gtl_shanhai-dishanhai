@@ -173,6 +173,10 @@ public final class MillenniumComputation {
         if (receiver instanceof CloudOpticalComputationHatchMachine cloud) {
             return !cloud.isTransmitter() && visitor.test(Route.CLOUD, cloud.getComputationContainer());
         }
+        if (receiver instanceof MillenniumResearchHatch hatch && hatch.isBound()) {
+            var transmitter = hatch.wirelessNode();
+            return transmitter != null && visitor.test(Route.WIRELESS, transmitter);
+        }
         for (var provider : ComputationConnections.wired(receiver)) {
             if (provider instanceof ComputationNode wire && visitor.test(Route.WIRE, wire)) return true;
         }
@@ -180,7 +184,7 @@ public final class MillenniumComputation {
     }
 
     enum Route {
-        CLOUD, WIRE;
+        CLOUD, WIRELESS, WIRE;
 
         boolean draw(ComputationNode link, Predicate<IOpticalComputationProvider> payment, boolean simulate) {
             if (!visit(link, payment)) return false;
@@ -191,8 +195,8 @@ public final class MillenniumComputation {
         boolean visit(ComputationNode link, Predicate<IOpticalComputationProvider> visitor) {
             if (!link.gtlcore$computationOnline()) return false;
             for (var endpoint : link.gtlcore$computationLinks()) {
-                // The cloud container resolves its team's controllers directly, without a cable endpoint.
-                if (this == CLOUD) {
+                // Cloud containers and paired transmitter nodes both resolve controllers directly.
+                if (this != WIRE) {
                     if (visitor.test(endpoint)) return true;
                 } else if (endpoint instanceof IOpticalComputationHatch hatch && hatch.isTransmitter()
                         && endpoint instanceof ComputationNode port && port.gtlcore$computationOnline()

@@ -11,6 +11,7 @@
     "FtbQuestNexusCheckerStellarSupplyMixin"
   ],
   "client": [
+    "PlayerInfoHudBoundsMixin",
     "StellarJadeRecipeOutputMixin"
   ]
 }

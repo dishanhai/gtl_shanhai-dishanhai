@@ -29,7 +29,7 @@ final class SponsorCredits {
 
     static Snapshot read(InputStream input) throws IOException {
         try (var json = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
-            var rows = new ArrayList<Credit>();
+            List<Credit> rows = null;
             var fields = new HashSet<String>();
             long revision = 0;
             Instant generated = null, expires = null;
@@ -42,21 +42,38 @@ final class SponsorCredits {
                     case "revision" -> revision = positive(json);
                     case "generatedAt" -> generated = Instant.parse(text(json));
                     case "expiresAt" -> expires = Instant.parse(text(json));
-                    case "sponsors" -> {
-                        json.beginArray();
-                        while (json.hasNext()) rows.add(row(json));
-                        json.endArray();
-                    }
+                    case "sponsors" -> rows = rows(json);
                     default -> throw new IOException("Unexpected snapshot field");
                 }
             }
             json.endObject();
             require(fields.size() == 5 && json.peek() == JsonToken.END_DOCUMENT);
             require(expires.isAfter(generated) && !expires.isAfter(generated.plus(24, ChronoUnit.HOURS)));
-            return new Snapshot(revision, generated, expires, List.copyOf(rows));
+            return new Snapshot(revision, generated, expires, rows);
         } catch (IllegalStateException | NumberFormatException | java.time.DateTimeException invalid) {
             throw new IOException("Malformed sponsor snapshot", invalid);
         }
+    }
+
+    static List<Credit> meteorHistory() throws IOException {
+        try (var input = SponsorCredits.class.getResourceAsStream("/assets/gt_shanhai/loading/meteor_history.json")) {
+            if (input == null) return List.of();
+            try (var json = new JsonReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+                var history = rows(json);
+                require(json.peek() == JsonToken.END_DOCUMENT);
+                return history;
+            }
+        } catch (IllegalStateException | NumberFormatException | java.time.DateTimeException invalid) {
+            throw new IOException("Malformed meteor history", invalid);
+        }
+    }
+
+    private static List<Credit> rows(JsonReader json) throws IOException {
+        var rows = new ArrayList<Credit>();
+        json.beginArray();
+        while (json.hasNext()) rows.add(row(json));
+        json.endArray();
+        return List.copyOf(rows);
     }
 
     private static long positive(JsonReader json) throws IOException {

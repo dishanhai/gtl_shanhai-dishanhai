@@ -10,6 +10,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StarLifterTargetTest {
     @Test
+    void workbenchKeepsThePhysicalViewportWhileBlurFollowsTheBackgroundBudget() {
+        for (int budget : new int[]{480_000, 920_000, 1_440_000, 2_300_000}) {
+            int scene = StarLifterTerminalPreview.sceneBudget(true, budget);
+            assertEquals(1, StellarSceneGlass.pixelScale(2560, 1600, scene));
+            assertEquals(1, StellarSceneGlass.pixelScale(3840, 2160, scene));
+            assertEquals(.5, StellarSceneGlass.pixelScale(7680, 4320, scene));
+            assertEquals(budget, StarLifterTerminalPreview.sceneBudget(false, budget));
+        }
+        var blur = StellarSceneGlass.blurSource(2560, 1600, 1_440_000);
+        assertEquals(1517, blur.width());
+        assertEquals(948, blur.height());
+        var fallback = StellarSceneGlass.blurSource(1280, 800, 1_440_000);
+        assertEquals(1280, fallback.width());
+        assertEquals(800, fallback.height());
+    }
+
+    @Test
+    void multisamplingStaysWithinTheOriginalSampleBudgetAndHardwareLimit() {
+        assertEquals(0, StarLifterTerminalPreview.budgetedSamples(StarLifterMotion.STANDARD, 1_440_000, 4_096_000, 4));
+        assertEquals(2, StarLifterTerminalPreview.budgetedSamples(StarLifterMotion.FULL, 2_300_000, 4_096_000, 4));
+        assertEquals(4, StarLifterTerminalPreview.budgetedSamples(StarLifterMotion.FULL, 2_300_000, 2_073_600, 4));
+        assertEquals(0, StarLifterTerminalPreview.budgetedSamples(StarLifterMotion.FULL, 2_300_000, 2_073_600, 1));
+    }
+
+    @Test
     void renderTargetKeepsNativeSizeUnderBudgetAndLimitsLargeDisplays() {
         assertEquals(1, StellarSceneGlass.pixelScale(640, 360, 480_000));
         for (int[] display : new int[][]{{3840, 2160}, {7680, 4320}, {2160, 3840}}) {

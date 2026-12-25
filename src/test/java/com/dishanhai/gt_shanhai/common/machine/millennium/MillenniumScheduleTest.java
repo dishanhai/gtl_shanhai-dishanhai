@@ -59,7 +59,28 @@ class MillenniumScheduleTest {
         assertEquals("wireless_full", snapshot(schedule).getString("Reason"));
         assertEquals("paused", schedule.view(6, FULL, false).getString("Reason"));
         schedule.waiting("running");
-        assertEquals("idle", snapshot(schedule).getString("Reason"));
+        assertEquals("queue_ready", snapshot(schedule).getString("Reason"));
+    }
+
+    @Test
+    void tierTwoRodCanRunAutomaticallyOrInAnExplicitPlan() {
+        String rod = GENERATE + "draconium_antimatter_fuel_rod";
+        assertTrue(MillenniumProduction.AUTOMATIC.allows(new ResourceLocation(rod), 3, id -> true));
+        assertTrue(schedule.automatic());
+        assertEquals("queue_empty", snapshot(schedule).getString("Reason"));
+        assertFalse(schedule.command(action("start"), 5, FULL));
+        assertFalse(schedule.command(add(rod, 1), 2, FULL));
+        assertTrue(schedule.command(add(rod, 1), 3, FULL));
+        assertEquals("queue_ready", snapshot(schedule).getString("Reason"));
+        assertNull(schedule.step());
+        assertTrue(schedule.automatic());
+        assertTrue(schedule.command(action("start"), 5, FULL));
+        assertEquals("waiting", snapshot(schedule).getString("Reason"));
+        for (String actual : List.of("missing", "wireless_owner", "wireless_full", "wireless_unavailable")) {
+            schedule.waiting(actual);
+            assertEquals(actual, snapshot(schedule).getString("Reason"));
+            assertEquals("paused", schedule.view(5, FULL, false).getString("Reason"));
+        }
     }
 
     @Test
@@ -101,7 +122,13 @@ class MillenniumScheduleTest {
                 case 4 -> 6;
                 default -> throw new AssertionError(fuel);
             };
-            assertEquals(grade > 1, MillenniumProduction.planOnly(fuel.id()));
+            assertTrue(MillenniumProduction.AUTOMATIC.allows(fuel.id(), grade, id -> true), fuel.job());
+            assertFalse(MillenniumProduction.AUTOMATIC.allows(fuel.id(), grade - 1, id -> true), fuel.job());
+            var automatic = new MillenniumSchedule();
+            automatic.admitted(fuel.id(), FULL);
+            var resumed = MillenniumSchedule.load(saved(automatic), fuel.id(), grade, FULL);
+            assertTrue(resumed.automatic());
+            assertNull(resumed.step());
             assertEquals(grade > 1, MillenniumSchedule.load(new CompoundTag(), fuel.id(), grade, FULL).damaged());
             var cmd = add(fuel.id().toString(), 2);
             var plan = new MillenniumSchedule();
@@ -117,7 +144,7 @@ class MillenniumScheduleTest {
             restored.delivered(fuel.id());
             assertEquals(1, snapshot(restored).getLong("Remaining"));
         }
-        assertTrue(MillenniumProduction.planOnly(new ResourceLocation(GENERATE + "compute_oxygen")));
+        assertFalse(MillenniumProduction.AUTOMATIC.allows(new ResourceLocation(GENERATE + "compute_oxygen"), 6, id -> true));
         assertFalse(schedule.command(add(GENERATE + "raw_star_matter", 1), 6, FULL));
     }
 
@@ -332,6 +359,39 @@ class MillenniumScheduleTest {
         assertEquals(Long.MAX_VALUE, view.getLong("CurrentCwu"));
         sample.synthesizing(1, 1);
         assertEquals(1, sample.drain(0).synthesis());
+    }
+
+    @Test
+    void rollingProductionKeepsOnlyCompletedTicksAndNeverDoubleCountsARepeatedRead() {
+        var sample = new MillenniumOutputSample();
+        var energy = java.math.BigInteger.TEN.pow(60);
+        sample.begin(10);
+        var view = new CompoundTag();
+        sample.readWindow(view, 10);
+        assertFalse(view.contains("WindowTicks"));
+        sample.record(10, 8192, 64);
+        sample.readWindow(view, 11);
+        assertEquals(1, view.getInt("WindowTicks"));
+        assertEquals("8192", view.getString("WindowEU"));
+        for (int tick = 11; tick <= 30; tick++) sample.record(tick, 0, Long.MAX_VALUE, energy);
+        sample.readWindow(view, 30);
+        assertEquals(20, view.getInt("WindowTicks"));
+        assertEquals(energy.multiply(java.math.BigInteger.valueOf(19)).add(java.math.BigInteger.valueOf(8192)).toString(),
+                view.getString("WindowEU"));
+        sample.drain(0);
+        sample.readWindow(view, 31);
+        sample.readWindow(view, 31);
+        assertEquals(energy.multiply(java.math.BigInteger.valueOf(20)).toString(), view.getString("WindowEU"));
+        assertEquals(java.math.BigInteger.valueOf(Long.MAX_VALUE).multiply(java.math.BigInteger.valueOf(20)).toString(),
+                view.getString("WindowCwu"));
+        sample.readWindow(view, 50);
+        assertEquals(energy.toString(), view.getString("WindowEU"));
+        sample.readWindow(view, 51);
+        assertEquals("0", view.getString("WindowEU"));
+        sample.begin(60);
+        sample.readWindow(view, 61);
+        assertEquals("0", view.getString("WindowCwu"));
+        assertEquals(1, view.getInt("WindowTicks"));
     }
 
     @Test

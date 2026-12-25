@@ -190,6 +190,7 @@ class MillenniumFactsTest {
             assertEquals(if (compact) "context_synthesis" else "millennium_synthesis", selection.part(0).key)
             assertEquals(if (compact) "context_generation" else "millennium_generation", batch.part(0).key)
             assertEquals(selection.key, sample().millenniumSubtitle(compact).part(1).key)
+            assertEquals(selection.key, sample("working", job = paid).millenniumSubtitle(compact).part(1).key)
             assertEquals("unknown", sample(mode = -1).millenniumSubtitle(compact).part(1).part(0).key)
         }
     }

@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.recipe;
 
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumFuel;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech;
 import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.Test;
 
@@ -21,9 +22,11 @@ class MillenniumRecipeCardTest {
     }
 
     @Test
-    void ratingsIncludeMandatoryResearchAndSaturateInsteadOfWrapping() {
+    void ratingsAllowUnresearchedCreativeStagesAndSaturateInsteadOfWrapping() {
+        long[] minimum = {256L, 512L, 768L, 1_024L};
         for (var fuel : MillenniumFuel.ALL) {
-            assertEquals(java.util.List.of(256L, 512L, 768L, 524_288L).get(fuel.tier() - 1), fuel.minimumCwu());
+            assertEquals(minimum[fuel.tier() - 1], fuel.minimumCwu(), fuel.job());
+            assertEquals(fuel.cwu(MillenniumTech.empty().cwu(false)), fuel.minimumCwu(), fuel.job());
             assertEquals(2_097_152L * fuel.tier(), fuel.cwu(2_097_152));
             assertEquals(Long.MAX_VALUE, fuel.cwu(Long.MAX_VALUE));
             assertEquals(0, fuel.cwu(0));
@@ -33,6 +36,11 @@ class MillenniumRecipeCardTest {
         var peak = MillenniumRecipeCard.fuelReadings(MillenniumFuel.find("strange_annihilation_fuel_rod"));
         assertEquals(Component.translatable("gt_shanhai.production.batchEU", "3.2E63"), peak[2]);
         assertEquals(Component.translatable("gt_shanhai.production.rodInput"), peak[6]);
+        for (var fuel : MillenniumFuel.ALL) {
+            var tips = java.util.Arrays.asList(MillenniumRecipeCard.fuelReadings(fuel));
+            assertEquals(fuel.wireless(), tips.contains(Component.translatable("gt_shanhai.production.wirelessOwner")));
+            assertEquals(fuel.wireless(), tips.contains(Component.translatable("gt_shanhai.production.manualSteps")));
+        }
     }
 
     @Test

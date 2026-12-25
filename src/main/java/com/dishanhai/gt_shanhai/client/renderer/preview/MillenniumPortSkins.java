@@ -7,12 +7,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 
-/** Register all seven panel models when GT initializes the two dedicated renderers. */
+/** Installed part roles are independent of the seven socket symbols in the blueprint. */
 public final class MillenniumPortSkins {
     private static final Map<Character, MachineRenderer> MODELS = Map.of(
             'K', model("input_bus"), 'L', model("dynamo"), 'M', model("output_bus"),
             'N', model("fuel_hatch"), 'O', model("product_hatch"),
-            'P', model("transmitter"), 'Q', model("reagent_hatch"));
+            'P', model("transmitter"), 'Q', model("reagent_hatch"), 'R', model("miner_hatch"));
 
     private MillenniumPortSkins() {}
 

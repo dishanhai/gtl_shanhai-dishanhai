@@ -12,6 +12,8 @@ uniform vec4 RainInner;
 uniform vec4 Construction;
 // Confirmed generation, calculation, synthesis and dispatched CWU, independent of the research profile.
 uniform vec4 WorldLoad;
+uniform vec2 PulsePalette; // spectrum on the metalwork; alternate photosphere
+uniform vec4 PulseChart;   // ordered pulse sources and high contrast
 uniform float DispatchPhase;
 uniform vec2 StationAxis;
 uniform float Fabrication;
@@ -867,6 +869,18 @@ vec3 surfaceFlow(vec3 p, float mu, float stage, float footprint, bool mirror) {
         c += ice*(.51*laneHeat*lace*lace);
     }
     c += mix(hue,ice,.67)*pow(1.-mu,2.24)*1.29;
+    if (PulsePalette.y > .5) {
+        // Pearl plasma crossed by two auroral streams. Keep the star's original granulation,
+        // stage-specific flow, and all the same reflection and angular footprint sampling.
+        float ridge = abs(abs(y + .075*sin(3.*a+t) + .062*(plume-.5))-.42);
+        float filament = exp(-ridge*ridge*320.);
+        vec3 ocean = mix(vec3(.006,.016,.065),vec3(.014,.67,.69),smoothstep(.24,.65,hot));
+        ocean = mix(ocean,vec3(.75,1.,.98),smoothstep(.54,.87,hot));
+        ocean *= .48+.35*mu+.44*fine;
+        ocean += vec3(1.32,.59,.13)*filament*(.45+.7*lace);
+        ocean += vec3(.53,.97,1.24)*pow(1.-mu,2.24);
+        c = mix(c,ocean,.85);
+    }
     return max(c,vec3(0.));
 }
 
@@ -959,6 +973,7 @@ vec3 corona() {
         // maximum contribution there is .97*exp(-1.7*3.45), below 1/255.
         vec3 hue = mix(starHue(Construction.x),starHue(Construction.y),
                        smoothstep(-.12,.12,stellarLag(direction)));
+        if (PulsePalette.y > .5) hue = mix(hue,vec3(.18,1.,.91),.82);
         vec3 haze = hue*(.83*veil);
         if (Observation.x > .5 && Fabrication >= 0.) {
             // Plasma rides the rooted plumes outward. Reuse the coarse wind field, so no
@@ -1536,10 +1551,41 @@ vec3 routeLight() {
     return light / (1. + .37*max(light.r,max(light.g,light.b)));
 }
 
+// The three spokes meet at the actual 03 / 07 / 11 anchors above the rail. A different
+// diffraction silhouette identifies each source, even when the display cannot separate hues.
+vec3 pulseProjection() {
+    int sector = int(seed*255.+.5);
+    float code = PulseChart[sector];
+    vec3 ink = code < .5 ? vec3(1.42,.64,.09) : code < 1.5 ? vec3(.85,.27,1.49) : vec3(.12,.64,1.53);
+    if (material == 30) {
+        float aa = max(.018,.56*fwidth(uv.y));
+        float graduation = 1.-smoothstep(.002,.010,abs(fract(uv.x*4.+.5)-.5));
+        float wire = groove(uv.y,.19+.52*graduation,aa);
+        float taper = smoothstep(.005,.091,min(uv.x,1.-uv.x));
+        return edge*ink*taper*(wire*(.49+.23*PulseChart.w)+.10*exp(-3.*abs(uv.y)));
+    }
+    float r = length(uv);
+    float aa = max(.008,.62*fwidth(r));
+    vec2 p = abs(uv);
+    float rays = min(p.x,p.y);
+    float diagonal = .7071*abs(p.x-p.y);
+    if (code > 1.5) rays = min(rays,diagonal);
+    else if (code > .5) rays = diagonal;
+    float star = groove(rays,.022+.061*exp(-5.*r),aa)*(1.-smoothstep(.15,1.,r));
+    float disc = 1.-smoothstep(.11-aa,.16+aa,r);
+    float ring = groove(r-.54,.023+.014*PulseChart.w,aa);
+    float glow = exp(-8.7*r*r)*(1.-.45*PulseChart.w);
+    return edge*(vec3(1.25)*disc + ink*(star+.65*ring+.87*glow));
+}
+
 void main() {
     vec3 relative = transpose(mat3(ModelViewMat)) * view;
     float distanceToEye = Fade.z > .5 ? max(length(relative.xz), abs(relative.y)) : length(view);
     float fog = Fade.y > Fade.x ? smoothstep(Fade.x, Fade.y, distanceToEye) * Mist.a : 0.;
+    if (material == 29 || material == 30) {
+        fragColor = vec4(pulseProjection()*(1.-fog),0.);
+        return;
+    }
     if (layer == 10) {
         fragColor = barrier()*(1.-fog);
         return;
@@ -1571,6 +1617,10 @@ void main() {
     vec3 color = layer == 11 ? stabilizer(n)
                : layer == 8 ? collector(n, normalize(-view))
                : material == 5 ? photosphere() : shell(n, normalize(-view));
+    if (PulsePalette.x > .5 && layer < 4 && (material == 7 || material == 2)) {
+        vec3 opal = mix(vec3(.16,.85,.95),vec3(.79,.35,1.),.5+.5*normalize(local).y);
+        color = color*.68 + opal*(.29+.62*strip(uv.y-.24,.15,.12));
+    }
     if (frontier >= 0.) {
         // Mechanical lock runs along the bevel before power reaches the panel bus.
         float lane = material == 2 || material == 7 ? uv.x : clamp(edge,0.,1.);

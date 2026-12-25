@@ -22,6 +22,49 @@ import java.util.zip.GZIPInputStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AsteriaCycleTest {
+    @Test void settledBayStaysEmptyUntilNextPaidBatchAndSeatsOnlyThatOre() {
+        var cycle = new AsteriaCycle();
+        cycle.update(packet(58,58,60,true,-1), 58);
+        cycle.update(packet(59,59,60,true,-1), 59);
+        cycle.update(packet(60,0,0,false,60), 60);
+        for (double now : new double[]{60,60.25,61,65,120}) {
+            var gap = cycle.frame(now,false);
+            assertEquals(0f, gap.intake());
+            assertEquals(65535, gap.cut());
+            assertEquals(0f, gap.laser());
+            assertEquals(60f, gap.clock());
+            assertEquals(AsteriaRotation.yaw(60), gap.yaw());
+        }
+        cycle.update(packet(61,1,60,true,60), 121);
+        assertEquals(0f, cycle.frame(121,false).intake());
+        var middle = cycle.frame(124,false);
+        assertEquals(.5f, middle.intake(), 1e-5);
+        assertEquals(0f, middle.laser());
+        assertEquals(61f, middle.clock());
+        assertEquals(1f, cycle.frame(127,false).intake());
+        assertEquals(1f, cycle.frame(121,true).intake());
+
+        // Pausing or resuming the same paid job is not an incoming asteroid.
+        cycle.update(packet(61,1,60,false,60), 140);
+        assertEquals(1f, cycle.frame(140,false).intake());
+        assertEquals(0f, cycle.frame(140,false).laser());
+        cycle.update(packet(62,2,60,true,60), 143);
+        assertEquals(1f, cycle.frame(143,false).intake());
+    }
+
+    @Test void directBatchRolloverKeepsPaidRingMotionAndDoesNotRewindExcavationThroughAnOldJob() {
+        var cycle = new AsteriaCycle();
+        cycle.update(packet(59,59,60,true,10), 59);
+        cycle.update(packet(61,1,60,true,60), 61);
+        var first = cycle.frame(61,false);
+        assertEquals(AsteriaRotation.yaw(59), first.yaw());
+        assertEquals(1 / 60f, first.phase());
+        assertEquals(0f, first.intake());
+        cycle.update(packet(62,2,60,true,60), 62);
+        assertTrue(cycle.frame(62,false).intake() > 0);
+        assertEquals(1f, cycle.frame(70,false).intake());
+    }
+
     @Test void loadingPreviewHasNoWorldClockOrServerSample() {
         var start = AsteriaCycle.loadingFrame(0, false);
         var next = AsteriaCycle.loadingFrame(6, false);

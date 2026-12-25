@@ -44,6 +44,7 @@ import static org.lwjgl.opengl.GL13.GL_MULTISAMPLE;
 
 /** Reuses the world meshes and effects in an isolated render target. */
 public final class StarLifterTerminalPreview {
+    private static final int MAX_PREVIEW_PIXELS = 3840 * 2160;
     private static final Storage INLINE = new Storage(), FULLSCREEN = new Storage(), ARCHIVE = new Storage();
     private static final RadiusScene LIVE_RADIUS = new RadiusScene(), ARCHIVE_RADIUS = new RadiusScene();
     private static final boolean STELLAR_DEBUG = Boolean.getBoolean("gt_shanhai.stellar.debug");
@@ -304,6 +305,11 @@ public final class StarLifterTerminalPreview {
                 reserveWidth, reserveHeight, reserveWidth, reserveHeight);
     }
 
+    /** The scene and its model must share a raster. The sky budget still controls MSAA and glass. */
+    public static int sceneBudget(boolean showModel, int backgroundBudget) {
+        return showModel ? MAX_PREVIEW_PIXELS : backgroundBudget;
+    }
+
     public static void drawWorkbench(GuiGraphics graphics, int width, int height, View view, Vec3 fault,
                                      float mx, float my, int budget, float stellarSize, boolean bloom) {
         drawWorkbench(graphics, width, height, view, fault, mx, my, budget, stellarSize, bloom, view.installation() != null);
@@ -357,14 +363,15 @@ public final class StarLifterTerminalPreview {
         double budgetPixels = qualityWidth * densityX * qualityHeight * densityY;
         float scale = workbench ? 1 : switch (view.quality) {
             case MINIMAL -> storage == ARCHIVE ? 1 : .8f;
-            case FULL -> (float) Math.clamp(Math.sqrt(8_294_400d / budgetPixels), 1, 2);
+            case FULL -> (float) Math.clamp(Math.sqrt(MAX_PREVIEW_PIXELS / budgetPixels), 1, 2);
             default -> 1;
         };
-        if (budget > 0) scale = (float) StellarSceneGlass.pixelScale(qualityWidth * densityX, qualityHeight * densityY, budget);
+        if (budget > 0) scale = (float) StellarSceneGlass.pixelScale(qualityWidth * densityX, qualityHeight * densityY,
+                sceneBudget(workbench, budget));
         int desiredWidth = pixels(w, densityX * scale), desiredHeight = pixels(h, densityY * scale);
         int storageWidth = pixels(Math.max(w, reserveWidth), densityX * scale);
         int storageHeight = pixels(Math.max(h, reserveHeight), densityY * scale);
-        int desiredSamples = budget > 0 ? budgetedSamples(view.quality, budget, desiredWidth * (long) desiredHeight)
+        int desiredSamples = budget > 0 ? budgetedSamples(view.quality, budget, desiredWidth * (long) desiredHeight, sampleLimit)
                 : scale != 1 || storage == ARCHIVE && view.quality == StarLifterMotion.MINIMAL ? 0
                 : Math.min(budgetPixels > 2_400_000 ? 0 : budgetPixels > 1_000_000 ? 2 : 4, sampleLimit);
         boolean workbenchAllocated = false;
@@ -466,7 +473,7 @@ public final class StarLifterTerminalPreview {
         }
     }
 
-    private static int budgetedSamples(StarLifterMotion quality, int pixelBudget, long pixels) {
+    static int budgetedSamples(StarLifterMotion quality, int pixelBudget, long pixels, int sampleLimit) {
         int requested = switch (quality) {
             case FULL -> 4;
             case STANDARD -> 2;

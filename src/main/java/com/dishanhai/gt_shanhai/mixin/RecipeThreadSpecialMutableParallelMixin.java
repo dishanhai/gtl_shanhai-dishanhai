@@ -17,7 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
         "com.gtladd.gtladditions.common.machine.multiblock.controller.mutable.MutablePCBFactoryMachine$createRecipeLogic$1"
 }, remap = false)
 public abstract class RecipeThreadSpecialMutableParallelMixin {
-    @Inject(method = "calculateParallel", at = @At("RETURN"), cancellable = true)
+    // Newer ADD inherits the already-limited base method; older ADD has its own override.
+    @Inject(method = "calculateParallel", at = @At("RETURN"), cancellable = true, require = 0)
     private void shanhai$limitCandidate(IRecipeLogicMachine machine, GTRecipe recipe, long nativeLimit,
                                        CallbackInfoReturnable<LongLongPair> cir) {
         LongLongPair candidate = cir.getReturnValue();

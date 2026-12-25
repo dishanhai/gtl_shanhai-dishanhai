@@ -29,6 +29,7 @@ flat out float seed;
 
 uniform float Phase;
 uniform vec2 StationAxis;
+uniform float PulseRadius;
 
 const float PI = 3.14159265;
 
@@ -175,6 +176,23 @@ void main() {
     uv = UV0;
     vec3 assembled = Position;
     frontier = -1.;
+    if (material == 29 || material == 30) {
+        // Fix the chart to the stationary controller. Only the stellar discs face the eye.
+        vec2 d = mat2(StationAxis.x,StationAxis.y,-StationAxis.y,StationAxis.x)*Position.xz;
+        local = vec3(d.x*PulseRadius,Position.y,d.y*PulseRadius);
+        view = (ModelViewMat*vec4(local,1.)).xyz;
+        edge = smoothstep(3.,14.,length(view));
+        if (material == 29) {
+            view.xy += UV0 * 9.0;
+        } else {
+            vec3 tangent = mat3(ModelViewMat)*vec3(d.y,0.,-d.x);
+            vec3 side = cross(tangent,view);
+            edge *= smoothstep(.025,.24,length(side)/max(.001,length(view)));
+            view += side*inversesqrt(max(dot(side,side),1.e-8))*UV0.y*.84;
+        }
+        gl_Position = ProjMat * vec4(view,1.);
+        return;
+    }
     if (Construction.x > 0.) {
         bool absent = layer < 4 && float(layer) >= Construction.y;
         bool unlocked = layer == 8 || layer >= 10 || material == 10 || material == 16;

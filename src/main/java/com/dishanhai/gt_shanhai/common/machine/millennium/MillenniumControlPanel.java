@@ -19,12 +19,12 @@ import com.gregtechceu.gtceu.api.machine.multiblock.PartAbility;
 import com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder;
 import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
-import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalComputationHatchMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -56,9 +56,11 @@ public final class MillenniumControlPanel {
                         GTValues.UV, IO.IN, FluidHatchPartMachine.INITIAL_TANK_CAPACITY_1X, 1) {
                     @Override public boolean replacePartModelWhenFormed() { return false; }
                 }),
-                'P', port('P', "transmitter", GTValues.IV, holder -> new OpticalComputationHatchMachine(holder, true) {
-                    @Override public boolean replacePartModelWhenFormed() { return false; }
-                }));
+                'P', port('P', "transmitter", GTValues.IV, MillenniumTransmitter::new),
+                'R', port('R', "miner_hatch", GTValues.OpV, MillenniumMinerHatch::new,
+                        Component.translatable("gt_shanhai.millennium_miner_hatch.power"),
+                        Component.translatable("gt_shanhai.millennium_miner_hatch.use"),
+                        Component.translatable("gt_shanhai.millennium_miner_hatch.control")));
     }
 
     // These five parts used native GT inventories, tiers and tank sizes.
@@ -207,14 +209,17 @@ public final class MillenniumControlPanel {
 
     // The symbol on each front is part of its base model. GT's default part replacement
     // would draw the controller's central lens in all nine positions after formation.
-    private static MachineDefinition port(char role, String name, int tier, Function<IMachineBlockEntity, MetaMachine> factory) {
+    private static MachineDefinition port(char role, String name, int tier, Function<IMachineBlockEntity, MetaMachine> factory,
+                                          Component... tooltips) {
         String id = "millennium_" + name;
         // These parts use native GT handlers, without advertising them as substitutes in unrelated structures.
         return MachineBuilder.create(GTDishanhaiRegistration.REGISTRATE, id, MachineDefinition::createDefinition,
-                        factory, MetaMachineBlock::new, MetaMachineItem::new, MetaMachineBlockEntity::createBlockEntity)
+                        factory, MetaMachineBlock::new, role == 'R' ? MillenniumMinerHatch.HatchItem::new : MetaMachineItem::new,
+                        MetaMachineBlockEntity::createBlockEntity)
                 .tier(tier)
                 .rotationState(RotationState.ALL)
                 .blockProp(properties -> properties.lightLevel(state -> 8))
+                .tooltips(tooltips)
                 .renderer(() -> MillenniumPortSkins.renderer(role))
                 .register();
     }

@@ -8,6 +8,33 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class ConsoleMotionTest {
+    @Test fun terminalKeepsTheDeliveredBayEmptyAndBlendsInOnlyTheConfirmedNextBatch() {
+        fun sample(tick: Long, progress: Int?, delivered: Long, phase: String) =
+            AsteriaTelemetry.Snapshot(tick,true,true,false,true,phase,0,Direction.NORTH,tick,400,null,
+                progress?.let { AsteriaTelemetry.Job(ResourceLocation("test","ore"),0,it,60,16,emptyList(),emptyList()) },
+                emptyList(),emptyList(),0,false,0,0,null,false,AsteriaTelemetry.Parallel(delivered,1,0,0,0))
+        val m = ConsoleLiveModel()
+        m.update(sample(59,59,0,"working"),100,false)
+        val idle = sample(60,null,1,"idle")
+        m.update(idle,150,false)
+        assertEquals(1f,m.phase)
+        assertEquals(0f,m.oreIntake)
+        m.update(idle,1050,false)
+        assertEquals(0f,m.oreIntake)
+        val next = sample(61,1,1,"working")
+        m.update(next,1100,false)
+        assertEquals(1 / 60f,m.phase)
+        assertEquals(0f,m.oreIntake)
+        m.update(next,1250,false)
+        assertEquals(.5f,m.oreIntake,.0001f)
+        m.update(next,1450,false)
+        assertEquals(1f,m.oreIntake)
+        m.update(sample(61,1,1,"waiting"),1500,false)
+        assertEquals(1f,m.oreIntake)
+        assertEquals(1 / 60f,m.phase)
+        m.update(null,1550,false)
+        assertEquals(0f,m.oreIntake)
+    }
     @Test fun orbitAdvancesOnEveryPresentationAtTheSameAngularSpeed() {
         for (hz in listOf(30, 60, 90, 120, 144)) {
             val camera = ConsoleCamera()

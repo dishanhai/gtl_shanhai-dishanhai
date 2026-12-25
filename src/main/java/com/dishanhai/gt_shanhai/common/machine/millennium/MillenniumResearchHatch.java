@@ -10,14 +10,20 @@ import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalComputationHatchMachine;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import org.gtlcore.gtlcore.api.machine.computation.ComputationNode;
+import org.jetbrains.annotations.Nullable;
 
 import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearch.CWU_PER_TICK;
 
-/** The dedicated wired variant of the Star Lifter's computation input. */
+/** Research input with an optional wireless transmitter in addition to the GT optical port. */
 public final class MillenniumResearchHatch extends OpticalComputationHatchMachine {
     private static final String ID = "millennium_research_hatch";
+    private static final String LINK = "MillenniumTransmitter";
+    @Nullable private MillenniumTransmitter.Address address;
 
     public MillenniumResearchHatch(IMachineBlockEntity holder) {
         super(holder, false);
@@ -28,6 +34,39 @@ public final class MillenniumResearchHatch extends OpticalComputationHatchMachin
 
     @Override
     public boolean canShared() { return false; }
+
+    public boolean isBound() { return address != null; }
+
+    public void bind(MillenniumTransmitter transmitter) {
+        address = transmitter.address();
+        markDirty();
+    }
+
+    public boolean unbind() {
+        if (!isBound()) return false;
+        address = null;
+        markDirty();
+        return true;
+    }
+
+    @Nullable
+    ComputationNode wirelessNode() {
+        if (address == null || !(getLevel() instanceof ServerLevel level)) return null;
+        var transmitter = address.resolve(level);
+        return transmitter == null ? null : transmitter.wirelessNode();
+    }
+
+    @Override
+    public void saveCustomPersistedData(CompoundTag tag, boolean forDrop) {
+        super.saveCustomPersistedData(tag, forDrop);
+        if (!forDrop && address != null) tag.put(LINK, address.save());
+    }
+
+    @Override
+    public void loadCustomPersistedData(CompoundTag tag) {
+        super.loadCustomPersistedData(tag);
+        address = MillenniumTransmitter.Address.read(tag.getCompound(LINK));
+    }
 
     public static MachineDefinition register() {
         return MachineBuilder.create(GTDishanhaiRegistration.REGISTRATE, ID, MachineDefinition::createDefinition,

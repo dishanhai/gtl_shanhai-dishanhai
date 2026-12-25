@@ -10,6 +10,13 @@ internal object ProductionLayout {
     val back = Box(501, 13, 71, 26)
     val confirm = Box(373, 246, 187, 32)
     val cancel = Box(177, 246, 187, 32)
+    // Queue removal starts in a list row. All other Millennium reviews start in the bottom action bar.
+    fun reviewButton(accept: Boolean, star: Boolean, action: String): Box {
+        val box = if (accept) confirm else cancel
+        return if (star && action != "remove") box.copy(y = 214) else box
+    }
+    val reviewParameters = Box(181, 113, 376, 52)
+    val reviewNote = Box(181, 166, 376, 42)
     val previous = Box(12, 193, 58, 23)
     val next = Box(76, 193, 58, 23)
     fun tab(index: Int) = Box(10, 55 + index * 33, 126, 29)

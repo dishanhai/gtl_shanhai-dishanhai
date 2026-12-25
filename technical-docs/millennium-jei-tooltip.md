@@ -1,5 +1,128 @@
 # 千载星辰配方与物品档案
 
+## 2026-12-25 天气栏避让与动态背景
+
+入口为准星指向千载星辰方块，按住 Jade 详情键比较批次读数。基线为 `b907bfa357ccfdfc26fadf413520dc3580cac8da` 加已有改动。旧包和现场条件见下方遥测验收。同一隔离存档的三语截图中，1920 × 1080、GUI Scale 4 时，英文缺料提示盖住左侧天气栏 60 像素，繁中高对比运行面板盖住 80 像素。
+
+### 边界与读数
+
+- [客户端兼容入口](../src/main/java/com/dishanhai/gt_shanhai/mixin/PlayerInfoHudBoundsMixin.java)只观察 SHCLIB 实际交给 UUK 绘制的玩家信息栏矩形。[边界记录](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/PlayerInfoHudBounds.java)最多保留一帧，以适应两个 HUD 的渲染顺序。打开界面、切换世界或变更窗口尺寸与缩放时，旧边界失效。
+- [布局](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeLayout.java)从 Jade 算出的实际位置出发，保留准星及底部空间。若与信息栏的间隔不足 6 个 GUI 单位，比较四侧候选位置，优先选择不重叠且移动距离短的位置。屏幕过窄时尽量减少重叠。背景、正文和附加诊断一起移动。玩家的锚点、信息栏设置和其他系列保持原样。
+- [遥测面板](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadePanel.java)在详情中将上刻实际读数、本批额定和近期合计按发电与算力两列右对齐。第一行强调本机实产。进度、刻数和余量共用一行，数字过长时按测量宽度换行。英文简版将「Power · last tick」「CWU · last tick」改为「EU last tick」「CWU last tick」，单位沿用 EU/t 和 CWU/t。保留 Jade 朗读、原生坐标、延迟、耗时倍率和服务端采样口径。
+
+### 星空与降级
+
+[背景着色器](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_jade_sky.fsh)使用独立的无纹理矩形。星带、弧线和掠过的星点集中于标题，底边仅保留微弱的色带。背景周期为 14.4 秒，图标周期仍为 4.8 秒。背景强度和整体透明度分别响应系列选项和 Jade 的淡入淡出。关闭 Jade 动画、静态质量或减少动态效果时固定相位。高对比模式与背景加载失败时使用 UUK 底板。
+
+早期试验包曾与终端星空重名，已弃用。最终 Jade 资源使用 `millennium_jade_sky`，终端的 `millennium_sky` 顶点、片元和配置三份资源与上版实机包字节一致。[专项测试](../src/test/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeTest.java)检查两套着色器的输入和命名，以及边界避让。独立 OpenGL 3.3 测试在 RTX 4060 Laptop 上以 96 个相位采集两个周期，周期重复结果一致，未测试游戏性能。
+
+### 构建与复验
+
+GTSH Forge 5.0.0 主包 `build/mj24/out/libs/gt_shanhai-5.0.0.jar`，SHA-256 为 `46ffab9b7e779b88a2f258d2d5744f717b1e864982cd57f96151e73e5932461b`，含并行工作区改动，协议 55。首轮全量测试遇到并行新增矿机仓的 JEI 归类与期望数量不一致。并行改动补齐后重跑 `releaseJar`、`fullTest` 及产物的 `verifyModJar` 均通过。JVM 共 4,665 项，失败 0、跳过 6，Jade 专项 15 项全部通过。本轮未修改网络协议或部署到现用实例。
+
+在 1920 × 1080、GUI Scale 4 下，用石头对照图定位 SHCLIB 右边界，再用各场景截图中的 Jade 左边框测量间距。下表单位为物理像素，负数表示遮挡，零表示贴边。编译使用 SH-Better-UI 1.0.18 dev，隔离客户端使用 SH-Better-UI 1.0.19、SHCLIB 0.4.2 和 Jade 11.13.3。
+
+| 语言与配色 | 发电 | 缺料 | 装甲 | 科研接收舱 | 主控详情 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 简中 | 100 → 88 | 120 → 108 | 120 → 120 | 120 → 120 | 236 → 176 |
+| 英文 | 0 → 24 | −60 → 24 | −60 → 24 | −44 → 24 | 132 → 24 |
+| 繁中高对比 | −80 → 24 | −60 → 24 | −60 → 24 | −60 → 24 | 104 → 24 |
+
+英文简版发电面板的 Jade 实际缩放从 0.818 提升至 1.000，详情从 0.509 提升至 0.635。繁中详情从 0.574 提升至 0.684。简中详情截图在 118 / 600 刻时，近 20 刻中有 19 刻产出，合计 1.9E20 EU 和 9,728 CWU。后续在 124 / 600 刻读取到 2E20 EU 和 10,240 CWU。本批额定始终为 1E19 EU/t 和 512 CWU/t。截图与下次读数的采样时刻有别。
+
+三套隔离客户端的实拍目录为 `build/mj24/{jadeMovie,jadeSkyEn,jadeSkyTw}/game/screenshots/`。已核对主包哈希、运行时类来源与 Jade 插件注册。三次退出码均为 0。各 27 个场景，每场景 4 帧，共 324 张，覆盖 13 个方块、运行与暂停恢复、缺料、详情、GUI Scale 2 和 4、Jade 1.7 倍及开关。各语言的 13 个图标及运行主控均有帧间变化。关闭动画后，装甲图标与背景在抽检中保持静止。高对比模式下的标题背景保持纯色。简中另录 288 张连续截图，按每秒 20 帧合成 14.4 秒片段，逐帧确认面板边界稳定。该片段只用于演示。
+
+边界检测按实际截图复核。简中待机主控的前两帧有任务通知短暂覆盖右上角，改用完整左边和通知下方的双侧边框定位，保留对图标和标题的检查。星核网架标题间隙有亮度变化，单独比对浅色字形后未发现文字位移。原有 ModernFix 的 BufferBuilder 退出警告仍在。自定义 HUD 位置、极窄窗口与多人专服仍待验收。
+
+## 2026-12-25 千载星辰 Jade 遥测
+
+入口为准星指向主控或专用仓室，按住 Jade 详情键查看第二层读数。基线为 `b907bfa357ccfdfc26fadf413520dc3580cac8da` 加工作区改动，Forge 47.4.16、Jade 11.13.3、简中、1920 × 1080、GUI Scale 4。调整前的主控发电和详情图在 `build/mj24/layout/game/screenshots/jade-{running,controlDetail}.png`。原面板显示上刻产出、整数进度和接口安装说明。
+
+### 读数含义
+
+| 显示 | 来源与限制 |
+| --- | --- |
+| 上刻发电、上刻算力 | [主控](../src/main/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumControllerMachine.java)读取上一个完整游戏刻。有线按实际推进的 GT 配方输出计，无线按电网入账计。算力为本机产入共用缓冲的量，下游使用量未知。切换批次时，上刻产出可能属于上一批。 |
+| 本批、余下工作刻 | 已扣料配方的进度和时长。百分比截取一位小数，100.0% 仍可能等待出料。剩余工作刻不含暂停与等待时间。 |
+| 燃料、本批额定 | 沿用生产终端计算。以本批锁定的燃料与时长确认档位、策略和供电路径。当前计划和下一批设定不参与计算。 |
+| 近若干刻合计 | [产出采样](../src/main/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumOutputSample.java)按游戏刻保存最近 20 个完整刻和正在写入的刻。刚成型时只显示已有的完整刻数。合计可以跨批次，空闲刻计零，发电量和算力均按大整数求和。 |
+| 运行受阻 | [Jade 数据](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeData.java)只接受已知原因码。计划损坏优先于满进度推断，缺算力输出接口与缺料各自显示。未开始的计划不生成批次读数。 |
+| 仓室状态 | 燃料仓、算力发射仓和科研接收舱读取本仓的安装状态。科研接收舱只报告是否保存无线配对，不探测发射端、网络连通性或可用算力。 |
+
+[面板](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadePanel.java)将原「上刻产出」分为两列。主控成型后有遥测时，按住详情键显示额定和合计，未成型时保留接口说明。三语资源沿用原有计量单位与档位名称。数据继续通过 Jade 的可选标签发送，缺少新字段时不补造数值。未新增存档字段、查询物料库存或传输接收端坐标。
+
+### 遥测验收
+
+GTSH 5.0.0 的 Forge 主包为 `build/mj24/out/libs/gt_shanhai-5.0.0.jar`，SHA-256 为 `21210ec79c9274be706e0ce382c90a5490e48d0c6700cc105ae0ef9ebd286e6d`，协议 54，包含工作区其他改动。`releaseJar fullTest` 与 `verifyModJar` 通过。JVM 共 4,629 项，失败 0、跳过 6，其中 [Jade 专项](../src/test/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeTest.java) 12 项、[排程及采样](../src/test/java/com/dishanhai/gt_shanhai/common/machine/millennium/MillenniumScheduleTest.java) 14 项通过。三语指引检查 0 错误。
+
+隔离存档用主控的排程入口创建缺料任务，再向输入总线放入龙反物质燃料棒。主控实际推进一批 600 刻的配方。脚本通过 `setWorkingEnabled` 暂停和恢复，通过 Jade 按键状态切换详情。简中运行详情为 120 / 600 刻、20.0%、余 480 刻。上刻产出为 1E19 EU/t 和 512 CWU/t，连续 20 刻的合计为 2E20 EU 和 10,240 CWU。
+
+简中服务端在 147 / 600 刻暂停，上刻读数归零时，20 刻窗口还留有 11 刻产出。随后合计也归零，批次进度与额定值不变。恢复后在 162 / 600 刻采样，窗口计入 14 个已完成的工作刻，得到 1.4E20 EU 和 7,168 CWU。当前正在写入的刻不参与合计。
+
+首轮实测发现暂停和缺料提示重复。面板只合并 GT 同一提供者中与当前原因完全匹配的单条通用提示。带有具体材料、其他参数或并列信息的提示继续显示。复验核对了简版及详情页的提示来源。
+
+最终验收截图在 `build/mj24/{telemetryFinal,telemetryAimEn,telemetryContrastTw}/game/screenshots/`。简中、英文、繁中高对比各 27 组，每组 4 帧。三次均确认主包哈希、相关类的加载来源和 Jade 插件注册，退出码均为 0。检查覆盖 13 个方块、缺料、运行、暂停、恢复、未成型、详情、石头对照、GUI Scale 2 和 4、Jade 1.7 倍及系列开关。三份 `*-motion.log` 共 324 次边界测量，面板均在视口内。各语言下，13 个图标及运行中的主控图标均有变化，关闭 Jade 动画后装甲图标保持静止。
+
+主包内 `text_binary/lang.bin.xz` 的 14 个遥测键在简中、繁中和英文下均与源文件一致。旧版与本版的图标着色器及其配置文件逐字节一致。英文首轮的科研接收舱末帧因视角偏移拍到石头，固定视角后重新采集。繁中首轮仅修改测试副本的旧版 TOML，运行时仍为普通配色。另一个隔离副本启用 UUK 模块设置后，`UiPreferences.configured().highContrast()` 返回真。繁中燃料棒名称和 GTL 倍率提示沿用依赖提供的英文。
+
+在此分辨率和缩放下，英文与繁中的部分简版面板仍会盖住左侧 SHCLIB 英文天气行末尾。保留玩家配置的 Jade 锚点和外部 HUD 布局。基线和本轮客户端退出时都出现了 ModernFix 的 BufferBuilder 提示，尚未定位来源。多人专服同步、实体按键与旁白、已安装到摘星者的科研接收舱、满输出等待和有线发电的实机读数待验。没有替换现用实例的模组。
+
+## 2026-12-24 千载星辰系列 Jade
+
+本次排版调整以同日手绘着色器版本为对照。提交基线为 `b907bfa357ccfdfc26fadf413520dc3580cac8da` 加工作区改动。入口是准星指向方块及按住 Jade 详情键，基线使用 `build/mj24/hand/game/screenshots/` 下的 `jade-running.png`、`jade-armor.png`、`jade-controlDetail.png`。分辨率 1920 × 1080，简中，GUI Scale 4。调整前铭文在首行，详情中的模式列表和延迟等信息单独占六行。
+
+准星指向世界中的主控、球壳、控制舱或专用仓室。源码基线为 `b907bfa357ccfdfc26fadf413520dc3580cac8da` 加工作区已有改动。用户图一显示通用灰底、主机状态和「执枢御星」，图二为摘星者专属面板。原图的实际 JAR 和缩放未知。
+
+隔离对照使用 Forge 47.4.16、Jade 11.13.3、简中、GUI Scale 4 和同一份 AsteriaQA 存档的独立副本。基线主包 SHA-256 为 `e34a09b0ca765c6579ab8cc8c1890a670771408aa8ae8a0c6affdbf282e010d4`，截图目录为 `build/mj24/base/game/screenshots/`。
+
+### 显示范围
+
+[工程系列提供者](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/EngineeringSeriesJadeProvider.java)沿用「工程系列信息」开关。识别使用[物品档案](../src/main/java/com/dishanhai/gt_shanhai/client/gui/starlifter/MillenniumDossier.java)的注册名集合，覆盖[内置方块标签](../src/main/resources/data/gt_shanhai/tags/blocks/millennium_stars.json)中的主机、八种球壳及星核部件、控制舱外壳和三种仓室。微缩模型、通用 GT 仓室、伪装目标和已由动态球壳接管的方块不进入面板。摘星者已接管的科研接收舱沿用其兼容信息页。
+
+[系列面板](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadePanel.java)将名称和工况或分类放在首行。主控第二行显示结构阶段和当前批次的模式。若当前设定与本批不同，另列新设定。部件第二行说明用途。例如「千载星辰·外层装甲」显示为「外层装甲」，页脚写「千载星辰 · 重甲覆星」。物品自定义名称保留原文，Jade 朗读使用全名。
+
+[读数排版](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeLayout.java)将上刻发电量与算力对齐，数字放大，单位保留正文字号。右栏按批次总时长预留宽度，分度尺横贯两栏。空间不足时，先将批次移到下一行，再将两个读数分行。只有可核验的批次显示分度尺。页脚右侧的「按住 左Shift 查看工程详情」缩为「左Shift  工程详情」，随 Jade 键位变化，朗读保留完整提示。
+
+按住 Jade 详情键可以查看安装说明。主控已有可靠读数时，原生模式列表由标题下的模式信息接替。坐标、延迟和倍率在详情中尽量同行，空间不足时保留原生排列。第三方诊断和知识中枢入口仍由各自的提供者绘制。
+
+### 图标与动作
+
+[绘制入口](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeArt.java)复用现有顶点着色器，每次只提交一个 48 × 40 的矩形。[片元着色器](../src/main/resources/assets/gt_shanhai/shaders/core/millennium_jade.fsh)在局部坐标中计算笔压、曲线、色块、遮挡和动作，无图像采样。主周期 4.8 秒，短动作每 2.4 秒重复，局部笔触按 10 Hz 更新。星体遮挡和刻度进度各有独立依据，只有分度尺代表加工进度。
+
+| 部位 | 图案与动作 |
+| --- | --- |
+| 主控、星核、日冕层 | 卫星沿斜轨绕行，星核四角星伸展，日冕各束错峰舒展 |
+| 外层装甲、板缘框架、反射内衬、信标灯 | 甲板逐层抬落，铜扣沿框架开合，凹面镜扫光，双灯先后点亮 |
+| 五边形枢纽、星核网架 | 枢纽轮辐微转，网架和中心星光反向摆动 |
+| 控制舱外壳、等离子体燃料仓 | 两扇舱门错开，火焰从底部伸展 |
+| 算力发射仓、科研接收舱 | 波纹向外传递，星光落向打开的书页 |
+
+Jade 关闭动画、系列设为静态、启用减动或低性能模式时显示静帧。着色器不可用或宽度不足时保留原生方块图标，关闭系列开关时回到常规 Jade。材质仅用于准星提示，未替换世界方块和背包物品的贴图。
+
+### 数据与兼容
+
+[服务端读数](../src/main/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeData.java)走 Jade 现有数据通道，仅对真实主控读取 `hudReadings()`。发电和算力来自上一完整游戏刻的产出采样，新增标签为「上刻产出」「上刻產出」和「Last tick」。无线发电保留大整数，产出的算力不代表下游已接收的算力。缺少有效数据时保留 GT 行和待同步提示。该面板不发起库存扫描、算力调度、配方搜索或写入。未新增专属部门或工程编号。
+
+多人环境的系列外观由客户端提供，实时读数需要服务端的同版 Jade 数据提供者。已知计划阻塞原因复用生产终端的译文，未识别的原因码不展示。没有更改 GTSH 网络协议和存档格式。
+
+### 验收
+
+独立 GPU 检查使用 RTX 4060 Laptop 和 OpenGL 3.3，链接实际顶点和片元着色器。每枚图标以 192 × 160 像素采集两个周期，每周期 96 帧。13 枚共 2,496 帧，逐周期画面一致，边缘透明、接缝、减动静帧和整体透明度检查通过。此检查用于验证图案，未测游戏帧率。
+
+排版调整前的 Forge 5.0.0 主包保留在 `build/mj24/hand/game/mods/gt_shanhai-5.0.0.jar`，SHA-256 为 `7e514cc01365cb5e766264b9d41480f4dd5052fdc96edbacdb1bb97dbce86294`。使用已有工作区构建，含其他未提交改动。协议 54。`releaseJar fullTest` 和 `verifyModJar` 通过，JVM 共 4,622 项，失败 0、跳过 6。六项 [Jade 专项测试](../src/test/java/com/dishanhai/gt_shanhai/integration/jade/provider/MillenniumJadeTest.java)全部通过，包括三语键、方块与图案映射、异常数据和已扣料批次。
+
+隔离客户端加载同一主包，截图见 `build/mj24/hand/game/screenshots/`。简中、1920 × 1080 下共 22 组 88 张。核对全部 13 个目标、石头对照、未成型、已成型待机、发电、展开详情、GUI Scale 2 和 4、Jade 1.7 倍窄宽、关停再开启工程系列。运行截图读数为 1E19 EU/t、512 CWU/t、70 / 600 刻。对比第 13、22、34、40 刻的图标，13 枚均有变化，标题对照稳定。关闭 Jade 动画后，装甲四帧的前景强差分为 0。记录见 `build/mj24/motion.log`。客户端正常退出，未替换用户实例。
+
+### 排版复验
+
+排版调整后的 Forge 5.0.0 主包保存在 `build/mj24/layout/game/mods/gt_shanhai-5.0.0.jar`，SHA-256 为 `13cbe790e26b9dd908283d983a332bb687f300bbe7561c68de2c0dc6dda291b9`，协议 54，包含工作区其他改动。`releaseJar fullTest` 和 `verifyModJar` 通过。JVM 共 4,624 项，失败 0、跳过 6。Jade 专项 8 项通过，新增三语部件短名与读数列宽边界检查。指引检查 0 错误。
+
+1920 × 1080、GUI Scale 4 下，简中主控运行面板为 872 × 424 像素，装甲面板为 832 × 264 像素。展开主控时，原生的坐标、延迟和倍率合并为一行。相同高度下，面板从约 488 像素宽增至 608 像素宽，Jade 对详情页的缩放约为 0.70。英文和繁中的倍率提示较长，这三项保留各自行。繁中的 GTLCore 倍率提示沿用英文原文。
+
+隔离客户端分别使用简中、英文和繁中。三次均核对主包哈希、类加载来源和 Jade 注册，退出码均为 0。截图位于 `build/mj24/{layout,layoutEn,layoutTw}/game/screenshots/`，每种语言检查 22 组共 88 张。三种语言均通过 13 个目标方块的名称、铭文、用途、主控读数、详情、显示开关及石头对照检查。三组 `*-motion.log` 记录面板边界、标题稳定性、图标差异和动画关停检查。264 份测量均在视口内。未替换用户实例中的模组。
+
+英文与繁中在该测试配置下，左侧 SHCLIB 信息栏的英文天气行与顶部居中的 Jade 面板有局部重叠。保留 Jade 原有锚点和信息栏设置。待验收项包括多人专服读数、高对比与旁白、其他 HUD 组合，以及已装入摘星者的科研接收舱联动。
+
 ## 2026-12-19 恒星发电分类基线
 
 源码基线为 `9bbbc1fbb2681ac4b45c4798213ee4026deb7210` 加本地四档发电与其他工作区改动。用户从 JEI 打开「恒星发电」，第 3/12 页的演算有算力、混沌只有发电读数，第 6/12 页的Ⅱ档星辉在Ⅰ档镍之前。两张原图 SHA-256 依次为 `eac4d28c0024d6985da0830a3d902001106a5b6f1b207095f23b25482c6ba957`、`ea00dba104d9b307ea24ca49e8ac503fd40ef4e3d23f55f986812b750563c918`，按槽宽推算 GUI Scale 4。隔离基线采用 `build/ms-dossier-1217/candidate87/screenshots/generation.png`，简中，2560×1600，GUI Scale 4。原图实际加载包未知。

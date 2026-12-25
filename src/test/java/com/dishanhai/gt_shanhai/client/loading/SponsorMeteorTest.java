@@ -25,7 +25,7 @@ class SponsorMeteorTest {
         return SponsorCredits.read(new ByteArrayInputStream(snapshot.getBytes(StandardCharsets.UTF_8))).sponsors().getFirst();
     }
 
-    @Test void noBundledNamesOrImpliedConsent() throws IOException {
+    @Test void rawExportsStayPrivateAndOnlineEffectsRemainExplicit() throws IOException {
         assertNull(SponsorCredits.class.getResource("/assets/gt_shanhai/loading/sponsors.json"));
         var plain = parse("");
         assertEquals("", plain.amount());
@@ -40,6 +40,30 @@ class SponsorMeteorTest {
         assertEquals(0, SponsorMeteor.intensity(sun));
         assertTrue(sun.tiers().isEmpty());
         assertEquals(4, SponsorMeteor.intensity(parse(",\"effect\":\"tea\",\"totalFen\":10000")));
+    }
+
+    @Test void bundledMeteorsMatchOnlyTheLocalDisplayFields() throws IOException {
+        var history = SponsorCredits.meteorHistory();
+        Path source = ASSETS.resolve("loading/sponsors.json");
+        if (!Files.exists(source)) {
+            assertTrue(history.isEmpty());
+            return;
+        }
+        var rows = JsonParser.parseString(Files.readString(source)).getAsJsonArray();
+        assertEquals(rows.size(), history.size());
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i).getAsJsonObject();
+            var credit = history.get(i);
+            assertTrue(row.get("name").getAsString().equals(credit.name()));
+            assertTrue(row.get("dates").getAsJsonArray().asList().stream().map(e -> e.getAsString()).toList()
+                    .equals(credit.records()));
+            assertTrue(row.get("totalFen").getAsBigDecimal().movePointLeft(2).compareTo(new BigDecimal(credit.amount())) == 0);
+            String tier = row.get("tier").getAsString();
+            assertEquals(List.of(new SponsorCredits.Tier(tier, null)), credit.tiers());
+            assertEquals(tier, credit.effect());
+            assertEquals(SponsorIllustration.of(credit.tiers().getFirst()), SponsorMeteor.motif(credit));
+            assertEquals(SponsorIllustration.strength(credit.amount()), SponsorMeteor.intensity(credit));
+        }
     }
 
     @Test void rejectsPrivateFieldsDuplicatesAndMalformedNumbers() {

@@ -101,3 +101,4 @@ kbd{font:14px "Microsoft Yahei";min-width:28px;text-align:center;color:#cedbee;b
 #actions{gap:20px;margin-left:auto}
 #actions button[aria-pressed=true]{color:var(--gold)}
 #actions button:last-child{padding-right:0}
+
