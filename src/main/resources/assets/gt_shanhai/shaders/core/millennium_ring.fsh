@@ -12,6 +12,7 @@ uniform vec4 PolarWave; // common transmission phase, world up in eye coordinate
 uniform vec2 FixtureMotion;
 uniform vec4 Frame, Fade, Mist;
 uniform float Sweep;
+uniform float PulseSpectrum;
 uniform float FixturePulse;
 uniform vec3 TrackAxis;
 uniform mat4 ModelViewMat;
@@ -587,6 +588,14 @@ void main() {
     }
     if (Construction.x >= 6. && Construction.w > 0. && part == 1) {
         color += tuning()*(.35+.45*stripe(uv.y-.5,.16));
+    }
+    if (PulseSpectrum > .5 && !pending && (part == 1 || part == 12 || part == 13 || part == 14)) {
+        // A stationary spectrum across successive tiles, without a pitch reset on the moving rotor.
+        vec3 radial = normalize(eye - ModelViewMat[3].xyz);
+        float key = dot(radial,TrackAxis);
+        vec3 opal = mix(vec3(.09,.87,1.15),vec3(.84,.29,1.14),smoothstep(-.89,.62,key));
+        opal = mix(opal,vec3(1.19,.65,.18),smoothstep(.61,1.,key));
+        color = color*.59 + opal*(.41+.69*stripe(uv.y-.5,.17));
     }
     vec2 wet = part == 12 ? RainRing.zw : RainRing.xy;
     if (wet.y > 0. && part < 15 && (part < 5 || part == 12 || face < 7) && surfaceRoughness() < 1.) {

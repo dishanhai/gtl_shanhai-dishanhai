@@ -16,14 +16,16 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Temporary creative placement jobs. Authentication and site safety are checked every tick. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class MillenniumCreativeBuild {
-    private static final int BUDGET = 192;
+    private static final int PLACEMENTS = 192, CHECKS = 1536, REPORT_INTERVAL = 5;
     private static final Map<MillenniumControllerMachine, MillenniumCreativeBuild> JOBS = new IdentityHashMap<>();
     private final MillenniumControllerMachine host;
     private final ServerPlayer player;
@@ -31,18 +33,20 @@ public final class MillenniumCreativeBuild {
     private final Direction facing;
     private final long previousWork;
     private final BooleanSupplier bound;
-    private final BiConsumer<String, Integer> finish;
-    private int layer, cursor, placed;
+    private final Consumer<MillenniumOrderFrame> report;
+    private final Plan plan;
+    private int ticks;
+
     private MillenniumCreativeBuild(MillenniumControllerMachine host, ServerPlayer player, int target,
-                                   BooleanSupplier bound, BiConsumer<String, Integer> finish) {
+                                   BooleanSupplier bound, Consumer<MillenniumOrderFrame> report) {
         this.host = host;
         this.player = player;
         this.target = target;
-        this.layer = Math.max(2, host.archive().work().grade() + 1);
+        this.plan = new Plan(host.archive().work().grade(), target);
         this.facing = host.getFrontFacing();
         this.previousWork = host.archive().work().id();
         this.bound = bound;
-        this.finish = finish;
+        this.report = report;
     }
 
     static boolean eligible(boolean creative, boolean editable, int current, int target) {
@@ -52,40 +56,88 @@ public final class MillenniumCreativeBuild {
     static boolean active(MillenniumControllerMachine host) { return JOBS.containsKey(host); }
 
     static boolean start(MillenniumControllerMachine host, ServerPlayer user, int target,
-                         BooleanSupplier bound, BiConsumer<String, Integer> finish) {
+                         BooleanSupplier bound, Consumer<MillenniumOrderFrame> report) {
         if (active(host) || !bound.getAsBoolean() || !host.canBuildLayer()
                 || !eligible(user.gameMode.isCreative(), "write".equals(host.archive().access(user, host)),
                 host.archive().work().grade(), target)) return false;
-        JOBS.put(host, new MillenniumCreativeBuild(host, user, target, bound, finish));
+        var job = new MillenniumCreativeBuild(host, user, target, bound, report);
+        JOBS.put(host, job);
+        report.accept(job.plan.progress());
         return true;
+    }
+
+    enum CellResult { EXISTING, PLACED, UNLOADED, BLOCKED }
+
+    /** The scan can cross a layer boundary, but neither budget resets at the seam. */
+    static final class Plan {
+        private final int target, total;
+        private int layer, cursor, checked, placed;
+
+        Plan(int installed, int target) {
+            this.target = target;
+            layer = installed + 1;
+            int count = 0;
+            for (int i = layer; i <= Math.min(4, target); i++) count += MillenniumStructure.additions(i).size();
+            total = count;
+        }
+
+        MillenniumOrderFrame progress() {
+            return new MillenniumOrderFrame(target, "building", checked, total, List.of());
+        }
+
+        MillenniumOrderFrame receipt(String state) {
+            return new MillenniumOrderFrame(target, state, placed, 0, List.of());
+        }
+
+        boolean complete() { return checked == total; }
+
+        String batch(Function<MillenniumStructure.Cell, CellResult> visit) {
+            int end = Math.min(total, checked + CHECKS), limit = placed + PLACEMENTS;
+            while (checked < end && placed < limit) {
+                var cells = MillenniumStructure.additions(layer);
+                while (cursor < cells.size() && checked < end && placed < limit) {
+                    switch (visit.apply(cells.get(cursor))) {
+                        case BLOCKED -> { return "blocked"; }
+                        case UNLOADED -> { return "unloaded"; }
+                        case PLACED -> placed++;
+                        case EXISTING -> { }
+                    }
+                    cursor++;
+                    checked++;
+                }
+                if (cursor == cells.size()) {
+                    layer++;
+                    cursor = 0;
+                }
+            }
+            return "";
+        }
+    }
+
+    private CellResult place(ServerLevel level, MillenniumStructure.Cell cell) {
+        var pos = cell.world(host.getPos(), facing);
+        if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)) return CellResult.BLOCKED;
+        if (!level.hasChunkAt(pos)) return CellResult.UNLOADED;
+        var wanted = DShanhaiBlocks.MILLENNIUM_SHELL.get(cell.symbol()).get().defaultBlockState();
+        var found = level.getBlockState(pos);
+        if (found == wanted) return CellResult.EXISTING;
+        if (!found.isAir() || !MachineEditAccess.allowed(player, pos)
+                || !player.mayUseItemAt(pos, Direction.UP, new ItemStack(wanted.getBlock()))
+                || !level.isUnobstructed(wanted, pos, CollisionContext.empty())
+                || !MillenniumAssembly.placeChecked(level, player, pos, wanted)) return CellResult.BLOCKED;
+        return CellResult.PLACED;
     }
 
     private String advance(ServerLevel level) {
         if (!bound.getAsBoolean() || !player.gameMode.isCreative() || host.getFrontFacing() != facing
                 || !host.canBuildLayer() || host.archive().work().id() != previousWork
                 || !"write".equals(host.archive().access(player, host))) return "target_changed";
-        for (int budget = BUDGET; layer <= Math.min(target, 4) && budget > 0; ) {
-            var cells = MillenniumStructure.additions(layer);
-            if (cursor >= cells.size()) {
-                layer++;
-                cursor = 0;
-                continue;
-            }
-            budget--;
-            var cell = cells.get(cursor++);
-            var pos = cell.world(host.getPos(), facing);
-            if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)) return "blocked";
-            if (!level.hasChunkAt(pos)) return "unloaded";
-            var wanted = DShanhaiBlocks.MILLENNIUM_SHELL.get(cell.symbol()).get().defaultBlockState();
-            var found = level.getBlockState(pos);
-            if (found == wanted) continue;
-            if (!found.isAir() || !MachineEditAccess.allowed(player, pos)
-                    || !player.mayUseItemAt(pos, Direction.UP, new ItemStack(wanted.getBlock()))
-                    || !level.isUnobstructed(wanted, pos, CollisionContext.empty())
-                    || !MillenniumAssembly.placeChecked(level, player, pos, wanted)) return "blocked";
-            placed++;
+        String failure = plan.batch(cell -> place(level, cell));
+        if (!failure.isEmpty()) return failure;
+        if (!plan.complete()) {
+            if (++ticks % REPORT_INTERVAL == 0) report.accept(plan.progress());
+            return "";
         }
-        if (layer <= Math.min(target, 4)) return "";
         if (!host.verifyLayer(target) || !host.archive().certifiedCreative(target)) return "blocked";
         host.researchChanged();
         return "built";
@@ -108,7 +160,7 @@ public final class MillenniumCreativeBuild {
             }
             if (!result.isEmpty()) {
                 it.remove();
-                job.finish.accept(result, job.placed);
+                job.report.accept(job.plan.receipt(result));
             }
         }
     }

@@ -40,6 +40,25 @@ class MillenniumConstructionTest {
     }
 
     @Test
+    void worldUsesPaidBlocksUntilCertificationWhileTerminalRetainsAssemblyAnimation() {
+        for (int grade = 1; grade < 4; grade++) {
+            for (var state : List.of("running", "material", "blocked", "offline", "paused")) {
+                var frame = MillenniumConstruction.sample(site(order(grade + 1, 31, state)), 200, false, false);
+                assertTrue(frame.front() > .5f);
+                assertEquals(grade, MillenniumRenderer.meshIndex(frame.panelGrade(false), 0));
+                assertEquals(grade + 1, MillenniumRenderer.meshIndex(frame.panelGrade(true), 0));
+            }
+            var certified = MillenniumConstruction.sample(site(MillenniumWork.idle(grade + 1, "off")), 201, false, false);
+            assertEquals(grade + 1, certified.panelGrade(false));
+        }
+        for (int target : List.of(5, 6)) {
+            var ring = MillenniumConstruction.sample(site(order(target, 40, "running")), 220, false, false);
+            assertTrue(ring.visible(target));
+            assertEquals(4, MillenniumRenderer.meshIndex(ring.panelGrade(false), 0));
+        }
+    }
+
+    @Test
     void surveyAndLaunchDoNotCreateUnbuiltSurfaces() {
         for (int grade = 1; grade <= 6; grade++) {
             var frame = MillenniumConstruction.sample(site(MillenniumWork.idle(grade, "off")), 123, false, false);

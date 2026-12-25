@@ -41,10 +41,10 @@ import static com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumMesh.TR
 public final class MillenniumRenderer {
     private static final RenderType SURFACE = RenderType.entitySolid(InventoryMenu.BLOCK_ATLAS);
     private static ShaderInstance shader;
-    // Index zero is the isolated photosphere. A build always includes its incoming layer.
+    // Index zero is the isolated photosphere.
     // Core, four assembly stages, then the four individual shell views.
     private static final VertexBuffer[] hulls = new VertexBuffer[2 * TRANSFORMS.size() + 1];
-    private static VertexBuffer halo, quietHalo, worldHalo, receiverHalo;
+    private static VertexBuffer halo, quietHalo, worldHalo, receiverHalo, chart;
     private static final MillenniumRain RAIN = new MillenniumRain();
     private static final MillenniumIrradiance LIGHTS = new MillenniumIrradiance();
     private static final VertexBuffer[] simpleLayers = new VertexBuffer[TRANSFORMS.size() + 2];
@@ -52,6 +52,7 @@ public final class MillenniumRenderer {
     private MillenniumRenderer() {}
 
     public static void refresh(MillenniumWorld.Installation site) {
+        MillenniumScaffold.forget(site.controller());
         var client = Minecraft.getInstance();
         site.forEachShellSection(section -> {
             int x = SectionPos.x(section), z = SectionPos.z(section);
@@ -68,6 +69,7 @@ public final class MillenniumRenderer {
         MillenniumInterference.register(event);
         MillenniumRingRenderer.register(event);
         MillenniumDeck.register(event);
+        MillenniumScaffold.register(event);
         MillenniumSky.register(event);
         MillenniumGlass.register(event);
         shader = null;
@@ -82,6 +84,7 @@ public final class MillenniumRenderer {
 
     static void resetRain() {
         RAIN.reset();
+        MillenniumScaffold.release();
         MillenniumDeck.release();
         MillenniumLight.resetProbe();
         MillenniumConstruction.reset();
@@ -89,6 +92,7 @@ public final class MillenniumRenderer {
 
     static void release() {
         MillenniumLight.release();
+        MillenniumScaffold.release();
         MillenniumBloom.release();
         MillenniumInterference.release();
         MillenniumRingRenderer.release();
@@ -101,6 +105,8 @@ public final class MillenniumRenderer {
         }
         if (receiverHalo != null) receiverHalo.close();
         receiverHalo = null;
+        if (chart != null) chart.close();
+        chart = null;
         if (halo != null) halo.close();
         if (quietHalo != null) quietHalo.close();
         if (worldHalo != null) worldHalo.close();
@@ -121,10 +127,10 @@ public final class MillenniumRenderer {
         }
     }
 
-    static int meshIndex(int target, int isolatedPart) {
+    static int meshIndex(int grade, int isolatedPart) {
         if (isolatedPart == 6) return 0;
         if (isolatedPart > 0 && isolatedPart <= TRANSFORMS.size()) return TRANSFORMS.size() + isolatedPart;
-        return Math.min(target, TRANSFORMS.size());
+        return Math.min(grade, TRANSFORMS.size());
     }
 
     private static VertexBuffer prepare(int layers) {
@@ -220,7 +226,8 @@ public final class MillenniumRenderer {
             var build = design ? new MillenniumConstruction(site.work(), 1, tick, 0, 0)
                     : MillenniumConstruction.sample(site, tick, reduced, true);
             drawModel(view, heading, tick, reduced, lighting, detail, offset.length(),
-                    bloom ? SurfacePass.BLOOM : SurfacePass.SOLID, 0, preview, weight, phase, build, isolatedPart, StellarLoad.NONE);
+                    bloom ? SurfacePass.BLOOM : SurfacePass.SOLID, 0, preview, weight, phase, build, isolatedPart,
+                    StellarLoad.NONE, design ? 0 : site.pulseStyle());
             if (isolatedPart == 0 && !site.work().shielded()) MillenniumFlux.drawFlares(pose.last().pose(), view.projection(), tick, reduced);
         } finally {
             if (shader != null) {
@@ -350,7 +357,7 @@ public final class MillenniumRenderer {
                     var siteLight = siteLight(lighting, view, site, reduced);
                     drawModel(view, transform, tick, reduced, siteLight, detail, distance, pass, 0, null, null, null,
                             MillenniumConstruction.sample(site, tick, reduced, false), 0,
-                            StellarLoadView.sample(Minecraft.getInstance().level, site.controller()));
+                            StellarLoadView.sample(Minecraft.getInstance().level, site.controller()), site.pulseStyle());
                     if (!site.work().shielded()) MillenniumFlux.drawFlares(pose.last().pose(), view.projection(), tick, reduced);
                     if (world && site.work().grade() >= 5) MillenniumMiniatureRenderer.drawDisplays(view, transform, tick, reduced, pass);
                 } finally {
@@ -364,14 +371,17 @@ public final class MillenniumRenderer {
         if (!rendered) return;
         for (var site : sites) {
             var floor = site.platformBounds();
-            if (floor == null || !view.frustum().isVisible(floor)) continue;
+            boolean deck = floor != null && view.frustum().isVisible(floor);
+            boolean scaffold = site.work().grade() < 4 && view.frustum().isVisible(site.bounds());
+            if (!deck && !scaffold) continue;
             var offset = site.center().subtract(view.eye());
             if (offset.lengthSqr() > 512 * 512) continue;
             var pose = view.pose();
             pose.pushPose();
             try {
                 pose.translate(offset.x, offset.y, offset.z);
-                MillenniumDeck.draw(view, site, reduced);
+                if (scaffold) MillenniumScaffold.draw(view, site, reduced);
+                if (deck) MillenniumDeck.draw(view, site, reduced);
             } finally {
                 pose.popPose();
             }
@@ -382,7 +392,7 @@ public final class MillenniumRenderer {
     static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
                           Vector4f worldSun, boolean detail, double distance, SurfacePass pass, int texture) {
         drawModel(view, transform, tick, reduced, MillenniumLight.fixed(worldSun), detail, distance, pass, texture,
-                null, null, null, MillenniumConstruction.DISPLAY, 0, StellarLoad.NONE);
+                null, null, null, MillenniumConstruction.DISPLAY, 0, StellarLoad.NONE, 0);
     }
 
     // Peak at the same world tick as the receiver. Neither the rotor nor the recipe clock is shared.
@@ -391,27 +401,47 @@ public final class MillenniumRenderer {
         return (float) (worldTick % StellarLoad.PULSE_TICKS / StellarLoad.PULSE_TICKS);
     }
 
+    static int chartSource(int style, int index) {
+        int code = (style & 31) - 1;
+        if (code < 0 || code >= 27 || index < 0 || index > 2) return -1;
+        return code / (index == 0 ? 9 : index == 1 ? 3 : 1) % 3;
+    }
+
+    // A resource pack can replace either shader stage. Require both before submitting chart geometry.
+    private static VertexBuffer projection(int style) {
+        if (chartSource(style, 0) < 0 || shader.getUniform("PulseRadius") == null
+                || shader.getUniform("PulseChart") == null) return null;
+        if (chart == null) chart = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION_TEX_COLOR,
+                out -> MillenniumFlux.emitChart(sink(out, true)));
+        shader.safeGetUniform("PulseRadius").set(MillenniumRing.RADIUS + 2.5f);
+        shader.safeGetUniform("PulseChart").set((float) chartSource(style, 0), (float) chartSource(style, 1),
+                (float) chartSource(style, 2), UiPreferences.configured().highContrast() ? 1f : 0f);
+        return chart;
+    }
+
     private static void drawModel(StarLifterRenderer.WorldView view, Matrix4f transform, double tick, boolean reduced,
                                   MillenniumLight lighting, boolean detail, double distance, SurfacePass pass, int texture,
                                   RenderTarget preview, float[] weight, float[] phase, MillenniumConstruction build,
-                                  int isolatedPart, StellarLoad load) {
+                                  int isolatedPart, StellarLoad load, int pulseStyle) {
         boolean isolated = isolatedPart != 0;
+        boolean spectrum = (pulseStyle & 32) != 0;
         if (pass == SurfacePass.FOG) {
             MillenniumRingRenderer.draw(view, transform, tick, reduced, SurfacePass.DEPTH, lighting, detail,
-                    preview != null, weight, phase, build);
+                    preview != null, weight, phase, build, spectrum);
         }
         int grade = build.work().grade();
         if (useSimpleModel(grade, isolatedPart, shader != null,
                 shader != null && (grade >= 5 || shader.getUniform("Construction") != null),
                 isolated && shader != null && shader.getUniform("WorkbenchPart") != null)) {
             if (!isolated) MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail,
-                    preview != null, weight, phase, build);
+                    preview != null, weight, phase, build, spectrum);
             drawSimple(view, transform, tick, grade, isolatedPart);
             return;
         }
-        int layers = meshIndex(build.work().target(), isolatedPart);
+        int layers = meshIndex(build.panelGrade(preview != null), isolatedPart);
         var shells = prepare(layers);
         build.bind(shader);
+        shader.safeGetUniform("PulsePalette").set(spectrum ? 1f : 0f, (pulseStyle & 64) != 0 ? 1f : 0f);
         // The same program draws loading, previews and multiple sites. Always replace all four lanes.
         double worldTick = load.transferByte() > 0 && ShanhaiClientClock.frozen() ? Math.floor(view.gameTick()) : view.gameTick();
         shader.safeGetUniform("WorldLoad").set(load.generation(), load.computation(), load.synthesis(),
@@ -451,9 +481,10 @@ public final class MillenniumRenderer {
                 ? haloBuffer(flux && !isolated, shelter && layers == TRANSFORMS.size() && !isolated, layers) : null;
         // With no private colour target, all batches must agree on the nearest surface
         // before any of them fades into the shader pack's sky.
-        if (pass == SurfacePass.FOG) drawSite(view, shells, null, SurfacePass.DEPTH, texture);
-        if (!isolated) MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail, preview != null, weight, phase, build);
-        drawSite(view, shells, light, pass, texture);
+        if (pass == SurfacePass.FOG) drawSite(view, shells, null, null, SurfacePass.DEPTH, texture);
+        if (!isolated) MillenniumRingRenderer.draw(view, transform, tick, reduced, pass, lighting, detail,
+                preview != null, weight, phase, build, spectrum);
+        drawSite(view, shells, light, isolated ? null : projection(pulseStyle), pass, texture);
         if (!isolated && shelter && build.work().grade() >= 5 && light != null && !reduced && !UiPreferences.configured().highContrast()) {
             var lensTarget = preview == null ? Minecraft.getInstance().getMainRenderTarget() : preview;
             var bloom = preview == null ? MillenniumBloom.WORLD : MillenniumBloom.TERMINAL;
@@ -462,7 +493,7 @@ public final class MillenniumRenderer {
         }
     }
 
-    private static void drawSite(StarLifterRenderer.WorldView view, VertexBuffer shells, VertexBuffer light,
+    private static void drawSite(StarLifterRenderer.WorldView view, VertexBuffer shells, VertexBuffer light, VertexBuffer projection,
                                  SurfacePass pass, int texture) {
         SURFACE.setupRenderState();
         int sampler = -1;
@@ -479,7 +510,7 @@ public final class MillenniumRenderer {
             shader.apply();
             shells.bind();
             pass.draw(shells);
-            if (light != null) {
+            if (light != null || projection != null) {
                 // Light has zero alpha. The transparent shields use premultiplied colour in the
                 // same batch. Only the private bloom target needs coverage for the sky resolve.
                 RenderSystem.depthMask(false);
@@ -492,8 +523,14 @@ public final class MillenniumRenderer {
                             coverage ? GL11.GL_ONE : GL11.GL_ZERO, coverage ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ONE);
                 }
                 try {
-                    light.bind();
-                    light.draw();
+                    if (light != null) {
+                        light.bind();
+                        light.draw();
+                    }
+                    if (projection != null) {
+                        projection.bind();
+                        projection.draw();
+                    }
                 } finally {
                     RenderSystem.depthMask(true);
                     RenderSystem.disableBlend();
