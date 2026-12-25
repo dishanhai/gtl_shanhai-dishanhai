@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "width": 448,
+  "height": 224,
+  "placement": "inline",
+  "max_width": 480,
+  "side": 0.46,
+  "layers": [
+    {
+      "still": "v5/asteria_rings.png",
+      "atlas": "v5/asteria_rings_atlas.png",
+      "frames": 16,
+      "columns": 4,
+      "frame_ms": 96
+    }
+  ],
+  "alt_zh": "赤道工业环与倾斜采矿环围住中心天体；旁线连接到粗铂标本。标本不表示已经交付。",
+  "alt_en": "An equatorial industrial ring and an inclined mining ring surround the asteroid. A leader picks out the ore specimen, not a delivered batch.",
+  "labels": [
+    {
+      "zh": "采矿环",
+      "hant": "採礦環",
+      "en": "Mining ring",
+      "x": 0.3147,
+      "y": 0.1473,
+      "right": false,
+      "rail": 0.17
+    },
+    {
+      "zh": "工业环",
+      "hant": "工業環",
+      "en": "Industrial ring",
+      "x": 0.2455,
+      "y": 0.5759,
+      "right": false,
+      "rail": 0.75
+    },
+    {
+      "zh": "粗铂样本",
+      "hant": "粗鉑樣本",
+      "en": "Platinum sample",
+      "x": 0.8304,
+      "y": 0.5134,
+      "right": true,
+      "rail": 0.68
+    }
+  ]
+}

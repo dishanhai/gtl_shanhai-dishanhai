@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+@org.spongepowered.asm.mixin.Pseudo
 @Mixin(targets = {"com.dishanhai.sh_common_lib.api.client.announcement.AnnouncementText",
         "com.dishanhai.sh_common_lib.api.client.announcement.AnnouncementOutline"}, remap = false)
 abstract class AnnouncementReadingMixin {

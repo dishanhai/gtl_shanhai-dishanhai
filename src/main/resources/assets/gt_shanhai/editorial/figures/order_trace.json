@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "width": 448,
+  "height": 224,
+  "placement": "inline",
+  "max_width": 480,
+  "side": 0.46,
+  "layers": [
+    {
+      "still": "v5/order_trace.png",
+      "atlas": "v5/order_trace_atlas.png",
+      "frames": 16,
+      "columns": 4,
+      "frame_ms": 96
+    }
+  ],
+  "alt_zh": "左侧库存方块留有缺口，盖章仅落在 AE 订单纸上；右侧待装位置始终是虚线。",
+  "alt_en": "A block is missing from stock. The stamp lands only on the AE order; the empty assembly socket stays dashed.",
+  "labels": [
+    {
+      "zh": "缺料",
+      "hant": "缺料",
+      "en": "Missing parts",
+      "x": 0.1942,
+      "y": 0.3884,
+      "right": false,
+      "rail": 0.24
+    },
+    {
+      "zh": "接单",
+      "hant": "接單",
+      "en": "AE accepted",
+      "x": 0.5625,
+      "y": 0.6384,
+      "right": false,
+      "rail": 0.84
+    },
+    {
+      "zh": "未到货",
+      "hant": "未到貨",
+      "en": "Not delivered",
+      "x": 0.8884,
+      "y": 0.5938,
+      "right": true,
+      "rail": 0.72
+    }
+  ]
+}

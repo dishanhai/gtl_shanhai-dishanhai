@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "width": 448,
+  "height": 224,
+  "placement": "inline",
+  "max_width": 480,
+  "side": 0.46,
+  "layers": [
+    {
+      "still": "v5/millennium_shell.png",
+      "atlas": "v5/millennium_shell_atlas.png",
+      "frames": 16,
+      "columns": 4,
+      "frame_ms": 96
+    }
+  ],
+  "alt_zh": "星核外是有开口的嵌套球壳；左侧的多边形壳板沿虚线移向缺口。此图为剖面示意。",
+  "alt_en": "A loose polygonal panel follows a dotted arc towards a gap in the nested shells around the star. Cutaway diagram, not a live construction view.",
+  "labels": [
+    {
+      "zh": "壳板",
+      "hant": "殼板",
+      "en": "Shell panel",
+      "x": 0.1071,
+      "y": 0.6205,
+      "right": false,
+      "rail": 0.71
+    },
+    {
+      "zh": "星核",
+      "hant": "星核",
+      "en": "Stellar core",
+      "x": 0.5871,
+      "y": 0.4062,
+      "right": false,
+      "rail": 0.24
+    },
+    {
+      "zh": "球壳",
+      "hant": "球殼",
+      "en": "Shell",
+      "x": 0.7254,
+      "y": 0.2455,
+      "right": true,
+      "rail": 0.17
+    }
+  ]
+}

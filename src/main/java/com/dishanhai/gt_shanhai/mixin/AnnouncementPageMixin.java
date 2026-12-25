@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "com.dishanhai.sh_common_lib.api.client.announcement.FullscreenAnnouncements$AnnouncementPage", remap = false)
 abstract class AnnouncementPageMixin {
-    @Shadow private Component heading;
+    @Shadow private boolean english;
     @Shadow @Final private AnnouncementCatalog.Document document;
     @Unique private Component gtShanhai$display;
     @Unique private Component gtShanhai$subtitle;
@@ -32,6 +32,8 @@ abstract class AnnouncementPageMixin {
     @Inject(method = "layout", at = @At("RETURN"), require = 0)
     private void gtShanhai$typeset(UiScreen screen, CallbackInfo ci) {
         if (!AnnouncementEdition.reader(screen)) return;
+        String sourceTitle = document.title(english);
+        Component heading = sourceTitle.isBlank() ? screen.getTitle() : Component.literal(sourceTitle);
         String title = heading.getString();
         int split = title.startsWith("GTSH ") ? title.indexOf(' ', 5) : -1;
         gtShanhai$display = AnnouncementTypeface.heading(split > 5 ? Component.literal(title.substring(0, split)) : heading);

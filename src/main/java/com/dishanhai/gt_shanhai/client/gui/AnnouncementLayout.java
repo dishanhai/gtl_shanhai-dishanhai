@@ -13,10 +13,22 @@ import java.util.List;
 
 /** Shared coordinates for the printed columns, their scissor rectangles and hit areas. */
 public record AnnouncementLayout(Bounds page, int rail) {
+    public enum Mode { WIDE, COMPACT, NARROW }
+
     public static AnnouncementLayout of(Bounds page) {
         // SHCLIB exposes a permanent outline above 436 usable pixels. Otherwise it opens a picker.
         int rail = page.width() < 452 ? 0 : Math.clamp(page.width() * 265 / 1000, 136, 170);
         return new AnnouncementLayout(page, rail);
+    }
+
+    public static Mode mode(Bounds page) {
+        if (page.width() >= 452) return Mode.WIDE;
+        if (page.width() >= 352) return Mode.COMPACT;
+        return Mode.NARROW;
+    }
+
+    public Mode mode() {
+        return mode(page);
     }
 
     public static AnnouncementLayout forReader(UiScreen screen) {
@@ -39,7 +51,13 @@ public record AnnouncementLayout(Bounds page, int rail) {
                 Math.max(0, original.height() - offset - 4));
     }
 
+    public static boolean hasSearch(UiScreen screen) {
+        for (var item : screen.children()) if (item instanceof SearchField<?>) return true;
+        return false;
+    }
+
     void arrange(UiScreen screen) {
+        if (!hasSearch(screen)) return;
         var actions = new ArrayList<UiButton>();
         boolean footer = false;
         int headerX = page.x() + rail;
@@ -109,7 +127,7 @@ public record AnnouncementLayout(Bounds page, int rail) {
             int x = page.x() + 15;
             gui.drawString(font, label, x, top + 14, 0xffd4c9b7, false);
             int rule = x + font.width(label) + 8;
-            if (rule < page.x() + rail - 14) gui.fill(rule, top + 18, page.x() + rail - 14, top + 19, 0x55e9d3ae);
+            AnnouncementEdition.drawStatus(screen, frame, rule, page.x() + rail - 14, top + 14);
         }
         gui.fill(page.x(), bottom, page.right(), bottom + 1, 0x55e9d3ae);
     }

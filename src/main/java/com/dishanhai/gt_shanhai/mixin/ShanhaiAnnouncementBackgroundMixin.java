@@ -46,7 +46,8 @@ public abstract class ShanhaiAnnouncementBackgroundMixin {
             "Lcom/dishanhai/sh_common_lib/api/client/announcement/AnnouncementAppearance;drawPanel(Lcom/dishanhai/sh_better_ui/client/api/UiFrame;Lcom/dishanhai/sh_better_ui/client/gui/display/GraphicDisplayLayout$Bounds;)V"),
             require = 0)
     private static void gtShanhai$paper(UiFrame frame, Bounds panel, Operation<Void> draw, UiScreen screen) {
-        if (!AnnouncementEdition.owns(screen) || frame.preferences().highContrast()) {
+        if (!AnnouncementEdition.owns(screen) || frame.preferences().highContrast()
+                || (AnnouncementEdition.reader(screen) && !AnnouncementLayout.hasSearch(screen))) {
             draw.call(frame, panel);
             return;
         }
@@ -57,7 +58,8 @@ public abstract class ShanhaiAnnouncementBackgroundMixin {
             AnnouncementLayout.of(panel).drawMargins(screen, frame);
             int y = sheet.y();
             frame.graphics().fill(sheet.x(), y, sheet.right(), y + 1, 0xff72685d);
-            frame.graphics().fill(sheet.x(), y, sheet.x() + Math.min(45, sheet.width()), y + 1, AnnouncementEdition.CLAY);
+            int width = Math.round(sheet.width() * AnnouncementEdition.progress(screen) / 100f);
+            if (width > 0) frame.graphics().fill(sheet.x(), y, sheet.x() + width, y + 1, AnnouncementEdition.CLAY);
         }
     }
 }
