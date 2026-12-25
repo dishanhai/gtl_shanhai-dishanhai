@@ -14,7 +14,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import org.cgse.core.GraphCompiler;
 import org.gtlcore.gtlcore.integration.ae2.graph.CapturedPatternCatalog;
 import org.gtlcore.gtlcore.integration.ae2.graph.GtlPatternCatalog;
-import org.spongepowered.asm.mixin.Final;
+import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
@@ -30,14 +30,13 @@ import java.util.function.ToLongFunction;
 @Mixin(targets = "org.gtlcore.gtlcore.integration.ae2.graph.GtlPatternCatalog$Capture", remap = false)
 public abstract class GtlCoreGraphVirtualPresenceMixin {
 
-    @Shadow @Final private IGrid grid;
     @Unique private boolean gtShanhai$supplyMode;
     @Unique private ToLongFunction<AEKey> gtShanhai$supplyPresence;
 
     @Inject(method = "<init>", at = @At("RETURN"))
-    private void gtShanhai$captureSupplyOnServer(CallbackInfo ci) {
+    private void gtShanhai$captureSupplyOnServer(CallbackInfo ci, @Local(argsOnly = true) IGrid grid) {
         this.gtShanhai$supplyMode = VirtualProviderSoftLocks.usesSupplyMachineMode();
-        this.gtShanhai$supplyPresence = VirtualProviderSoftLocks.snapshotSupplyPresence(this.grid);
+        this.gtShanhai$supplyPresence = VirtualProviderSoftLocks.snapshotSupplyPresence(grid);
     }
 
     @Inject(method = "result", at = @At("RETURN"))

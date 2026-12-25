@@ -1,10 +1,8 @@
 package com.dishanhai.gt_shanhai.mixin;
 
 import com.dishanhai.gt_shanhai.common.machine.part.StellarPatternParallelCapture;
-import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialThreadedRecipeLogic;
 import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
-import org.gtlcore.gtlcore.api.recipe.IGTRecipe;
 import org.gtlcore.gtlcore.api.recipe.RecipeRunnerHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,9 +16,6 @@ public abstract class StellarPatternInputParallelObservationMixin {
     private static void gtShanhai$observeConsumedParallel(IRecipeLogicMachine machine, GTRecipe recipe,
                                                            CallbackInfoReturnable<Boolean> cir) {
         if (machine == null || recipe == null || !Boolean.TRUE.equals(cir.getReturnValue())) return;
-        var logic = machine.getRecipeLogic();
-        if (logic instanceof PrimordialThreadedRecipeLogic threaded) threaded.onThreadRecipeInputHandled(recipe);
-        if (!StellarPatternParallelCapture.isObserving(logic)) return;
-        StellarPatternParallelCapture.record(logic, ((IGTRecipe) recipe).getRealParallels(), true);
+        StellarPatternParallelCapture.inputHandled(machine, recipe);
     }
 }

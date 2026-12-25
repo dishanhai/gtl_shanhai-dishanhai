@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** This chance-aware override does not invoke its superclass candidate limiter. */
 @Mixin(targets = "com.gtladd.gtladditions.common.machine.multiblock.controller.ApocalypticTorsionQuantumMatrix$Companion$ApocalypticTorsionQuantumMatrixLogic", remap = false)
 public abstract class RecipeThreadSpecialParallelMixin {
-    @Inject(method = "getMaxParallel", at = @At("RETURN"), cancellable = true)
+    // Newer ADD inherits the already-limited base method; older ADD has its own override.
+    @Inject(method = "getMaxParallel", at = @At("RETURN"), cancellable = true, require = 0)
     private void shanhai$limitCandidate(GTRecipe recipe, long nativeLimit, CallbackInfoReturnable<Long> cir) {
         cir.setReturnValue(NativeRecipeThreadRuntime.limitParallel(cir.getReturnValue()));
     }

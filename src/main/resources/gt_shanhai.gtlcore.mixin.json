@@ -9,6 +9,7 @@
     "MultipleRecipesLogicThreadMixin",
     "RecipeThreadMultipleLogicMixin",
     "RecipeThreadInputObservationMixin",
+    "GtlCoreVirtualInputMatchMixin",
     "StellarPatternCoreParallelObservationMixin",
     "HarmonyMachineBypassMixin",
     "SuprachronalModuleDisplayMixin",

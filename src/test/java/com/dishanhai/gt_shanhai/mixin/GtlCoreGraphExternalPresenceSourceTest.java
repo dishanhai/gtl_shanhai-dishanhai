@@ -18,7 +18,8 @@ class GtlCoreGraphExternalPresenceSourceTest {
                     "GRAPH 必须注册完整的外部在场路径 " + suffix);
         }
         String source = Files.readString(Path.of("src/main/java/com/dishanhai/gt_shanhai/mixin/GtlCoreGraphVirtualPresenceMixin.java"));
-        assertTrue(source.contains("VirtualProviderSoftLocks.snapshotSupplyPresence(this.grid)"));
+        assertTrue(source.contains("@Local(argsOnly = true) IGrid grid"));
+        assertTrue(source.contains("VirtualProviderSoftLocks.snapshotSupplyPresence(grid)"));
         assertTrue(source.contains("this.gtShanhai$supplyMode ? this.gtShanhai$supplyPresence"));
         assertTrue(source.contains("GraphVirtualPresence.externalize(compiler, this.prepared.bindings()"));
         assertTrue(source.contains("GraphVirtualPresence.missingExternalPresence(supplied, grid, source)"));
