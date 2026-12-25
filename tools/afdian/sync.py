@@ -16,7 +16,9 @@ import api
 CST = timezone(timedelta(hours=8))
 TIERS = {"MAX赞助": "max", "超级赞助": "super", "高级赞助": "advanced", "请我来杯奶茶": "tea"}
 FLAGS = {"confirmed", "anonymous", "useNickname", "showAmount", "showDates", "showTier", "showEffects"}
-DEFAULT_FIELDS = dict(showAmount=True, showDates=True, showTier=True, showEffects=True)
+# Name display is the only default. Amount, dates, tier and effect are separate
+# consent fields and must be explicitly enabled for each sponsor.
+DEFAULT_FIELDS = dict(showAmount=False, showDates=False, showTier=False, showEffects=False)
 
 
 def display(value):

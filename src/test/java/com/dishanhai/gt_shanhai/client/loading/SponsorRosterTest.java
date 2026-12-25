@@ -4,9 +4,12 @@ import com.dishanhai.gt_shanhai.client.loading.SponsorCredits.Credit;
 import com.dishanhai.gt_shanhai.client.loading.SponsorCredits.Tier;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -26,7 +29,13 @@ class SponsorRosterTest {
     private static final String SNAPSHOT = snapshot(1, ROW);
     private long now;
     private boolean meteors = true;
-    private final SponsorRoster roster = new SponsorRoster(() -> START.plusMillis(now), () -> now, () -> meteors);
+    @TempDir Path client;
+    private final SponsorRoster roster = newRoster();
+
+    private SponsorRoster newRoster() {
+        return new SponsorRoster(() -> START.plusMillis(now), () -> now, () -> meteors,
+                () -> client.resolve("sponsor_feed_seen"));
+    }
 
     private static String snapshot(int revision, String rows) {
         return """
@@ -42,6 +51,39 @@ class SponsorRosterTest {
         return new Credit(name, "", amount, List.of(tiers), "", List.of(""));
     }
 
+    @Test void historyIsOnlyForMeteorsAndNeverSupplementsAnOnlineRow() throws IOException {
+        var history = SponsorCredits.meteorHistory();
+        var first = roster.session(1);
+        assertEquals(history.size(), first.size());
+        assertTrue(first.containsAll(history));
+        assertTrue(roster.current().isEmpty());
+        assertNull(roster.updatedAt());
+        meteors = false;
+        assertTrue(roster.session(1).isEmpty());
+        meteors = true;
+        roster.refresh(now, URL, Runnable::run, uri -> { throw new IOException("offline"); }, false);
+        assertEquals(history.size(), roster.session(1).size());
+        assertTrue(roster.current().isEmpty());
+        assertFalse(Files.exists(client.resolve("sponsor_feed_seen")));
+        now += PERIOD;
+        receive(snapshot(2, "{\"name\":\"同名\",\"records\":[\"\"]}"));
+        assertEquals(List.of(credit("同名", "")), roster.session(1));
+        assertEquals(roster.current(), roster.session(1));
+        assertEquals(0, Files.size(client.resolve("sponsor_feed_seen")));
+        roster.disable();
+        assertTrue(roster.session(2).isEmpty());
+        assertTrue(newRoster().session(3).isEmpty());
+    }
+
+    @Test void emptyFeedWithdrawsHistoryEvenAcrossRestartAndEndpointChange() {
+        roster.session(1);
+        receive(snapshot(1, ""));
+        assertTrue(roster.session(1).isEmpty());
+        roster.refresh(now, URL + "?new", Runnable::run, uri -> { throw new IOException("offline"); }, false);
+        assertTrue(roster.session(1).isEmpty());
+        assertTrue(newRoster().session(1).isEmpty());
+    }
+
     @Test void prioritizesOnlyPublishedTiersAndAmounts() {
         var custom = new Tier("custom", null);
         var below = credit("同名", "65.99", new Tier(null, "新方案"));
@@ -49,12 +91,12 @@ class SponsorRosterTest {
         var historical = credit("同名", "", custom, new Tier("max", null));
         var input = List.of(below, reached, historical);
         var first = SponsorRoster.ordered(input, new Random(1));
-        assertEquals(List.of(historical, reached, below), first);
+        assertEquals(List.of(reached, historical, below), first);
         assertThrows(UnsupportedOperationException.class, first::clear);
         assertEquals(List.of(below, reached, historical), input);
     }
 
-    @Test void shufflesWithinEachGroupWithoutChangingPriorityOrDroppingNames() {
+    @Test void sortsPinnedRowsByAmountAndLeavesOthersUnranked() {
         var max = new Tier("max", null);
         var tea = new Tier("tea", null);
         var a = credit("A", "66", max);
@@ -64,15 +106,7 @@ class SponsorRosterTest {
         var e = credit("E", "65.99", tea);
         var f = credit("F", "");
         var input = List.of(e, a, c, f, b, d);
-        // Force opposite outcomes for each two-entry shuffle without relying on chance.
-        var swap = new Random() {
-            @Override public int nextInt(int bound) { return 0; }
-        };
-        var keep = new Random() {
-            @Override public int nextInt(int bound) { return bound - 1; }
-        };
-        assertEquals(List.of(b, a, d, c, f, e), SponsorRoster.ordered(input, swap));
-        assertEquals(List.of(a, b, c, d, e, f), SponsorRoster.ordered(input, keep));
+        assertEquals(List.of(b, c, a, d, e, f), SponsorRoster.ordered(input, new Random(1)));
     }
 
     @Test void readsPublicRowsWithoutMergingEqualNicknamesOrGuessingTiers() throws IOException {

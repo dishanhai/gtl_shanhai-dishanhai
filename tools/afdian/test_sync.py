@@ -159,10 +159,9 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.check_pages(), 0)
         self.fetch.assert_called_once()
         self.assertEqual(self.run_sync("--once", "--pages"), 0)
-        self.assertEqual(self.read()["sponsors"], [{
-            "name": "同名", "totalFen": 4100, "records": ["", "2024-01-02"],
-            "tiers": ["advanced", "custom"], "effect": "advanced",
-        }])
+        actual = self.read()["sponsors"]
+        self.assertEqual([row["records"] for row in actual], [["", ""]])
+        self.assertTrue(all(set(row) == {"name", "records"} for row in actual))
 
     def test_default_display_respects_vetoes_and_never_reveals_hidden_tier_by_effect(self):
         self.configure_pages()
@@ -177,10 +176,9 @@ class SyncTest(unittest.TestCase):
         self.fetch.return_value = ([order(i, user_id=i, pay_time=MIDNIGHT) for i in overrides],
                                    [profile(i) for i in overrides])
         self.assertEqual(self.run_sync("--once", "--pages"), 0)
-        self.assertEqual(self.read()["sponsors"], [
-            {"name": "同名", "records": [""], "tiers": ["advanced"]},
-            {"name": "星光", "records": ["2024-01-02"], "totalFen": 3991},
-        ])
+        actual = self.read()["sponsors"]
+        self.assertEqual([row["records"] for row in actual], [[""], [""]])
+        self.assertTrue(all(set(row) == {"name", "records"} for row in actual))
         os.environ["AFDIAN_EXCLUDE_IDS"] = "excluded,one,two"
         self.assertEqual(self.check_pages(), 0)
         self.assertEqual(self.run_sync("--once", "--pages"), 0)

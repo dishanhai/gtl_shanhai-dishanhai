@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.loading;
 
 import com.dishanhai.gt_shanhai.client.loading.SponsorCredits.Credit;
 import com.dishanhai.gt_shanhai.client.loading.SponsorCredits.Snapshot;
+import com.dishanhai.gt_shanhai.config.ShanhaiConfigPaths;
 import net.minecraft.Util;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -13,11 +14,15 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.Executor;
@@ -31,10 +36,13 @@ import java.util.function.Supplier;
 public final class SponsorRoster {
     static final long MAX_FEN = 6600L;
     static final SponsorRoster INSTANCE = new SponsorRoster(Instant::now, Util::getMillis,
-            ShanhaiLoadingPreferences::sponsorMeteors);
+            ShanhaiLoadingPreferences::sponsorMeteors, () -> ShanhaiConfigPaths.clientDir().resolve("sponsor_feed_seen"));
     private final Supplier<Instant> clock;
     private final LongSupplier millis;
     private final BooleanSupplier meteors;
+    private final Supplier<Path> feedMarker;
+    private List<Credit> history;
+    private boolean feedSeen;
     // Keep names in memory only. An expired snapshot must never be revived by a failed fetch.
     private Snapshot latest;
     private List<Credit> visible;
@@ -48,10 +56,11 @@ public final class SponsorRoster {
     private long nextManual = Long.MIN_VALUE;
     private long nextRefresh = Long.MIN_VALUE;
 
-    SponsorRoster(Supplier<Instant> clock, LongSupplier millis, BooleanSupplier meteors) {
+    SponsorRoster(Supplier<Instant> clock, LongSupplier millis, BooleanSupplier meteors, Supplier<Path> feedMarker) {
         this.clock = clock;
         this.millis = millis;
         this.meteors = meteors;
+        this.feedMarker = feedMarker;
     }
 
     @SubscribeEvent
@@ -128,10 +137,40 @@ public final class SponsorRoster {
             return;
         }
         if (latest == null || !latest.sponsors().equals(snapshot.sponsors())) visible = null;
+        retireHistory();
         latest = snapshot;
         lastRevision = snapshot.revision();
         lastDigest = digest;
         status = latest.sponsors().isEmpty() ? "empty" : "ready";
+    }
+
+    // The export has no stable account IDs. Even a non-empty feed can omit a person or a field.
+    // Never merge it with history or revive history on expiry, disconnect or restart.
+    private void retireHistory() {
+        history = List.of();
+        if (feedSeen) return;
+        try {
+            Path marker = feedMarker.get();
+            if (!Files.exists(marker)) {
+                Files.createDirectories(marker.getParent());
+                Files.createFile(marker);
+            }
+            feedSeen = true;
+        } catch (IOException failure) {
+            LogManager.getLogger("gt_shanhai:loading").warn("Unable to remember sponsor feed update", failure);
+        }
+    }
+
+    private List<Credit> historicalMeteors() {
+        if (history == null) {
+            history = List.of();
+            try {
+                if (Files.notExists(feedMarker.get())) history = SponsorCredits.meteorHistory();
+            } catch (IOException invalid) {
+                LogManager.getLogger("gt_shanhai:loading").warn("Historical meteor credits unavailable");
+            }
+        }
+        return history;
     }
 
     private static boolean valid(Snapshot snapshot, Instant now) {
@@ -163,34 +202,46 @@ public final class SponsorRoster {
 
     synchronized List<Credit> session(long id) {
         expire();
-        if (latest == null || !meteors.getAsBoolean()) return List.of();
+        if (!meteors.getAsBoolean()) return List.of();
         if (visible == null || sessionId != id) {
-            visible = ordered(latest.sponsors(), ThreadLocalRandom.current());
+            if (latest == null && status.equals("loading")) return List.of();
+            visible = ordered(latest == null ? historicalMeteors() : latest.sponsors(), ThreadLocalRandom.current());
             sessionId = id;
         }
         return visible;
     }
 
     static List<Credit> ordered(List<Credit> credits, Random random) {
-        var max = new ArrayList<Credit>();
-        var reached = new ArrayList<Credit>();
+        var pinned = new ArrayList<Credit>();
         var others = new ArrayList<Credit>();
         for (Credit credit : credits) {
-            if (credit.tiers().stream().anyMatch(t -> "max".equals(t.key()))) {
-                max.add(credit);
-            } else if (!credit.amount().isEmpty()
-                    && new BigDecimal(credit.amount()).movePointRight(2).longValueExact() >= MAX_FEN) {
-                reached.add(credit);
-            } else {
-                others.add(credit);
-            }
+            (isPinned(credit) ? pinned : others).add(credit);
         }
-        Collections.shuffle(max, random);
-        Collections.shuffle(reached, random);
+        pinned.sort(Comparator.comparingLong(SponsorRoster::fen).reversed()
+                .thenComparing(SponsorRoster::hasMaxTier, Comparator.reverseOrder())
+                .thenComparing(SponsorRoster::latestDate, Comparator.reverseOrder())
+                .thenComparing(Credit::name));
         Collections.shuffle(others, random);
-        max.addAll(reached);
-        max.addAll(others);
-        return List.copyOf(max);
+        pinned.addAll(others);
+        return List.copyOf(pinned);
+    }
+
+    private static boolean isPinned(Credit credit) {
+        return hasMaxTier(credit) || fen(credit) >= MAX_FEN;
+    }
+
+    private static boolean hasMaxTier(Credit credit) {
+        return credit.tiers().stream().anyMatch(t -> "max".equals(t.key()));
+    }
+
+    private static long fen(Credit credit) {
+        return credit.amount().isEmpty() ? 0L
+                : new BigDecimal(credit.amount()).movePointRight(2).longValueExact();
+    }
+
+    private static LocalDate latestDate(Credit credit) {
+        return credit.records().stream().filter(date -> !date.isEmpty())
+                .map(LocalDate::parse).max(LocalDate::compareTo).orElse(LocalDate.MIN);
     }
 
     interface Download {
