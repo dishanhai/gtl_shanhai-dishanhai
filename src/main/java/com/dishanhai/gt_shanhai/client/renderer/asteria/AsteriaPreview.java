@@ -60,7 +60,8 @@ public final class AsteriaPreview {
 
     /** Native GUI coordinates and degrees. Focus 0..4 selects all, equator, oblique, ore and bridge. */
     public static boolean draw(GuiGraphics graphics, int x, int y, int width, int height, float yaw, float pitch,
-                               float zoom, int focus, double ticks, float progress, boolean working, boolean reduced) {
+                               float zoom, int focus, double ticks, float progress, boolean working, boolean reduced,
+                               float intake) {
         if (unavailable || width <= 0 || height <= 0 || Minecraft.getInstance().gameRenderer.blitShader == null)
             return false;
         Layers layers = switch (focus) {
@@ -70,7 +71,7 @@ public final class AsteriaPreview {
             case 4 -> Layers.BRIDGE;
             default -> Layers.ALL;
         };
-        var frame = AsteriaCycle.previewFrame(progress, ticks, working, reduced);
+        var frame = AsteriaCycle.previewFrame(progress, ticks, working, reduced, intake);
         graphics.flush();
         int program = glGetInteger(GL_CURRENT_PROGRAM), vbo = glGetInteger(GL_ARRAY_BUFFER_BINDING);
         try (var bindings = new RenderTargetBindings(); var state = new AsteriaRenderer.State()) {

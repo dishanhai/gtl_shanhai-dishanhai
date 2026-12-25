@@ -68,7 +68,7 @@ final class AsteriaFlux {
         orthographic = projection.m33() == 1;
         this.scene = scene;
         frame = scene.frame;
-        t = frame.clock() * .05f;
+        t = frame.reduced() ? 0 : (frame.clock() + Math.min(1.2f, frame.drain()) * 24) * .05f;
     }
 
     static void draw(AsteriaBody body, AsteriaBeams scene, Matrix4f pose, Matrix4f projection,

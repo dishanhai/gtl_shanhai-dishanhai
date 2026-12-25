@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.asteria
 
 import com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumMotion
+import com.dishanhai.gt_shanhai.client.renderer.asteria.AsteriaIntake
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaTelemetry.Snapshot
 import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation
 import com.dishanhai.sh_better_ui.client.gui.scaled.InterruptibleAnimation.BlendCurve.SMOOTHSTEP
@@ -176,6 +177,10 @@ internal class ConsoleLiveModel {
     private var span = 0L
     private var startTicks = 0.0
     private var startPhase = 0f
+    private val intake = AsteriaIntake()
+    private var interpolatePhase = false
+    var oreIntake = 0f
+        private set
     var ticks = 0.0
         private set
     var phase = 0f
@@ -189,18 +194,23 @@ internal class ConsoleLiveModel {
             // Finish the previous sample up to this frame before retargeting. Starting at the
             // last painted pose would repeat a frame on every four-tick telemetry boundary.
             if (span > 0 && old != null) advance(old, now)
-            span = if (sample != null && old != null && job != null && previous != null &&
+            span = if (sample != null && old != null &&
                 sample.phase() == "working" && old.phase() == "working" &&
-                sample.tick() - old.tick() in 1L..4L && sample.miningTicks() - old.miningTicks() in 1L..4L &&
+                sample.tick() - old.tick() in 1L..4L && sample.miningTicks() - old.miningTicks() in 1L..4L
+            ) (sample.tick() - old.tick()) * 50 else 0L
+            interpolatePhase = sample != null && old != null && job != null && previous != null &&
                 job.id() == previous.id() && job.mode() == previous.mode() && job.duration() == previous.duration() &&
                 job.progress() >= previous.progress() && sample.parallel().delivered() == old.parallel().delivered()
-            ) (sample.tick() - old.tick()) * 50 else 0L
+            if (sample == null || !sample.formed()) intake.clear()
+            else intake.sample(job != null, sample.parallel().delivered().takeIf { it > 0 } ?: -1L,
+                job?.duration() ?: 0, now / 50.0)
             start = now
             startTicks = ticks
             startPhase = phase
             last = sample
         }
         if (reduced) span = 0
+        oreIntake = if (sample?.formed() == true) intake.amount(now / 50.0, reduced) else 0f
         advance(sample, now)
     }
 
@@ -208,10 +218,13 @@ internal class ConsoleLiveModel {
         val job = sample?.job()
         val t = if (span == 0L) 1.0 else ((now - start).toDouble() / span).coerceIn(0.0,1.0)
         val endTicks = ((sample?.miningTicks() ?: 0L) % 57600L).toDouble()
-        val endPhase = if (job == null) 0f else (job.progress().toFloat() / job.duration().coerceAtLeast(1)).coerceIn(0f,1f)
+        // The server may briefly have no recipe after delivery. Empty bay, not a freshly full asteroid.
+        val endPhase = if (job == null) {
+            if ((sample?.parallel()?.delivered() ?: 0) > 0) 1f else 0f
+        } else (job.progress().toFloat() / job.duration().coerceAtLeast(1)).coerceIn(0f,1f)
         val distance = if (endTicks < startTicks) endTicks + 57600.0 - startTicks else endTicks - startTicks
         ticks = if (t == 1.0) endTicks else (startTicks + distance * t) % 57600.0
-        phase = if (t == 1.0) endPhase else startPhase + (endPhase - startPhase) * t.toFloat()
+        phase = if (!interpolatePhase || t == 1.0) endPhase else startPhase + (endPhase - startPhase) * t.toFloat()
     }
 }
 

@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.StellarStyle
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.renderer.asteria.AsteriaFirmament
 import com.dishanhai.gt_shanhai.client.renderer.asteria.AsteriaPreview
+import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaMachine
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaTelemetry
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaTelemetry.Job
@@ -26,8 +27,8 @@ import org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT
 import kotlin.math.roundToInt
 
 internal fun tr(key: String, vararg args: Any) = Component.translatable("gt_shanhai.asteria.ui.$key", *args)
-internal const val RINGED_SKY = 10
-internal const val SKY_COUNT = 12
+internal const val RINGED_SKY = ShanhaiUiClientConfig.ASTERIA_DEFAULT_SKY
+internal const val SKY_COUNT = ShanhaiUiClientConfig.ASTERIA_SKIES
 internal fun mode(index: Int) = Component.translatable(if (index == 0) "gtceu.asteria_mining" else "gtceu.asteria_collection")
 
 internal enum class Page(val icon: String) {
@@ -110,10 +111,15 @@ internal class MiningConsole(val host: ModularUIGuiContainer, val machine: Aster
     val letters = TerminalTypography.forMillennium()
     var shown = true
     var page = Page.HOME
+    val researchMask get() = widget?.researchMask() ?: -2
+    val researchBase get() = widget?.legacyBase() ?: 0L
+    var researchConfirm = -1
     var researchNode = -1
     var wide = false
     var inspector = true
-    var sky = RINGED_SKY
+    var sky: Int
+        get() = ShanhaiUiClientConfig.asteriaSky()
+        set(value) = ShanhaiUiClientConfig.setAsteriaSky(value)
     var contrast = false
     var still = false
     val frozen get() = still || UiPreferences.configured().reducedMotion()
@@ -200,6 +206,7 @@ internal class MiningConsole(val host: ModularUIGuiContainer, val machine: Aster
         if (next != previousPage) Sound.NAVIGATE.play()
         page = next
         if (next == Page.PARALLEL) researchNode = -1
+        researchConfirm = -1
         if (next != previousPage && next.scene) focusPart(if (next == Page.STRUCTURE) 4 else 0)
         if (next != Page.IO) selected = null
         val returning = catalogOrigin.takeIf { previousPage == Page.IO && next == Page.MINING }
@@ -538,7 +545,8 @@ internal class MiningConsole(val host: ModularUIGuiContainer, val machine: Aster
             (box.x * l.scale).roundToInt(), (box.y * l.scale).roundToInt(),
             (box.width * l.scale).roundToInt(), (box.height * l.scale).roundToInt(),
             eye.yaw, eye.pitch, eye.zoom, focus, ringTime, ringPhase,
-            if (replay != null) fraction < 1 else data?.phase() == "working", reduced)
+            if (replay != null) fraction < 1 else data?.phase() == "working", reduced,
+            if (replay != null) 1f else motion.model.oreIntake)
         targets.clear()
         var tip: Component? = null
         g.pose().pushPose()

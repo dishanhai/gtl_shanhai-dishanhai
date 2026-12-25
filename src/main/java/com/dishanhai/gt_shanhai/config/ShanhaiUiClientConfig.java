@@ -16,6 +16,8 @@ public final class ShanhaiUiClientConfig {
     private static final ForgeConfigSpec.EnumValue<Density> TOOLTIP_DENSITY;
     private static final ForgeConfigSpec.BooleanValue CLEAR_GLASS, STELLAR_GLASS;
     private static final ForgeConfigSpec.IntValue MILLENNIUM_SKY;
+    public static final int ASTERIA_DEFAULT_SKY = 10, ASTERIA_SKIES = 12;
+    private static final ForgeConfigSpec.IntValue ASTERIA_SKY;
     private static final ForgeConfigSpec.BooleanValue MILLENNIUM_DENSE, MILLENNIUM_DETAILS;
     private static final ForgeConfigSpec.EnumValue<StarLifterMotion> STAR_LIFTER_MOTION;
     private static final ForgeConfigSpec.IntValue STAR_LIFTER_TOOLTIP_BOOT;
@@ -663,6 +665,7 @@ public final class ShanhaiUiClientConfig {
         CLEAR_GLASS = builder.define("clearGlass", false);
         STELLAR_GLASS = builder.define("stellarGlass", true);
         MILLENNIUM_SKY = builder.defineInRange("millenniumSky", MillenniumSkies.AUTO, 0, MillenniumSkies.LAST);
+        ASTERIA_SKY = builder.defineInRange("asteriaSky", ASTERIA_DEFAULT_SKY, 1, ASTERIA_SKIES);
         MILLENNIUM_DENSE = builder.define("millenniumDense", false);
         MILLENNIUM_DETAILS = builder.define("millenniumDetails", true);
         builder.push("starLifter");
@@ -881,6 +884,13 @@ public final class ShanhaiUiClientConfig {
     }
 
     public static int millenniumSky() { return SPEC.isLoaded() ? MILLENNIUM_SKY.get() : MillenniumSkies.AUTO; }
+    public static int asteriaSky() { return SPEC.isLoaded() ? ASTERIA_SKY.get() : ASTERIA_DEFAULT_SKY; }
+    public static void setAsteriaSky(int sky) {
+        // UI labels, persisted values and shader slots all use the same one-based ID.
+        if (!SPEC.isLoaded() || sky < 1 || sky > ASTERIA_SKIES || ASTERIA_SKY.get() == sky) return;
+        ASTERIA_SKY.set(sky);
+        SPEC.save();
+    }
     public static boolean millenniumDense() { return SPEC.isLoaded() && MILLENNIUM_DENSE.get(); }
     public static boolean millenniumDetails() { return !SPEC.isLoaded() || MILLENNIUM_DETAILS.get(); }
     public static void setMillenniumDense(boolean dense) {
