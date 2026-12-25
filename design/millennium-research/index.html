@@ -201,6 +201,40 @@ dialog select{padding:6px 8px;background:#162038;border:1px solid #6a7894;border
 @media(min-width:1076px) and (max-width:1160px){.simulation .flex>span:not(.stamp){display:none}}
 @media(min-width:1076px) and (max-height:785px){.notice{font-size:.92em;padding:6px 9px}.panel .terms{gap:4px;margin:4px 0 7px}}
 @media(max-width:1075px){#toMap{display:flex!important}}
+
+/* Humanistic Editorial UI pass. Keep the stellar map, but let the reading
+   surface behave like a calm workbench instead of a neon dashboard. */
+:root{
+ --bg:#141413;--panel:#1f1f1d;--surface:#262624;--ink:#faf9f5;--text:#e1ded8;
+ --muted:#a09d95;--line:#e5e0d933;--accent:#d97757;--soft:#f4e4dc;
+ --gold:#d97757;--g:#d97757;--c:#9cc8d8;--s:#c7b8d8;--x:#e2b39c;
+ --font:"Noto Sans SC","Microsoft Yahei",sans-serif;
+ --display:Georgia,"Noto Serif SC","Songti SC",serif;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);}
+h1,h2,h3,.roottext strong{font-family:var(--display);font-weight:400;letter-spacing:.02em}
+header,footer{background:var(--panel);box-shadow:none;border-color:var(--line)}
+aside{background:var(--panel)}
+aside:after{background:linear-gradient(transparent,var(--line) 10% 90%,transparent)}
+.lane{border-radius:8px;padding:16px 14px;border-color:transparent}
+.lane.chosen{background:var(--surface);border-color:#d9775748}
+.lane.chosen:before{background:var(--accent);box-shadow:none}
+#map{background:var(--bg)}
+.panel,.simulation{background:var(--panel);border-color:var(--line);box-shadow:none}
+.panel .effect{border-color:var(--line);background:transparent}
+.node .label{font-family:var(--font);text-shadow:none;background:var(--bg)}
+.node.sel .label{color:var(--accent);text-shadow:none}
+.node .badge{background:var(--surface);box-shadow:none}
+button:hover{filter:none;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.major{background:var(--accent);border-color:var(--accent);color:#141413}
+.major:hover{background:#e18c70;color:#141413}
+.notice{border-radius:8px;box-shadow:none}
+.notice.ok{background:#5d795f22;border-color:#5d795f88}
+.notice.warn{background:#b7791f22;border-color:#b7791f88}
+.notice.err{background:#b6534522;border-color:#b6534588}
+.roottext{background:none;text-shadow:none;color:var(--ink)}
+@media(prefers-contrast:more){:root{--line:#e5e0d9aa}.panel{background:#191919}.node .label{background:#191919}}
 </style>
 </head>
 <body>
@@ -225,8 +259,8 @@ dialog select{padding:6px 8px;background:#162038;border:1px solid #6a7894;border
   <div class="canvas"><div class="universe">
    <div class="orbit"><div class="star"></div><svg viewBox="0 0 320 320" id="dial" aria-hidden="true"></svg></div>
    <div id="rootName" class="roottext"></div>
-   <div class="label g" style="--t:var(--gold)"><b>恒星发电</b><div id="gStatus"></div></div>
-   <div class="label s" style="--t:var(--iris)"><b>恒星合成</b><div id="sStatus"></div></div>
+   <div class="label g" style="--t:var(--gold)"><b>发电节料</b><div id="gStatus"></div></div>
+   <div class="label s" style="--t:var(--iris)"><b>合成效率</b><div id="sStatus"></div></div>
    <svg id="network" viewBox="0 0 1000 680" aria-hidden="true"></svg>
    <div id="nodes" role="group" aria-label="科技节点，从左向右研究"></div>
   </div></div>
@@ -274,22 +308,22 @@ x:'M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6zM5 7a9 9 0 012-2M17 
 };
 function icon(id,cls=''){return '<svg class="ico '+cls+'" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="'+(['yes','plus'].includes(id)?2.5:1.55)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'}
 document.querySelectorAll('[data-ico]').forEach(e=>e.outerHTML=icon(e.dataset.ico,e.className));
-const branch={g:'恒星发电',c:'共享算力',s:'恒星合成',x:'三路汇合'};
+const branch={g:'发电节料',c:'算力供给',s:'合成效率',x:'三路汇合'};
 const color={g:'#ffcb83',c:'#85daff',s:'#c7acff',x:'#ffe4ac'};
 const evidence={g:'完成发电',he:'氦等离子体发电',o:'氧等离子体发电',tx:'装有算力发射仓时完工',s:'完成氘或氚合成',d:'合成氘',t:'合成氚',a:'完成任一合成配方'};
 const tech=[
- ['g1','内衬聚热',[],['g',1],'两种发电配方每批少用 1,024 mB 等离子体。保持功率与发电时长。','每批发电燃料',16384,15360,'mB','额定功率保持 8,388,608 EU/t。'],
- ['g2','氦流回收',['g1'],['he',4],'回收氦等离子体余热，降低氦发电的每批用量。氧发电不受影响。','每批氦等离子体',15360,14848,'mB','每批仍发电 160 刻。'],
- ['g3','氧流回收',['g1'],['o',4],'回收氧等离子体余热，降低氧发电的每批用量。氦发电不受影响。','每批氧等离子体',15360,14848,'mB','每批仍发电 192 刻。'],
- ['g4','双路回热',['g2','g3'],null,'两条回热路径共用内衬。氦、氧发电每批再少用 512 mB 等离子体。','每批发电燃料',14848,14336,'mB','相对初始配方，每批节省 12.5% 燃料。'],
- ['c1','光路扩容',[],['tx',1],'提高发电与合成时的算力。所有发射仓共用整机额度。','整机共享算力',256,320,'CWU/t','仅在配方实际推进时产生，下一刻可用。'],
- ['c2','发电增算',['c1'],['g',4],'恒星发电每推进一刻，额外产生 64 CWU。所有发射仓共享这份增量。','发电时的共享算力',320,384,'CWU/t','每份 64 CWU，理论可供 5 → 6 份。实际分配取决于接线和其他设备用量。'],
- ['c3','合成增算',['c1'],['a',4],'恒星合成每推进一刻，额外产生 64 CWU。制作科研接收舱时同样生效。','合成时的共享算力',320,384,'CWU/t','单批耗时缩短后，供算力的刻数也会减少。'],
- ['c4','星环联算',['c2','c3'],null,'发电和合成两种模式每推进一刻，再增加 64 CWU 共享算力。','整机共享算力',384,448,'CWU/t','未使用的算力不跨刻积存。'],
- ['s1','网架约束',[],['s',1],'缩短氘、氚合成所需的时间。每批投入和产量保持不变。','每批氘、氚耗时',100,90,'刻','科研接收舱仍需 200 刻。'],
- ['s2','氘分离',['s1'],['d',4],'进一步缩短氘的合成时间。氚配方保留原有工时。','每批氘耗时',90,80,'刻','每批产出 4,000 mB 氘。'],
- ['s3','氚分离',['s1'],['t',4],'进一步缩短氚的合成时间。氘配方保留原有工时。','每批氚耗时',90,80,'刻','每批产出 2,000 mB 氚。'],
- ['s4','等离子回用',['s2','s3'],null,'氘、氚合成每批少用 512 mB 等离子体。氢和氘的投入量不变。','每批合成用等离子体',4096,3584,'mB','只作用于氘、氚配方，保留科研接收舱原用量。'],
+ ['g1','发电节料基础',[],['g',1],'两种发电配方每批少用 1,024 mB 等离子体。保持功率与发电时长。','每批发电燃料',16384,15360,'mB','额定功率保持 8,388,608 EU/t。'],
+ ['g2','氦燃料回收',['g1'],['he',4],'回收氦等离子体余热，降低氦发电的每批用量。氧发电不受影响。','每批氦等离子体',15360,14848,'mB','每批仍发电 160 刻。'],
+ ['g3','氧燃料回收',['g1'],['o',4],'回收氧等离子体余热，降低氧发电的每批用量。氦发电不受影响。','每批氧等离子体',15360,14848,'mB','每批仍发电 192 刻。'],
+ ['g4','发电回热汇合',['g2','g3'],null,'两条回热路径共用内衬。氦、氧发电每批再少用 512 mB 等离子体。','每批发电燃料',14848,14336,'mB','相对初始配方，每批节省 12.5% 燃料。'],
+ ['c1','算力链路扩容',[],['tx',1],'提高发电与合成时的算力。所有发射仓共用整机额度。','整机算力',256,320,'CWU/t','仅在配方实际推进时产生，下一刻可用。'],
+ ['c2','发电增算',['c1'],['g',4],'发电模式每推进一刻，额外产生 64 CWU。所有发射仓共享这份增量。','发电时的整机算力',320,384,'CWU/t','每份 64 CWU，理论可供 5 → 6 份。实际分配取决于接线和其他设备用量。'],
+ ['c3','合成增算',['c1'],['a',4],'合成模式每推进一刻，额外产生 64 CWU。制作科研接收舱时同样生效。','合成时的整机算力',320,384,'CWU/t','单批耗时缩短后，供算力的刻数也会减少。'],
+ ['c4','算力共享汇合',['c2','c3'],null,'发电和合成两种模式每推进一刻，再增加 64 CWU 整机算力。','整机算力',384,448,'CWU/t','未使用的算力不跨刻积存。'],
+ ['s1','合成节拍基础',[],['s',1],'缩短氘、氚合成所需的时间。每批投入和产量保持不变。','每批氘、氚耗时',100,90,'刻','科研接收舱仍需 200 刻。'],
+ ['s2','氘合成加速',['s1'],['d',4],'进一步缩短氘的合成时间。氚配方保留原有工时。','每批氘耗时',90,80,'刻','每批产出 4,000 mB 氘。'],
+ ['s3','氚合成加速',['s1'],['t',4],'进一步缩短氚的合成时间。氘配方保留原有工时。','每批氚耗时',90,80,'刻','每批产出 2,000 mB 氚。'],
+ ['s4','等离子回收汇合',['s2','s3'],null,'氘、氚合成每批少用 512 mB 等离子体。氢和氘的投入量不变。','每批合成用等离子体',4096,3584,'mB','只作用于氘、氚配方，保留科研接收舱原用量。'],
  ['x','星核调谐',['g4','c4','s4'],null,'解锁节料、增算、提速三种调谐方案。任选其一，之后可免费切换或关闭。','可选调谐方案',0,3,'种','同一批次只启用一项。初次研究后保持关闭。']
 ].map(([id,name,pre,gate,desc,label,a,b,unit,hint],i)=>{
  const br=id[0],j=i%4, [x,y]=i===12?[917,324]:[[345,0],[i<4||i>7?490:555,-58],[i<4||i>7?490:555,58],[705,0]][j];
@@ -357,7 +391,7 @@ function renderMap(){
  const blind=scene==='offline',summary=active();
  $('gStatus').innerHTML=blind?'读数待同步':'氦 · <strong>'+fmt(summary[0])+'</strong> mB／批';
  $('sStatus').innerHTML=blind?'读数待同步':'氘 · <strong>'+summary[4]+'</strong> 刻／批';
- $('rootName').innerHTML='<strong>共享算力</strong><span>'+(blind?'读数待同步':'发电 · '+summary[2]+' CWU/t')+'</span>';
+ $('rootName').innerHTML='<strong>整机算力</strong><span>'+(blind?'读数待同步':'发电 · '+summary[2]+' CWU/t')+'</span>';
  let edges='',buttons='',list='';
  const parents=new Set();function trace(id){parents.add(id);for(const p of by(id).pre)trace(p)}trace(selected);
  for(const n of tech){
@@ -470,7 +504,7 @@ function compare(){
  show(title('整机参数对照')+'<p>'+(scene==='offline'?'连接中断，以下为上次同步的示例。':'左列为当前锁定的配方参数，右列为下一批使用的方案。')+'</p>'+pair('配方或模式','本批方案 → 下批方案')+tags.map((k,i)=>pair(k,'<b class="num">'+fmt(a[i])+' → <span class="'+(a[i]!==p[i]?'ok':'muted')+'">'+fmt(p[i])+'</span></b>')).join('')+pair('调谐方案',profiles[batch.profile][0]+' → '+profiles[profile][0])+'<p class="note">每批只运行一种配方。上述数值为按不同配方计算的额定值。科研接收舱的物料和工时始终保持原值。</p>'+closeBtn());
 }
 function rules(){
- show(title('本机观测数据')+'<p>每推进 <b>200 个工作刻</b>，这台主机积累 1 点。余数跨批次保留。20 TPS 连续工作时，每分钟可得 6 点。当前余数为 '+(scene==='offline'?'未知':carry+' 刻')+'。</p><p>发电与合成都能积累数据。缺料、等待输出、停机或只有球壳转动时不计点。研究不消耗摘星者的恒星研究点，也不占用外供算力。</p><h3>怎么选择支路</h3><p>希望节约等离子体，可先研究「内衬聚热」。需要带动更多设备，可从「光路扩容」开始。需要更多氘、氚，可先研究「网架约束」。</p><h3>如何生效</h3><p>同一支路的两个分支均可完成。三路汇合后，可免费切换一项专精。研究本身不可退点。已扣料的批次保持原参数。</p><p class="note">本稿仅演示方案。切换场景会重置模拟进度。用「模拟作业」积累数据，用「模拟下一批」查看研究如何生效，或用「整机对照」比较参数。</p>'+closeBtn());
+ show(title('本机观测数据')+'<p>每推进 <b>200 个工作刻</b>，这台主机积累 1 点。余数跨批次保留。20 TPS 连续工作时，每分钟可得 6 点。当前余数为 '+(scene==='offline'?'未知':carry+' 刻')+'。</p><p>发电与合成都能积累数据。缺料、等待输出、停机或只有球壳转动时不计点。研究不消耗摘星者的恒星研究点，也不占用外供算力。</p><h3>怎么选择支路</h3><p>想节约发电燃料，可先研究「发电节料基础」。需要带动更多设备，可从「算力链路扩容」开始。需要缩短氘、氚合成时间，可先研究「合成节拍基础」。</p><h3>如何生效</h3><p>同一支路的两个分支均可完成。三路汇合后，可免费切换一项专精。研究本身不可退点。已扣料的批次保持原参数。</p><p class="note">本稿仅演示方案。切换场景会重置模拟进度。用「模拟作业」积累数据，用「模拟下一批」查看研究如何生效，或用「整机对照」比较参数。</p>'+closeBtn());
 }
 const sampleJobs={he:['氦等离子体发电',160],o:['氧等离子体发电',192],d:['合成氘',0],t:['合成氚',0],h:['制作科研接收舱',200]};
 function workPreview(){

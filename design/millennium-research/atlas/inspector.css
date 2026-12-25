@@ -71,3 +71,4 @@ dialog .row{padding:0 8px}
 .still *{animation:none!important;transition:none!important}
 .still .wave{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wave{display:none}}
+

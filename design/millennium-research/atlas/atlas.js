@@ -4,7 +4,7 @@ const app=$('app'), view=$('view'), plate=$('plate'), popup=$('popup');
 const icon=k=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${icons[k]}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.icon));
 $('preview').src=stars[3];
-const names={all:'全部支路',g:'恒星发电',c:'共享算力',s:'恒星合成',x:'三路汇合'};
+const names={all:'全部支路',g:'发电节料',c:'算力供给',s:'合成效率',x:'三路汇合'};
 const label={done:'已研究',ready:'可研究',locked:'待解锁',short:'数据不足'};
 const marks={done:'yes',ready:'plus',locked:'locked',short:'clock'};
 const num=v=>v.toLocaleString('en-US');
