@@ -287,8 +287,7 @@ public class SelfSynthesisChamberPartMachine extends MultiblockPartMachine
                 parsed,
                 PatternQuickUploadMetadata.recipeTypeName(parsed),
                 getTerminalGroup().icon(),
-                ID,
-                List.of(pos));
+                ID);
     }
 
     @Override

@@ -32,6 +32,7 @@ public final class WildcardPatternBridge {
     private static volatile boolean available;
     private static Method isWildcardPatternMethod;
     private static Method openPattern;
+    private static Method modernGenerate;
     private static Method readFilters;
     private static Method readComponents;
     private static Method applyComponent;
@@ -70,6 +71,12 @@ public final class WildcardPatternBridge {
         if (!isWildcardPattern(stack) || level == null) return Collections.emptyIterator();
         try {
             Object logic = openPattern.invoke(null, stack);
+            if (modernGenerate != null) {
+                // 0.2.x owns its material blacklist and item data migration. Never re-encode it as 0.1.x.
+                @SuppressWarnings("unchecked")
+                var stream = (java.util.stream.Stream<IPatternDetails>) modernGenerate.invoke(logic, level);
+                return stream.iterator();
+            }
             @SuppressWarnings("unchecked")
             List<Predicate<Material>> filters = (List<Predicate<Material>>) readFilters.invoke(logic);
             List<?> inputs = (List<?>) readComponents.invoke(logic, inputSide);
@@ -116,11 +123,20 @@ public final class WildcardPatternBridge {
         try {
             Class<?> compat = Class.forName(COMPAT_CLASS);
             Class<?> logic = Class.forName(WILDCARD_PACKAGE + "WildcardPatternLogic");
-            Class<?> side = Class.forName(WILDCARD_PACKAGE + "WildcardPatternLogic$IO");
-            Class<?> component = Class.forName(WILDCARD_PACKAGE + "feature.IWildcardIOComponent");
             isWildcardPatternMethod = compat.getDeclaredMethod("isWildcardPattern", ItemStack.class);
             isWildcardPatternMethod.setAccessible(true);
             openPattern = logic.getMethod("on", ItemStack.class);
+            try {
+                // The 0.2.x format has getData() instead of the legacy per-side accessor.
+                logic.getMethod("getData");
+                modernGenerate = logic.getMethod("generateAllPatterns", Level.class);
+                available = true;
+                return;
+            } catch (NoSuchMethodException legacy) {
+                // 0.1.x: keep one material per scheduler step, including rejected candidates.
+            }
+            Class<?> side = Class.forName(WILDCARD_PACKAGE + "WildcardPatternLogic$IO");
+            Class<?> component = Class.forName(WILDCARD_PACKAGE + "feature.IWildcardIOComponent");
             readFilters = logic.getMethod("getFilterComponents");
             readComponents = logic.getMethod("getIOComponents", side);
             applyComponent = component.getMethod("apply", Material.class);
@@ -133,9 +149,7 @@ public final class WildcardPatternBridge {
     }
 
     private static synchronized void disable(Throwable error) {
-        if (available || isWildcardPatternMethod != null) {
-            LOG.warn("GTLCore 通配符样板桥接失效，星律通配符槽将停用", error);
-        }
+        LOG.warn("GTLCore 通配符样板桥接失效，星律通配符槽将停用", error);
         available = false;
     }
 }

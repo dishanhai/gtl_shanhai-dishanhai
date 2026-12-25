@@ -11,9 +11,7 @@
     var GTMaterials = Java.loadClass('com.gregtechceu.gtceu.common.data.GTMaterials')
     var Bridge = Java.loadClass('com.dishanhai.gt_shanhai.common.item.WildcardPatternBridge')
     var Logic = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.WildcardPatternLogic')
-    var Side = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.WildcardPatternLogic$IO')
     var SimpleIO = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.impl.SimpleIOComponent')
-    var SimpleFilter = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.impl.SimpleFilterComponent')
     var ArrayList = Java.loadClass('java.util.ArrayList')
     var at = new Pos(0, 80, 0)
     var placed = false
@@ -83,12 +81,30 @@
             var raw = Item.of('wildcard_pattern:wildcard_pattern')
             raw.getOrCreateTag()
             var logic = Logic.on(raw)
-            logic.setIOComponents(Side.IN, list(new SimpleIO(new GenericStack(key, 1))))
-            logic.setIOComponents(Side.OUT, list(new SimpleIO(new GenericStack(itemKey('minecraft:paper'), 1))))
-            logic.setFilterComponents(list(new SimpleFilter(GTMaterials.Iron, true)))
-            var original = Logic.decodePatterns(raw, level).toList()
+            var modern = typeof logic.setData === 'function'
+            if (modern) {
+                var Data = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.WildcardPatternData')
+                var HashSet = Java.loadClass('java.util.HashSet')
+                var GTAPI = Java.loadClass('com.gregtechceu.gtceu.api.GTCEuAPI')
+                var blocked = new HashSet(GTAPI.materialManager.getRegisteredMaterials())
+                check(blocked.remove(GTMaterials.Iron), 'fixture requires registered iron')
+                logic.setData(new Data(list(new SimpleIO(key, 1)),
+                    list(new SimpleIO(itemKey('minecraft:paper'), 1)), blocked))
+            } else {
+                var Side = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.WildcardPatternLogic$IO')
+                var SimpleFilter = Java.loadClass('org.leodreamer.wildcard_pattern.wildcard.impl.SimpleFilterComponent')
+                logic.setIOComponents(Side.IN, list(new SimpleIO(new GenericStack(key, 1))))
+                logic.setIOComponents(Side.OUT, list(new SimpleIO(new GenericStack(itemKey('minecraft:paper'), 1))))
+                logic.setFilterComponents(list(new SimpleFilter(GTMaterials.Iron, true)))
+            }
+            var original = Logic.on(raw).generateAllPatterns(level).toList()
             var candidate = Bridge.expandPatterns(raw, level)
             check(original.size() === 1 && original.equals(candidate), 'material bridge differs from pinned dependency')
+            if (modern) {
+                check(logic.setMaterialEnabled(GTMaterials.Iron, false), 'could not disable last material')
+                check(Logic.on(raw).generateAllPatterns(level).count() === 0 && Bridge.expandPatterns(raw, level).isEmpty(),
+                    'disabled material leaked into StarLaw slot')
+            }
             console.info('[GTSH-WILDCARD-SMOKE] PASS retained address, paid material, dedup, active index, material bridge')
         } catch (error) {
             console.error('[GTSH-WILDCARD-SMOKE] FAIL ' + error)
