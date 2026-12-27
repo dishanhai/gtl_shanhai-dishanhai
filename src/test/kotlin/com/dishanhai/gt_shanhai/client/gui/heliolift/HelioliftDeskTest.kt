@@ -10,6 +10,81 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class HelioliftDeskTest {
+    @Test fun bridgedControlsRecoverTheEntireHeaderGapWithoutCoveringTheLens() {
+        with(HelioliftDesk(640, 400)) {
+            assertTrue(bridged && hasRack && hasDial(true))
+            assertEquals(1416, (split - viewportX) * 4)
+            assertEquals(1212, (dock - head) * 4)
+            assertEquals(tierY, headerButtonY)
+            assertEquals(cx, actionX(172) + 86)
+        }
+        for (w in listOf(320, 427, 430, 550, 560, 564, 580, 600, 640, 854, 960, 1088, 1920)) {
+            for (h in listOf(174, 214, 244, 299, 300, 314, 334, 360, 400, 480, 521, 720, 1080)) {
+                for (slim in listOf(true, false)) with(HelioliftDesk(w, h, slim)) {
+                    val msg = "$w × $h · $slim"
+                    assertEquals(toolX + toolWidth, toolStart(4) + toolSize + u(1), msg)
+                    if (bridged) {
+                        assertTrue(toolX + toolWidth + gap <= statusX && toolX > margin + u(120), msg)
+                        assertTrue(toolY > margin && toolY + toolSize < indexLine, msg)
+                        assertEquals(railTop, head, msg)
+                    } else assertTrue(toolY + toolSize < head, msg)
+                    for (actions in listOf(u(136), u(172), u(226))) {
+                        val room = sourceWidth(actions)
+                        val x = actionX(actions)
+                        assertTrue(x >= margin + gap + room, msg)
+                        assertTrue(x + actions <= width - margin - gap - room, msg)
+                        positionInspector(.45f)
+                        assertEquals(x, actionX(actions), msg)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun rackAndDialOnlyOccupyVacantRailSpace() {
+        for (w in listOf(320, 480, 560, 600, 640, 690, 800, 1024, 1920)) {
+            for (h in 174..1100 step 3) with(HelioliftDesk(w, h)) {
+                assertFalse(HelioliftDesk(w, h, true).hasRack)
+                if (hasDial(hasRack)) assertTrue(labelled && dialY >= rackTop && dialY + dialHeight <= dock)
+                if (!hasRack) return@with
+                assertTrue(labelled && rackTop > railTop + navHeight && slot >= 19)
+                assertTrue(rackTop + rackHeight <= if (hasDial(true)) dialY - gap else dock)
+                for (i in 0..15) {
+                    val x = partX(i)
+                    val y = partY(i)
+                    assertTrue(x >= margin + pad && x + slot <= margin + navWidth - pad)
+                    assertTrue(y > rackTop + u(12) && y + slot <= rackTop + rackHeight - pad)
+                    assertFalse(cameraArea(x + .5, y + .5))
+                    if (i % 4 != 3) assertTrue(x + slot < partX(i + 1))
+                    if (i < 12) assertTrue(y + slot < partY(i + 4))
+                }
+            }
+        }
+    }
+
+    @Test fun cameraScalesReportWrappedOffsetsAndRollbackWithTheCamera() {
+        with(HelioliftCamera()) {
+            assertEquals(0f, yawOffset)
+            assertEquals(0f, pitchOffset)
+            turn(PI.toFloat() * 1.5f, -.2f)
+            assertEquals(-PI.toFloat() / 2, yawOffset, .00001f)
+            assertEquals(-.2f, pitchOffset, .00001f)
+            val start = yawOffset to pitchOffset
+            begin()
+            turn(-.32f, .12f)
+            assertNotEquals(start, yawOffset to pitchOffset)
+            end(true)
+            assertEquals(start, yawOffset to pitchOffset)
+            assertEquals(elevationDelta(true), elevationDelta(false), .0001f)
+            turn(0f, -9f)
+            assertEquals(-1.54, HelioliftLens.View.OVERVIEW.pitch + elevationDelta(false), .00001)
+            assertEquals(-1.54, .52 + elevationDelta(true), .00001)
+            reset()
+            assertEquals(0f, yawOffset)
+            assertEquals(0f, pitchOffset)
+        }
+    }
+
     @Test fun expandingAnAccountShowsItsLedgerWithoutMovingAnAlreadyVisibleGroup() {
         val p = StationPage.SITE
         with(HelioliftDesk(640, 360)) {
@@ -318,11 +393,17 @@ class HelioliftDeskTest {
                 assertEquals(w < 430 || h < 245, narrow, size)
                 assertEquals(h < 214, short, size)
                 assertEquals(w < 560 || h < 300, paired, size)
-                assertTrue(indexLine < railTop && railTop < body && body < head, size)
+                assertTrue(indexLine < railTop && railTop < body, size)
                 assertTrue(foot - body >= u(100), size)
                 assertEquals(foot, dock, size)
                 assertTrue(foot < actionY && actionY + actionHeight <= h - margin, size)
-                assertTrue(railTop < toolY && toolY + toolSize < head, size)
+                if (bridged) {
+                    assertTrue(roomy && toolY > margin && toolY + toolSize < indexLine, size)
+                    assertTrue(toolX + toolWidth + gap <= statusX, size)
+                    assertEquals(railTop, head, size)
+                } else {
+                    assertTrue(body < head && railTop < toolY && toolY + toolSize < head, size)
+                }
                 assertTrue(split < left && right < w && span == right - left, size)
                 assertEquals(w - margin - pad, right, size)
                 assertTrue(paneWidth in u(156)..u(232) && span >= u(148), size)

@@ -7,6 +7,7 @@ in float ribbonRadius;
 in vec3 ink;
 flat in int part;
 flat in float chosen;
+flat in vec3 panelLight;
 out vec4 fragColor;
 
 // Eight taps across the pixel, only on the optical ribbons. Accumulate the
@@ -29,12 +30,20 @@ void main(){
         vec3 beam = ink + vec3(1.,.68,.62)*(signal.y/max(signal.x,.0001))*(.7+.3*stream);
         fragColor = vec4(beam,signal.x);
     } else {
-        // The two half seams cover .11 of a panel along each axis. Fade each
-        // to its mean independently so a glancing face retains its long edge.
-        vec2 edge = smoothstep(vec2(.39), vec2(.5), abs(uv));
-        edge = mix(edge, vec2(.11), smoothstep(vec2(.11),vec2(.60),footprint));
+        // Filter U and V separately. A foreshortened plate can still have one
+        // resolved edge. Only the bevel normal rotates, never the block silhouette.
+        vec2 detail = 1. - smoothstep(vec2(.10), vec2(.56), footprint);
+        vec2 edge = mix(vec2(.11), smoothstep(vec2(.39), vec2(.5), abs(uv)), detail);
         float seam = edge.x + edge.y - edge.x*edge.y;
-        float shade = 1.-seam*(part>=12 && part<=15 ? .07 : .25);
-        fragColor = vec4(ink * shade * (1.-.21*Contrast),1.);
+        vec2 slope = smoothstep(vec2(.32), vec2(.475), abs(uv)) * sign(uv) * detail;
+        vec3 normal = normalize(vec3(slope * 1.38, 1.));
+        float lift = dot(normal, panelLight) - panelLight.z;
+        float bevel = (1.-normal.z) * (1.-seam);
+        float spec = max(0., dot(normal, panelLight));
+        float shine = bevel * (.22 + 1.7*pow(spec, 12.));
+        bool lamp = part >= 12 && part <= 15;
+        vec3 surface = ink * (1. - seam * (lamp ? .07 : .30));
+        surface += (ink * (.23*lift) + vec3(shine)) * (lamp ? .26 : 1.);
+        fragColor = vec4(max(surface,vec3(0.)) * (1.-.21*Contrast),1.);
     }
 }

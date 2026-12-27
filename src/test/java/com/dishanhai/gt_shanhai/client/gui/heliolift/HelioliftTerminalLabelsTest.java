@@ -24,6 +24,7 @@ class HelioliftTerminalLabelsTest {
             "noAfter", "status.clear", "status.lens", "status.blocked", "status.unloaded", "pending", "unmounted",
             "close", "orbit", "orbitOn", "orbitOff", "still", "hide", "show", "reset", "zoomIn", "zoomOut",
             "preview.open", "preview.leave", "preview.keys", "preview.fine", "preview.beam",
+            "locatePart", "opticalView", "parts", "yaw", "pitch", "orientation", "front", "top",
             "drag", "rescan", "inProgress", "toPlan", "prev", "next", "sky.auto", "sky.clouds", "sky.arcs",
             "sky.grid", "sky.bands", "sky.limb", "sky.button", "sky.open", "sky.leave", "sky.save", "sky.cancel",
             "sky.retry", "sky.saveHint", "sky.motionHint", "sky.still", "sky.moving", "sky.global");
@@ -51,7 +52,8 @@ class HelioliftTerminalLabelsTest {
                 "pathFocus", "inspectPath")) {
             assertEquals(List.of("%1$s"), base.get(key), key);
         }
-        for (String key : List.of("mismatch", "channel", "cell", "part", "partCount")) {
+        assertEquals(List.of("%1$s"), base.get("projections"));
+        for (String key : List.of("mismatch", "channel", "cell", "part", "partCount", "partGuide", "sample")) {
             assertEquals(List.of("%1$s", "%2$s"), base.get(key), key);
         }
         assertEquals(List.of("%1$s", "%2$s", "%3$s"), base.get("values"), "values");

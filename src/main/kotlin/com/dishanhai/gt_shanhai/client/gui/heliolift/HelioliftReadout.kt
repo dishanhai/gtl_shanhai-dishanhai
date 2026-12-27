@@ -68,10 +68,13 @@ internal class HelioliftReadout(
             c.pane(d.paneX, top, d.paneWidth, d.foot - top)
         }
         y = clipTop - scroll + (if (page == PATHS) d.pad else 0)
+        // Submit the frame above the text clip, including the chamfered upper rim.
+        g.flush()
         g.enableScissor(d.split, clipTop, d.width, d.foot)
         try {
             content()
         } finally {
+            g.flush()
             g.disableScissor()
         }
         val limit = (y + scroll - d.foot + if (page == SITE) 0 else d.pad).coerceAtLeast(0)
@@ -154,6 +157,7 @@ internal class HelioliftReadout(
             first = d.productionOffset(page, first, limit, line, end)
         }
         clipTop = d.productionTop(page)
+        g.flush()
         g.enableScissor(d.split, clipTop, d.width, d.foot)
         try {
             var previous: Row? = null
@@ -199,6 +203,7 @@ internal class HelioliftReadout(
                 }
             }
         } finally {
+            g.flush()
             g.disableScissor()
         }
         if (limit > 0) scrollIndicator(d.foot - clipTop, first * d.productionPitch, limit * d.productionPitch)
@@ -250,7 +255,7 @@ internal class HelioliftReadout(
     }
 
     private fun rule() {
-        g.fill(x, y, d.right, y + 1, p.edge)
+        c.rule(x, y, w)
         y += u(if (d.roomy) 11 else if (compact) 6 else 8)
     }
 
@@ -268,7 +273,7 @@ internal class HelioliftReadout(
             val hot = i == pointer || i == beamHover
             val status = if (reading.mounted()) item.status() else Status.UNLOADED
             val signal = p.path(status)
-            if (picked || hot) c.box(a, y, b - a, d.button, 2, if (picked) p.selected else p.hot, p.accent)
+            if (picked || hot) c.face(a, y, b - a, d.button, picked, hot)
             else c.pane(a, y, b - a, d.button, 2, true)
             val color = if (picked || status != Status.CLEAR) signal else p.text
             c.center(plain(channelId(i)), a, y - u(1), b - a, d.button - u(1), 9, color)
@@ -493,7 +498,7 @@ internal class HelioliftReadout(
         line(name, tone, rowSize, 3)
     }
 
-    fun plan(part: String, parts: List<String>, stack: ItemStack, detached: Boolean, model: Boolean) {
+    fun plan(part: String, parts: List<String>, stack: ItemStack, detached: Boolean, model: Boolean, locating: Boolean) {
         val name = materialName(part)
         val side = u(18)
         val offset = side + u(5)
@@ -501,29 +506,44 @@ internal class HelioliftReadout(
         if (c.width(name, size, Role.TITLE) + offset <= w) {
             say(name)
             if (fits(side)) {
-                g.pose().pushPose()
-                try {
-                    g.pose().translate(x.toFloat(), y.toFloat(), 0f)
-                    val scale = side / 16f
-                    g.pose().scale(scale, scale, 1f)
-                    g.renderItem(stack, 0, 0)
-                } finally {
-                    g.pose().popPose()
-                }
+                c.item(stack, x, y, side)
                 c.text(name, x + offset, y + (side - u(size)) / 2, w - offset, size, p.text, Role.TITLE)
             }
             y += side + u(4)
         } else line(name, p.text, 11)
         pair("amount", plain(number(HelioliftTooltip.count(part, layout.tier()))), p.accent, true)
-        line(label(if (model) "part" else "partCount", parts.indexOf(part) + 1, parts.size), p.dim, 9, 2)
-        if (detached) line(label("detached"), p.warning, 9)
+        val partLabel = when {
+            !model -> "partCount"
+            locating -> "part"
+            else -> "partGuide"
+        }
+        line(label(partLabel, parts.indexOf(part) + 1, parts.size), p.dim, 9, 2)
         rule()
         val tier = layout.tier()
         pair("size", plain(tier.width().toString() + " × " + tier.height() + " × " + tier.depth()))
         pair("blocks", plain(number(layout.size())))
         pair("beams", plain(layout.beams().size))
         rule()
+        if (detached) line(label("detached"), p.warning, 9)
         line(HelioliftTooltip.description(part), p.dim, gap = 0, note = true)
+        projections(part)
+    }
+
+    // Optional drawings use only spare space. Never displace translated text or extend its scroll range.
+    private fun projections(part: String) {
+        if (!d.roomy) return
+        val pitch = (w + d.pad) / 2
+        val side = minOf(pitch - d.pad, d.foot - d.pad - (y + scroll) - u(17))
+        if (side < u(44)) return
+        val start = x + (w - pitch - side) / 2
+        val top = y + u(16)
+        if (!HelioliftOrthography.draw(g, start, top, side, pitch, layout.tier(), part, p.contrast)) return
+        c.rule(x, y, w)
+        c.center(label("front"), start, y + u(3), side, u(11), 8, p.dim)
+        c.center(label("top"), start + pitch, y + u(3), side, u(11), 8, p.dim)
+        val hint = label("projections", materialName(part))
+        say(hint)
+        if (interactive && c.mx in x until d.right && c.my in y until top + side) c.hover = hint
     }
 
     fun stars(star: ReferenceStar) {
@@ -550,8 +570,7 @@ internal class HelioliftReadout(
             val active = pointer == s
             if (visible(h)) {
                 if (pick || active) {
-                    g.fill(x, y, d.right, y + h, if (active && !pick) p.face else p.selected)
-                    if (pick) g.fill(x, y, x + u(2), y + h, p.accent)
+                    c.face(x, y, w, h, pick, active)
                 }
                 val tone = if (pick) p.accent else p.text
                 c.text(plain(s.name), x + u(5), y + offset, u(13), rowSize, tone)

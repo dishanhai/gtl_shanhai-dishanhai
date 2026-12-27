@@ -65,7 +65,7 @@ internal fun traceBeam(beam: Beam, center: BlockPos, channel: HelioliftSurvey.Ch
 
 /** All measurements are GUI units. The camera, glass clips and input use this same moving split. */
 internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val height: Int, slim: Boolean = false) {
-    private val scale = minOf(width / 660f, height / 368f).coerceIn(1f, 1.65f)
+    val scale = minOf(width / 660f, height / 368f).coerceIn(1f, 1.65f)
     fun u(n: Int) = (n * scale).roundToInt()
     val narrow = width < u(430) || height < u(245)
     val short = height < u(214)
@@ -91,6 +91,7 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
     val statusX = if (paired) margin + pad else skyX - u(5) - ((width - margin * 2) * .39f).roundToInt()
     val statusEnd = if (paired) closeX + button else skyX - u(5)
     val tierY = if (paired) indexLine - button - u(2) else margin + (headerHeight - button) / 2
+    val headerButtonY = if (roomy) tierY else indexY
     fun tierStart(index: Int): Int {
         val space = minOf(statusEnd - statusX, u(192))
         val first = (space * .386f).roundToInt()
@@ -135,14 +136,16 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
     val span = paneWidth - 2 * pad
     val right get() = left + span
 
-    val toolY = railTop + u(3)
     val toolSize = u(if (narrow) 15 else 17)
-    val toolX = viewportX + u(3)
     val toolStep = toolSize + u(1)
     val percentWidth = u(if (narrow) 23 else 27)
+    val toolWidth = 2 * u(1) + 4 * toolStep + u(4) + percentWidth + toolSize
+    private val bridgeStart = statusX - gap - toolWidth
+    val bridged = roomy && bridgeStart >= maxOf(viewportX + u(3), margin + u(134))
+    val toolX = if (bridged) bridgeStart else viewportX + u(3)
+    val toolY = if (bridged) margin + (headerHeight - toolSize) / 2 else railTop + u(3)
     fun toolStart(i: Int) = toolX + u(1) + i * toolStep +
         (if (i >= 2) u(4) else 0) + (if (i >= 3) percentWidth else 0)
-    val toolWidth = toolStart(4) + toolSize + u(1) - toolX
     // Only the top edge is reserved while the camera controls are visible. The lens never resizes.
     val viewBarWidth = minOf(width - margin * 2, u(484))
     val viewBarX = (width - viewBarWidth) / 2
@@ -154,7 +157,7 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
     val viewBarEnd = indexY + button + u(3)
     fun viewBarAt(x: Double, y: Double) = x >= viewBarX && x < viewBarX + viewBarWidth &&
         y >= margin && y < viewBarEnd
-    val head = toolY + toolSize + u(4)
+    val head = if (bridged) railTop else toolY + toolSize + u(4)
     val dockHeight = u(if (short) 20 else if (narrow) 22 else 24)
     val dock = height - margin - dockHeight - gap
     val actionY = dock + gap + u(3)
@@ -166,6 +169,18 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
 
     val body = railTop + pad
     val foot = dock
+    // Leave all other pages and the compact controls reachable without opening a popover.
+    val rackTop = railTop + navHeight + gap
+    private val rackGap = u(1)
+    val slot = (navWidth - 2 * pad - 3 * rackGap) / 4
+    private val rackSpan = 4 * slot + 3 * rackGap
+    val rackHeight = 2 * pad + u(13) + rackSpan
+    val hasRack = labelled && rackTop + rackHeight <= foot
+    fun partX(index: Int) = margin + (navWidth - rackSpan) / 2 + index % 4 * (slot + rackGap)
+    fun partY(index: Int) = rackTop + pad + u(13) + index / 4 * (slot + rackGap)
+    val dialHeight = u(48)
+    val dialY = foot - dialHeight
+    fun hasDial(withRack: Boolean) = labelled && dialY >= if (withRack) rackTop + rackHeight + gap else rackTop
     val skyTop = railTop
     val skyBottom = height - margin
     val rowSize = if (narrow) 8 else 9
@@ -202,6 +217,14 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
 
     fun sourceWidth(actions: Int) = ((width - actions) / 2 - margin - gap).coerceIn(0, u(if (narrow) 63 else 76))
 
+    fun actionX(actions: Int): Int {
+        val middle = (width - actions) / 2
+        if (!roomy) return middle
+        val limit = margin + gap + sourceWidth(actions)
+        // The drawer can slide, but a pressed action must not move away from the pointer.
+        return ((viewportX + panelX - actions) / 2).coerceIn(minOf(limit, middle), maxOf(width - actions - limit, middle))
+    }
+
     val spectrumPitch = ((foot - body - u(45)) / ReferenceStar.entries.size).coerceIn(u(11), u(22))
     fun reveal(star: ReferenceStar): Int =
         (u(13) + (star.ordinal + 1) * spectrumPitch - (foot - body)).coerceAtLeast(0)
@@ -235,8 +258,18 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
 internal class HelioliftCamera {
     var yaw = START
         private set
-    var pitch = .52f
+    var pitch = ELEVATION
         private set
+    val yawOffset get() = Math.IEEEremainder((yaw - START).toDouble(), TURN.toDouble()).toFloat()
+    val pitchOffset get() = pitch - ELEVATION
+
+    // The optical lens reaches its lower travel stop slightly before the block inspection camera.
+    fun elevationDelta(blocks: Boolean): Float {
+        if (blocks) return pitchOffset
+        val base = HelioliftLens.View.OVERVIEW.pitch
+        return ((base + pitchOffset).coerceIn(-1.54, 1.54) - base).toFloat()
+    }
+
     var zoom = 1f
         private set
     private var homeYaw = START
@@ -246,7 +279,7 @@ internal class HelioliftCamera {
 
     fun reset() {
         yaw = START
-        pitch = .52f
+        pitch = ELEVATION
         zoom = 1f
         dragging = false
     }
@@ -280,6 +313,7 @@ internal class HelioliftCamera {
 
     private companion object {
         const val START = -.39f
+        const val ELEVATION = .52f
         const val TURN = 6.2831855f
         const val MIN_ZOOM = .68f
         const val MAX_ZOOM = 2.35f

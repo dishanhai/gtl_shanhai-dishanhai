@@ -16,6 +16,7 @@ out float ribbonRadius;
 out vec3 ink;
 flat out int part;
 flat out float chosen;
+flat out vec3 panelLight;
 
 const vec3 alloy[18] = vec3[18](
     vec3(.21,.20,.19), vec3(.34,.32,.30), vec3(.69,.66,.64), vec3(.47,.44,.41),
@@ -33,6 +34,7 @@ void main(){
     vec3 p = mat3(Orbit) * Position;
     float t = Reading.x;
     if (part == 18) {
+        panelLight = vec3(0.);
         // A selected ribbon is still subject to the observed channel mask.
         chosen = abs(Reading.z - float(face)) < .1 ? 1.0 : 0.0;
         if ((int(Reading.y) & (1 << face)) == 0) {
@@ -50,7 +52,12 @@ void main(){
     } else {
         chosen = abs(float(part) - Reading.w) < .1 ? 1.0 : 0.0;
         vec3 n = Orbit[face/2].xyz * ((face % 2 == 0) ? 1. : -1.);
-        float sun = max(0., dot(n, vec3(-.52,.61,.59)));
+        // The tangent axes follow HelioliftMesh.emit on all six block faces.
+        vec3 key = normalize(vec3(-.52,.61,.59));
+        vec3 u = Orbit[face/2 == 0 ? 1 : 0].xyz;
+        vec3 v = Orbit[face/2 == 2 ? 1 : 2].xyz;
+        panelLight = vec3(dot(u,key), dot(v,key), dot(n,key));
+        float sun = max(0., panelLight.z);
         float depth = clamp(.6 + .58*p.z/Radius,.15,1.0);
         float rim = max(0., dot(n, vec3(.7,-.36,-.61)));
         ink = alloy[part] * ((.52 + .73*sun + rim*.4 + .04*float(data.z)) * depth);
@@ -71,7 +78,16 @@ void main(){
             ink += Tint * (.08*rim+.11*max(0.,radial.z));
         }
         if(Reading.w >= 0.) {
-            ink = mix(ink*.48, vec3(1.,.70,.23) + .24*sun, chosen);
+            // A physical locator, not a second star. Keep warm gold exclusive
+            // to the selected blocks, including on an amber shell.
+            float energy = dot(ink,vec3(.27,.58,.15));
+            vec3 steel = vec3(.82,.87,1.) * (.12 + .52*energy + .09*rim);
+            if (part >= 12 && part <= 15) {
+                steel = vec3(1.,.24,.25)*(.42 + .29*energy);
+            } else if (part >= 4 && part <= 8) {
+                steel = vec3(1.,.17,.22)*(.26 + .49*ink.r);
+            }
+            ink = mix(steel, vec3(1.22,.67,.18) + .21*sun, chosen);
             // Keep small selected apertures visible at the full-assembly zoom.
             if(chosen > .5) p.z += .12;
         }

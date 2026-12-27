@@ -13,6 +13,7 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
+import net.minecraft.world.item.ItemStack
 import org.joml.Vector3f
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -47,7 +48,7 @@ internal class HelioliftPalette(val contrast: Boolean) {
     val face = if (contrast) 0xff10111a.toInt() else 0xff151622.toInt()
     val hot = if (contrast) 0xff171722.toInt() else 0xff303042.toInt()
     val recess = if (contrast) 0xff000000.toInt() else 0xff10101d.toInt()
-    val selected = if (contrast) 0xff201b10.toInt() else 0xff42372f.toInt()
+    val selected = if (contrast) 0xff201b10.toInt() else 0xff492729.toInt()
     val disabled = if (contrast) 0xffc7c8d7.toInt() else 0xff9696aa.toInt()
 
     fun path(status: Status) = when (status) {
@@ -102,8 +103,75 @@ internal class HelioliftCanvas(
             box(x, y, w, h, radius, if (inset) p.recess else p.screen, if (p.contrast) p.edge else p.rim)
             return
         }
-        val shape = StellarSceneGlass.Geometry(x, y, w, h, d.u(radius).toFloat())
-        glass.panel(g, shape, if (inset) Material.HELIOLIFT_INSET else Material.HELIOLIFT_GLASS, 0f)
+        val shape = StellarSceneGlass.Geometry(x, y, w, h, d.u(minOf(2, radius)).toFloat())
+        glass.panel(g, shape, if (inset) Material.HELIOLIFT_INSET else Material.HELIOLIFT_GLASS, 0f,
+            if (inset) .96f else .91f)
+        val layer = if (inset) HelioliftInstrument.INSET else HelioliftInstrument.FRAME
+        HelioliftInstrument.plate(g, x, y, w, h, d.scale, layer, false, false, false, false)
+    }
+
+    fun face(x: Int, y: Int, w: Int, h: Int, selected: Boolean, hot: Boolean, pressed: Boolean = false,
+             socket: Boolean = false) {
+        val layer = if (socket) HelioliftInstrument.SOCKET else HelioliftInstrument.KEY
+        if (!HelioliftInstrument.plate(g, x, y, w, h, d.scale, layer, palette.contrast, selected, hot, pressed)) {
+            val fill = when {
+                pressed -> palette.recess
+                selected -> palette.selected
+                hot -> palette.hot
+                else -> palette.face
+            }
+            box(x, y, w, h, 2, fill, if (selected || hot) palette.accent else palette.rim)
+        }
+    }
+
+    fun rule(x: Int, y: Int, w: Int) {
+        if (!HelioliftInstrument.plate(g, x, y, w, d.u(1), d.scale, HelioliftInstrument.RULE,
+                palette.contrast, false, false, false)) g.fill(x, y, x + w, y + 1, palette.edge)
+    }
+
+    fun item(stack: ItemStack, x: Int, y: Int, side: Int) {
+        g.pose().pushPose()
+        try {
+            g.pose().translate(x.toFloat(), y.toFloat(), 0f)
+            val scale = side / 16f
+            g.pose().scale(scale, scale, 1f)
+            g.renderItem(stack, 0, 0)
+        } finally {
+            g.pose().popPose()
+        }
+    }
+
+    fun parts(index: Int, count: Int) = with(d) {
+        pane(margin, rackTop, navWidth, rackHeight)
+        val at = plain(channelId(index) + " / " + count)
+        val span = width(at, 8, Role.FIGURE) + u(1)
+        val y = rackTop + pad
+        text(label("parts"), margin + pad, y, navWidth - 3 * pad - span, 8, palette.text)
+        text(at, margin + navWidth - pad - span, y, span, 8, palette.accent, Role.FIGURE)
+    }
+
+    fun lens(camera: HelioliftCamera, withRack: Boolean, blocks: Boolean) = with(d) {
+        val p = palette
+        val elevation = camera.elevationDelta(blocks)
+        if (roomy) HelioliftInstrument.camera(g, viewportX, head, split - viewportX, dock - head, scale,
+            p.contrast, false, camera, elevation)
+        if (!hasDial(withRack)) return@with
+        pane(margin, dialY, navWidth, dialHeight)
+        val side = dialHeight - 2 * pad
+        val dial = HelioliftInstrument.camera(g, margin + pad, dialY + pad, side, side, scale,
+            p.contrast, true, camera, elevation)
+        val left = margin + pad + if (dial) side + u(3) else 0
+        val span = margin + navWidth - pad - left
+        fun reading(key: String, offset: Float, y: Int) {
+            val degrees = Math.toDegrees(offset.toDouble()).roundToInt()
+            val value = plain((if (degrees > 0) "+" else "") + degrees + "°")
+            text(label(key), left, y, span, 8, p.dim)
+            text(value, left, y + u(9), span, 9, p.accent, Role.FIGURE)
+        }
+        reading("yaw", camera.yawOffset, dialY + pad)
+        reading("pitch", elevation, dialY + pad + u(21))
+        if (mx in margin until margin + navWidth && my in dialY until dialY + dialHeight)
+            hover = label("orientation")
     }
 
     fun cap(v: Component, icon: String, x: Int, y: Int, w: Int, h: Int) = with(d) {
@@ -119,14 +187,15 @@ internal class HelioliftCanvas(
         val p = palette
         pane(margin, margin, width - 2 * margin, headerHeight)
         pane(margin, railTop, navWidth, navHeight)
-        if (actions > 0) pane((width - actions) / 2, height - margin - dockHeight, actions, dockHeight, 4)
+        if (actions > 0) pane(actionX(actions), height - margin - dockHeight, actions, dockHeight, 4)
         if (editing) pane(paneX, skyTop, paneWidth, skyBottom - skyTop)
         val size = if (narrow) 10 else 12
         val small = if (narrow) 8 else 9
         val mark = u(if (narrow) 13 else 16)
         val tx = margin + pad + mark + u(5)
-        val top = margin + u(if (short) 2 else 3)
-        val end = (if (paired) skyX else statusX) - u(5)
+        val top = margin + if (roomy && anchor == null) (headerHeight - u(size + small + 1)) / 2
+            else u(if (short) 2 else 3)
+        val end = (if (paired) skyX else if (bridged) toolX else statusX) - u(5)
         glyph("ring", margin + pad + u(1), top, mark, p.accent)
         val heading = label("head." + page.key)
         text(heading, tx, top, end - tx, size, p.text)
@@ -171,7 +240,8 @@ internal class HelioliftCanvas(
             center(plain((zoom * 100).roundToInt().toString() + "%"), toolStart(3) - percentWidth,
                 toolY, percentWidth, toolSize, if (narrow) 8 else 9, p.dim, Role.FIGURE)
             if (mx in toolX until toolX + toolWidth && my in toolY until toolY + toolSize) hover = label("drag")
-        } else text(label("diagram"), toolX, toolY + u(3), split - toolX - pad, 9, p.warning)
+        } else text(label("diagram"), toolX, toolY + u(3),
+            if (bridged) toolWidth else split - toolX - pad, 9, p.warning)
     }
 
     /** The reference lens has its own sky, so never sample the workbench's last glass capture here. */
@@ -216,7 +286,7 @@ internal class HelioliftCanvas(
     }
 
     enum class Kind {
-        DIRECTORY, TAB, TOOL, TOGGLE, TIER, PRIMARY, STEP, CLOSE, SKY, STYLE, MOTION, SAVE, CANCEL,
+        DIRECTORY, TAB, TOOL, TOGGLE, TIER, PRIMARY, STEP, CLOSE, SKY, STYLE, MOTION, SAVE, CANCEL, LOCATE, PART,
         CHANNEL, CHECK, DRAWER, SOURCE, SECTION, ROW, VIEW
     }
 
@@ -226,7 +296,7 @@ internal class HelioliftCanvas(
         val tab = kind == Kind.TAB
         val directory = kind == Kind.DIRECTORY
         val primary = kind == Kind.PRIMARY || kind == Kind.SAVE
-        val fixed = kind == Kind.CLOSE || kind == Kind.TOGGLE || kind == Kind.SKY
+        val fixed = kind == Kind.CLOSE || kind == Kind.TOGGLE || kind == Kind.SKY || kind == Kind.LOCATE
         val down = selected && !directory
         when {
             primary -> box(x, y, w, h, 3, when {
@@ -235,9 +305,7 @@ internal class HelioliftCanvas(
                 hot -> -1
                 else -> 0xffe2e1eb.toInt()
             })
-            down -> box(x, y, w, h, 3, if (pressed) p.recess else p.selected,
-                if (hot || p.contrast) p.accent else 0x9bd5b58d.toInt())
-            pressed || hot -> box(x, y, w, h, 3, if (pressed) p.recess else p.hot, p.rim)
+            down || pressed || hot -> face(x, y, w, h, down, hot, pressed)
             fixed || kind == Kind.STYLE || kind == Kind.TIER || kind == Kind.MOTION || kind == Kind.SECTION ->
                 pane(x, y, w, h, 2, true)
         }

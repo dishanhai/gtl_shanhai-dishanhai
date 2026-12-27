@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift;
 
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -162,9 +164,172 @@ class HelioliftGlyphsTest {
         }
     }
 
+    @Test
+    void projectionMasksExactlyMatchBothAxesOfEveryBlueprint() {
+        var map = HelioliftOrthography.sheet();
+        int side = map.side();
+        assertEquals(Tier.values().length, map.rows());
+        assertEquals(185, side);
+        var expected = new int[2 * side * side * map.rows()];
+        var nearest = new int[expected.length];
+        var depths = new int[expected.length];
+        var counts = new int[expected.length];
+        for (Tier tier : Tier.values()) {
+            var layout = HelioliftLayout.of(tier);
+            int present = 0;
+            for (int i = 0; i < layout.size(); i++) {
+                int material = HelioliftMesh.id(layout.material(i));
+                assertTrue(material >= 0 && material < 18);
+                int bit = 1 << material;
+                present |= bit;
+                int x = layout.x(i) + side / 2;
+                int row = tier.ordinal() * side + side / 2;
+                for (int view = 0; view < 2; view++) {
+                    int y = view == 0 ? -layout.y(i) : layout.z(i);
+                    int cell = (row + y) * (2 * side) + x + view * side;
+                    int distance = side - (view == 0 ? layout.z(i) : layout.y(i));
+                    if (counts[cell] == 0 || side - depths[cell] > distance) {
+                        depths[cell] = side - distance;
+                        nearest[cell] = material;
+                    }
+                    counts[cell]++;
+                    expected[cell] |= bit;
+                }
+            }
+            assertEquals(16, Integer.bitCount(present));
+        }
+        assertEquals(4 * expected.length, map.cells().length);
+        for (int i = 0; i < expected.length; ++i) {
+            assertEquals((float) expected[i], map.cells()[4 * i]);
+            assertEquals((float) depths[i], map.cells()[4 * i + 1]);
+            assertEquals((float) nearest[i], map.cells()[4 * i + 2]);
+            assertEquals((float) counts[i], map.cells()[4 * i + 3]);
+        }
+        assertEquals(0, HelioliftInstrument.angle(0));
+        assertEquals(3072, HelioliftInstrument.angle((float) (-Math.PI / 2)));
+        assertEquals(0, HelioliftInstrument.angle((float) (2 * Math.PI)));
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "gt_shanhai.test.terminalGL", matches = "true")
+    void instrumentsLeaveTheOpticalDiscClearAndShowAllPartsAtLowResolution() throws IOException {
+        assertTrue(glfwInit());
+        glfwDefaultWindowHints();
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        long window = glfwCreateWindow(256, 256, "Heliolift scales", 0, 0);
+        try {
+            assertNotEquals(0L, window);
+            glfwMakeContextCurrent(window);
+            GL.createCapabilities();
+            glBindVertexArray(glGenVertexArrays());
+            glBindBuffer(GL_ARRAY_BUFFER, glGenBuffers());
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0L);
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 2, GL_FLOAT, false, 20, 12L);
+            glDisable(GL_DITHER);
+            glClearColor(0, 0, 0, 0);
+            int console = instrumentProgram("instrument");
+            var finder = raster(208, HelioliftInstrument.FINDER, 0, 0, 0);
+            int etched = 0;
+            for (int i = 0; i < 208 * 208; i++) {
+                int alpha = Byte.toUnsignedInt(finder.get(i * 4 + 3));
+                if (Math.hypot(i % 208 - 103.5, i / 208 - 103.5) < 104) assertEquals(0, alpha);
+                if (alpha > 32) etched++;
+            }
+            assertTrue(etched > 100, "Finder missing");
+            assertNotEquals(finder, raster(208, HelioliftInstrument.FINDER, 73, 0, 0));
+            assertNotEquals(raster(40, HelioliftInstrument.GIMBAL, 0, 0, 0),
+                    raster(40, HelioliftInstrument.GIMBAL, 0, 92, 54));
+            assertNotEquals(raster(20, HelioliftInstrument.SOCKET, 0, 0, 255),
+                    raster(20, HelioliftInstrument.SOCKET | 32, 0, 0, 255));
+            assertNotEquals(raster(20, HelioliftInstrument.SOCKET, 0, 0, 255),
+                    raster(20, HelioliftInstrument.SOCKET | 128, 0, 0, 255));
+            glDeleteProgram(console);
+            int map = instrumentProgram("section");
+            assertTrue(HelioliftGlyphs.compatible(map));
+            int texture = glGenTextures();
+            int prior = glGetInteger(GL_TEXTURE_BINDING_2D);
+            HelioliftOrthography.upload(texture, HelioliftOrthography.sheet());
+            assertEquals(prior, glGetInteger(GL_TEXTURE_BINDING_2D));
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glUniform1i(glGetUniformLocation(map, "Sampler0"), 0);
+            var detail = raster(193, Tier.O.ordinal(), Tier.O.width(), HelioliftMesh.id("flare"), 0);
+            var tones = new java.util.BitSet(256);
+            for (int i = 0; i < 193 * 193; i++) {
+                if (Byte.toUnsignedInt(detail.get(i * 4 + 3)) == 255)
+                    tones.set(Byte.toUnsignedInt(detail.get(i * 4)));
+            }
+            assertTrue(tones.cardinality() > 48, "No surface lighting in the orthographic view");
+            for (Tier tier : Tier.values()) {
+                var layout = HelioliftLayout.of(tier);
+                int present = 0;
+                for (int i = 0; i < layout.size(); i++) present |= 1 << HelioliftMesh.id(layout.material(i));
+                for (int id = 0; id < 18; id++) for (int view = 0; view < 4; view++) {
+                    var pixels = raster(44, tier.ordinal(), tier.width(), id, view);
+                    int highlighted = 0;
+                    for (int i = 0; i < 44 * 44; i++)
+                        if (Byte.toUnsignedInt(pixels.get(i * 4)) > 238) highlighted++;
+                    assertEquals((present & (1 << id)) != 0, highlighted > 0, tier + "/" + id + "/" + view);
+                }
+            }
+            glDeleteTextures(texture);
+            glUseProgram(0);
+            glDeleteProgram(map);
+            assertEquals(GL_NO_ERROR, glGetError());
+        } finally {
+            GL.setCapabilities(null);
+            glfwMakeContextCurrent(0);
+            if (window != 0) glfwDestroyWindow(window);
+            glfwTerminate();
+        }
+    }
+
+    private static int instrumentProgram(String name) throws IOException {
+        var json = JsonParser.parseString(resource("shaders/core/heliolift_" + name + ".json")).getAsJsonObject();
+        assertEquals("gt_shanhai:heliolift_instrument", json.get("vertex").getAsString());
+        assertEquals("gt_shanhai:heliolift_" + name, json.get("fragment").getAsString());
+        assertEquals(JsonParser.parseString("[\"Position\",\"Color\",\"UV0\"]"), json.get("attributes"));
+        assertEquals(name.equals("section") ? 1 : 0, json.getAsJsonArray("samplers").size());
+        int program = glCreateProgram();
+        attachFile(program, GL_VERTEX_SHADER, "heliolift_instrument.vsh");
+        attachFile(program, GL_FRAGMENT_SHADER, "heliolift_" + name + ".fsh");
+        glBindAttribLocation(program, 0, "Position");
+        glBindAttribLocation(program, 1, "Color");
+        glBindAttribLocation(program, 2, "UV0");
+        glLinkProgram(program);
+        assertEquals(GL_TRUE, glGetProgrami(program, GL_LINK_STATUS), () -> glGetProgramInfoLog(program));
+        glUseProgram(program);
+        float[] identity = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+        glUniformMatrix4fv(glGetUniformLocation(program, "ModelViewMat"), false, identity);
+        glUniformMatrix4fv(glGetUniformLocation(program, "ProjMat"), false, identity);
+        return program;
+    }
+
+    private static ByteBuffer raster(int side, int a, int b, int c, int d) {
+        float h = side / 2f;
+        glVertexAttrib4f(1, a / 255f, b / 255f, c / 255f, d / 255f);
+        glBufferData(GL_ARRAY_BUFFER, new float[]{
+                -1,-1,0,-h,-h, 1,-1,0,h,-h, -1,1,0,-h,h, 1,1,0,h,h
+        }, GL_STREAM_DRAW);
+        glViewport(0, 0, side, side);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        var pixels = ByteBuffer.allocateDirect(side * side * 4);
+        glReadPixels(0, 0, side, side, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        return pixels;
+    }
+
     private static void attach(int program, int stage, String extension) throws IOException {
+        attachFile(program, stage, "heliolift_glyph." + extension);
+    }
+
+    private static void attachFile(int program, int stage, String file) throws IOException {
         int shader = glCreateShader(stage);
-        glShaderSource(shader, resource("shaders/core/heliolift_glyph." + extension));
+        glShaderSource(shader, resource("shaders/core/" + file));
         glCompileShader(shader);
         assertEquals(GL_TRUE, glGetShaderi(shader, GL_COMPILE_STATUS), () -> glGetShaderInfoLog(shader));
         glAttachShader(program, shader);

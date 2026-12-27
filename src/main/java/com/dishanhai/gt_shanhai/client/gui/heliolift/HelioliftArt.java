@@ -48,6 +48,8 @@ public final class HelioliftArt implements AutoCloseable {
         resourceGeneration++;
         chart = model = sky = null;
         HelioliftGlyphs.register(event);
+        HelioliftInstrument.register(event);
+        HelioliftOrthography.register(event);
         HelioliftTraceStrip.register(event);
         HelioliftLeader.register(event);
         register(event, "heliolift_chart", DefaultVertexFormat.POSITION_TEX, value -> {

@@ -176,6 +176,23 @@ class HelioliftModelGlTest {
     }
 
     @Test
+    void amberLocatorReservesGoldForTheSelectedBlockAndLightsOppositeBevelsDifferently() {
+        geometry(14, 4, 0);
+        int context = sample(0, 255, -1, 7, IDLE, false);
+        assertTrue(red(context) > 2 * green(context) && blue(context) >= green(context));
+        int selected = sample(0, 255, -1, 14, IDLE, false);
+        assertTrue(green(selected) > green(context) + 60);
+        geometry(1, 4, 0);
+        sample(0, 255, -1, 7, IDLE, false);
+        int[] strip = new int[SIDE];
+        glReadPixels(0, SIDE / 2, SIDE, 1, GL_RGBA, GL_UNSIGNED_INT_8_8_8_8_REV, strip);
+        // The projected plate is 0.8 * SIDE wide. Light arrives from upper left.
+        int offset = Math.round(.34f * SIDE);
+        assertTrue(green(strip[SIDE / 2 - 1 - offset]) > green(strip[SIDE / 2 + offset]) + 10);
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
+    @Test
     void focusUsesGoldAndChangingPhaseCannotChangeTheSelectedMaterial() {
         for (int id = 0; id < RIBBON; id++) {
             geometry(id, 4, 0);

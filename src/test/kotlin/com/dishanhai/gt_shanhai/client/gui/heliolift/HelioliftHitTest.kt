@@ -79,7 +79,17 @@ class HelioliftHitTest {
         assertTrue(tierStart(Tier.entries.size) < skyX, frame)
         assertTrue(skyX + button < toggleX && toggleX + button < closeX, frame)
         assertEquals(width - margin - pad, closeX + button, frame)
-        assertTrue(indexLine < railTop && railTop <= toolY && toolY + toolSize < head, frame)
+        assertTrue(headerButtonY >= margin && headerButtonY + button <= indexLine, frame)
+        assertTrue(indexLine < railTop && toolY + toolSize < head, frame)
+        if (bridged) {
+            assertTrue(toolY - u(1) >= margin && toolY + toolSize + u(1) <= indexLine, frame)
+            assertTrue(toolX + toolWidth < tierStart(0), frame)
+            assertTrue(cameraArea(cx + .5, railTop + .5), frame)
+        } else assertTrue(railTop <= toolY, frame)
+        for (i in 0..4) for (x in listOf(toolStart(i) + .01, toolStart(i) + toolSize - .01)) {
+            assertFalse(cameraArea(x, toolY + .01), frame)
+            assertFalse(cameraArea(x, toolY + toolSize - .01), frame)
+        }
         assertTrue(toolX > viewportX && toolX + toolWidth < split, frame)
         assertTrue(toolStart(0) > toolX && toolStart(4) + toolSize < toolX + toolWidth, frame)
         assertTrue(toolStart(3) + toolSize < toolStart(4), frame)
@@ -167,7 +177,9 @@ class HelioliftHitTest {
         assertEquals(split < width, inReadout(edge, body.toDouble()), frame)
         assertEquals(split < width, inReadout(edge, foot - .01), frame)
         assertFalse(inReadout(split - .01, body + .5), frame)
-        assertFalse(cameraArea(edge, body + .5), frame)
+        // With the drawer fully closed the wide lens reaches both the top rail and the last column.
+        assertEquals(bridged && split == width, cameraArea(edge, body + .5), frame)
+        assertFalse(cameraArea(edge, head - .01), frame)
         assertEquals(split == width, cameraArea(edge, head + .5), frame)
         val end = minOf(right, width).toDouble()
         for (star in ReferenceStar.entries) {

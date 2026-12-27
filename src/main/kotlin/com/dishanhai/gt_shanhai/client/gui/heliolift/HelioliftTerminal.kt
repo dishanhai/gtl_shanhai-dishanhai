@@ -26,10 +26,12 @@ import com.dishanhai.sh_better_ui.client.gui.scaled.Spring
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.ComponentPath
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.narration.NarratedElementType
 import net.minecraft.client.gui.narration.NarrationElementOutput
+import net.minecraft.client.gui.navigation.FocusNavigationEvent
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
@@ -83,6 +85,7 @@ internal class HelioliftTerminal private constructor(
     private var plan = installed ?: Tier.entries.first { HelioliftTooltip.count(material, it) > 0 }
     private var star = ReferenceStar.representative(plan)
     private var part = material
+    private var locating = false
     private var channel = reading?.let { firstDiagnostic(it.channels()) } ?: 0
     private var channelChosen = false
     private var desk = HelioliftDesk(480, 270)
@@ -254,6 +257,23 @@ internal class HelioliftTerminal private constructor(
         ids.sortedBy(HelioliftMesh::id)
     }
 
+    private val showRack get() = page == PLAN && desk.hasRack && !picker.editing && preview == null &&
+        parts().size in 1..16
+
+    private fun sample(id: String) = samples.getOrPut(id) { ItemStack(HelioliftBlocks.get(id)) }
+
+    private fun selectPart(index: Int) {
+        if (page != PLAN || picker.editing || preview != null) return
+        val id = parts().getOrNull(index) ?: return
+        held = null
+        part = id
+        scroll = 0
+        pendingPage = 0
+        if (!inspecting) expand(true)
+        if ((focused as? Key)?.kind == Kind.PART) refocus(Kind.PART)
+        announce = true
+    }
+
     override fun isPauseScreen() = false
     override fun getNarrationMessage(): Component {
         session?.check()
@@ -347,6 +367,7 @@ internal class HelioliftTerminal private constructor(
             endSession()
             serverView = false
         }
+        locating = false
         page = next
         if (serverView) section(if (page == SITE) Section.WORK else Section.PATH)
         if (serverView && !fresh) panel.select(if (page == SITE) Section.WORK else Section.PATH)
@@ -358,7 +379,19 @@ internal class HelioliftTerminal private constructor(
         rebuildWidgets()
     }
 
+    private val locatorLabel get() = label(if (locating) "opticalView" else "locatePart")
+
+    private fun toggleLocator() {
+        if (page != PLAN || picker.editing || preview != null || (!hasModel && !locating)) return
+        held = null
+        cancelDrag()
+        locating = !locating
+        refreshKeys(preferences().reducedMotion())
+        announce = true
+    }
+
     private fun choose(t: Tier) {
+        held = null
         if (!inspecting) expand(true)
         if (page == STARS) star = ReferenceStar.representative(t)
         else {
@@ -370,6 +403,10 @@ internal class HelioliftTerminal private constructor(
             }
         }
         scroll = if (page == STARS) desk.reveal(star) else 0
+        pendingPage = 0
+        refreshKeys(preferences().reducedMotion())
+        if ((focused as? Key)?.kind == Kind.PART) refocus(Kind.PART)
+        announce = true
     }
 
     private fun cycle(by: Int) {
@@ -380,7 +417,7 @@ internal class HelioliftTerminal private constructor(
                 if (serverView) section(panel.section)
                 if ((focused as? Key)?.kind == Kind.CHANNEL) refocus(Kind.CHANNEL)
             }
-            PLAN -> part = parts().let { it[Math.floorMod(it.indexOf(part) + by, it.size)] }
+            PLAN -> return parts().let { selectPart(Math.floorMod(it.indexOf(part) + by, it.size)) }
             STARS -> star = ReferenceStar.entries[Math.floorMod(star.ordinal + by, ReferenceStar.entries.size)]
             else -> return
         }
@@ -546,8 +583,14 @@ internal class HelioliftTerminal private constructor(
         private val left = key.x
         private val top = key.y
         private val target = key.target?.action
+        private val sourceTier = tier
+        private val sourcePart = part
         fun stillHere() = key in children() && key.active && key.visible && key.x == left && key.y == top &&
-            key.target?.action == target && (preview != null || key.kind == Kind.SOURCE && actual && !picker.editing || fresh)
+            (key.kind != Kind.PART || showRack && tier == sourceTier && part == sourcePart) &&
+            key.target?.action == target && (preview != null ||
+                key.kind == Kind.PART ||
+                key.kind == Kind.LOCATE && page == PLAN && !picker.editing ||
+                key.kind == Kind.SOURCE && actual && !picker.editing || fresh)
     }
 
     private inner class Key(
@@ -556,8 +599,16 @@ internal class HelioliftTerminal private constructor(
         val selected: () -> Boolean, private val action: () -> Unit
     ) : AbstractButton(x, y, w, h, name) {
         private val initialX = x
-        val deferred get() = preview != null || kind == Kind.SOURCE || kind == Kind.SECTION || kind == Kind.ROW
+        val deferred get() = preview != null || kind == Kind.SOURCE ||
+            kind == Kind.LOCATE || kind == Kind.PART || kind == Kind.SECTION || kind == Kind.ROW
         var target: HelioliftReadout.Target? = null
+        private var sampleTier: Tier? = null
+
+        // The rack is one Tab stop. Arrows traverse the live catalog, including after a tier change.
+        override fun nextFocusPath(event: FocusNavigationEvent): ComponentPath? {
+            if (kind == Kind.PART && event is FocusNavigationEvent.TabNavigation && !selected()) return null
+            return super.nextFocusPath(event)
+        }
 
         fun hideRow() {
             visible = false
@@ -572,6 +623,20 @@ internal class HelioliftTerminal private constructor(
         fun refresh(quiet: Boolean) {
             when (kind) {
                 Kind.SOURCE -> message = sourceName
+                Kind.PART -> {
+                    val id = if (showRack) parts().getOrNull(shortcut) else null
+                    visible = id != null
+                    active = visible
+                    if (id != null && sampleTier != tier) {
+                        sampleTier = tier
+                        message = label("sample", materialName(id), number(HelioliftTooltip.count(id, tier)))
+                    }
+                }
+                Kind.LOCATE -> {
+                    active = hasModel || locating
+                    val next = locatorLabel
+                    if (message != next) message = next
+                }
                 Kind.SECTION -> {
                     x = desk.left + initialX
                     visible = fresh && x < desk.width
@@ -620,6 +685,7 @@ internal class HelioliftTerminal private constructor(
 
         private fun help(): Component = when {
             kind == Kind.VIEW -> message.copy().append(" · ").append(shortcut.toString())
+            kind == Kind.LOCATE -> message.copy().append(" · L")
             kind == Kind.TOOL && shortcut == GLFW_KEY_V ->
                 if (picker.editing) label("sky.leave") else message.copy().append(" · ").append(label("preview.keys"))
             kind == Kind.TOOL && icon == "fit" -> message.copy().append(" · R")
@@ -647,6 +713,16 @@ internal class HelioliftTerminal private constructor(
 
         override fun renderWidget(g: GuiGraphics, mx: Int, my: Int, dt: Float) {
             val c = frame ?: return
+            if (kind == Kind.PART) {
+                val id = parts().getOrNull(shortcut) ?: return
+                val down = held?.key === this || tickAge - pressed < 3
+                c.face(x, y, width, height, selected(), isHovered, down, socket = true)
+                val pad = desk.u(2)
+                c.item(sample(id), x + pad, y + pad + if (down) 1 else 0, width - 2 * pad)
+                if (isFocused) c.box(x, y, width, height, 2, 0, c.palette.text)
+                if (isHovered) c.hover = help()
+                return
+            }
             if (preview != null) {
                 val symbol = if (turns && orbit && active) "pause" else icon
                 val text = if (kind == Kind.VIEW) plain(shortcut.toString()) else Component.empty()
@@ -673,11 +749,13 @@ internal class HelioliftTerminal private constructor(
             val symbol = when {
                 turns -> if (orbit && active) "pause" else "play"
                 kind == Kind.TOGGLE -> if (inspecting) "fullscreen" else "restore"
+                kind == Kind.LOCATE && locating -> "overview"
                 kind == Kind.MOTION -> if (picker.draft.reducedMotion) "play" else "pause"
                 else -> icon
             }
             val caption = when {
                 kind == Kind.SECTION -> Component.empty()
+                kind == Kind.LOCATE && width < desk.u(52) -> Component.empty()
                 kind == Kind.DIRECTORY || kind == Kind.TAB -> if (desk.labelled) message else Component.empty()
                 kind == Kind.CHECK || kind == Kind.DRAWER ->
                     if (desk.paired) Component.empty() else if (kind == Kind.DRAWER) label("drawer") else message
@@ -720,7 +798,7 @@ internal class HelioliftTerminal private constructor(
         if (resized && page == STARS) scroll = desk.reveal(star)
         cancelDrag()
         val d = desk
-        val y = d.indexY
+        val y = if (preview != null) d.indexY else d.headerButtonY
         fun key(kind: Kind, x: Int, top: Int, w: Int, name: Component, icon: String? = null,
                 fallback: String? = null, h: Int = d.button, shortcut: Int = 0,
                 selected: () -> Boolean = { false }, act: () -> Unit) =
@@ -792,6 +870,12 @@ internal class HelioliftTerminal private constructor(
             key(Kind.SAVE, layout.x(1), layout.actionY, layout.column, label("sky.save"),
                 "archive", h = layout.actionH) { finishSky(true) }
         } else {
+            if (page == PLAN && d.hasRack) {
+                repeat(16) { i ->
+                    key(Kind.PART, d.partX(i), d.partY(i), d.slot, Component.empty(), h = d.slot, shortcut = i,
+                        selected = { parts().getOrNull(i) == part }) { selectPart(i) }
+                }
+            }
             if (actual) {
                 val count = blueprint.beams().size
                 repeat(count) { i ->
@@ -825,12 +909,13 @@ internal class HelioliftTerminal private constructor(
                 val measure = letters.width(font, text, d.u(if (d.narrow) 8 else 10), TerminalTypography.Role.BODY)
                 return (measure + d.u(26)).coerceAtMost((width - d.margin * 2) / 3)
             }
-            val arrowLimit = if (actual) (width - 2 * (d.margin + d.gap + d.button + d.pad) - 2 * gap) / 3 else width
+            val arrowLimit = if (actual || page == PLAN)
+                (width - 2 * (d.margin + d.gap + d.button + d.pad) - 2 * gap) / 3 else width
             val primary = minOf(buttonWidth(first), arrowLimit)
             val next = second?.let { minOf(buttonWidth(it, page == SITE), arrowLimit) } ?: 0
             val drawerWidth = minOf(buttonWidth(label("drawer"), true), arrowLimit)
             actions = 2 * d.pad + primary + gap + (if (second == null) 0 else next + gap) + drawerWidth
-            val x = (width - actions) / 2 + d.pad
+            val x = d.actionX(actions) + d.pad
             val row = d.actionY
             when (page) {
                 SITE -> {
@@ -845,6 +930,11 @@ internal class HelioliftTerminal private constructor(
             }
             key(Kind.DRAWER, x + actions - 2 * d.pad - drawerWidth, row, drawerWidth, label("hide"),
                 "workbench_panels", "F", h = d.actionHeight) { expand(!inspecting) }
+            if (page == PLAN) {
+                val room = d.sourceWidth(actions)
+                key(Kind.LOCATE, width - d.margin - room, row, room, locatorLabel, "locate", "L",
+                    h = d.actionHeight, shortcut = GLFW_KEY_L) { toggleLocator() }
+            }
             if (actual) {
                 val room = d.sourceWidth(actions)
                 key(Kind.SOURCE, width - d.margin - room, row, room, sourceName, h = d.actionHeight) { toggleSource() }
@@ -1053,7 +1143,7 @@ internal class HelioliftTerminal private constructor(
             when (page) {
                 SITE -> overview(site!!, reading!!, scan!!)
                 PATHS -> paths(site!!, reading!!, channel)
-                PLAN -> plan(part, parts(), samples.getOrPut(part) { ItemStack(HelioliftBlocks.get(part)) }, site == null, hasModel)
+                PLAN -> plan(part, parts(), sample(part), site == null, hasModel, locating)
                 STARS -> stars(star)
                 THEORY -> theory()
             }
@@ -1099,7 +1189,7 @@ internal class HelioliftTerminal private constructor(
 
     /** Coordinate labels only go on the actual HLL1 mesh. A selected optical path uses its own axis. */
     private fun needsBlocks(): Boolean {
-        if (page == PLAN) return true
+        if (page == PLAN) return locating
         if (!actual || picker.editing) return false
         val current = reading ?: return false
         if (!current.mounted()) return true
@@ -1153,7 +1243,7 @@ internal class HelioliftTerminal private constructor(
         val seconds = 6f + if (quiet) 0f else (now - opened) * .001f
         val projection = art.drawModel(g, d, blueprint, camera, page.illustration(tier, star), seconds,
             helioliftPhase(now, quiet), prefs.highContrast(), mask, focus, blocks,
-            if (page == PLAN) part else null, layer)
+            if (page == PLAN && blocks) part else null, layer)
         hasModel = projection != null
         if (!hasModel) cancelDrag()
         session?.check()
@@ -1164,7 +1254,10 @@ internal class HelioliftTerminal private constructor(
         try {
             frame = c
             g.pose().translate(0f, 0f, 215f)
-            if (projection != null) diagnostic(c, projection)
+            if (projection != null) {
+                c.lens(camera, showRack, blocks)
+                diagnostic(c, projection)
+            }
             val warning = actual && (reading?.mounted() == false || (scan?.mismatched() ?: 0) > 0 ||
                 (reading?.firstFault() ?: -1) >= 0)
             val status = scanStatus()?.let {
@@ -1174,6 +1267,7 @@ internal class HelioliftTerminal private constructor(
             val summary = if (actual) reading?.summary() else null
             c.frame(page, tier, if (actual) site?.anchor() else null, status, warning,
                 summary, camera.zoom.takeIf { hasModel }, saved, actions, picker.editing)
+            if (showRack) c.parts(parts().indexOf(part), parts().size)
             if (hasModel && mx in d.toolStart(3) - d.percentWidth until d.toolStart(3) &&
                 my in d.toolY until d.toolY + d.toolSize) {
                 val guide = label("drag").append(" · ").append(label("preview.fine"))
@@ -1347,8 +1441,8 @@ internal class HelioliftTerminal private constructor(
         when {
             previous == Kind.DIRECTORY -> focusKey(Kind.DIRECTORY)
             picker.editing -> focusStyle()
-            previous == Kind.CHANNEL -> setFocused(children().firstOrNull {
-                it is Key && it.kind == Kind.CHANNEL && it.selected() && it.active && it.visible
+            previous == Kind.CHANNEL || previous == Kind.PART -> setFocused(children().firstOrNull {
+                it is Key && it.kind == previous && it.selected() && it.active && it.visible
             })
             previous == Kind.SKY || previous == Kind.SAVE || previous == Kind.CANCEL -> focusKey(Kind.SKY)
             else -> focusTab()
@@ -1421,6 +1515,11 @@ internal class HelioliftTerminal private constructor(
         if (preview != null) return previewKey(key, mods)
         if (activate && (focused as? Key)?.shortcut == GLFW_KEY_V) toggleHeld = key
         if (picker.editing && skyKey(key, mods)) return true
+        if (key == GLFW_KEY_L && page == PLAN && !picker.editing && mods == 0) {
+            toggleHeld = key
+            toggleLocator()
+            return true
+        }
         if (key == GLFW_KEY_P && actual && !picker.editing) {
             toggleHeld = key
             toggleSource()
@@ -1455,6 +1554,10 @@ internal class HelioliftTerminal private constructor(
                 } else cycle(by)
             }
             GLFW_KEY_UP, GLFW_KEY_DOWN -> {
+                if (target?.kind == Kind.PART && mods == 0 && showRack) {
+                    cycle(if (key == GLFW_KEY_UP) -4 else 4)
+                    return true
+                }
                 if (!hasModel) return false
                 orbit = false
                 camera.turn(0f, if (key == GLFW_KEY_UP) -.12f else .12f)
