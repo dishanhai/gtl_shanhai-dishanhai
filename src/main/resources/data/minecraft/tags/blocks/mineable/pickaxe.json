@@ -42,6 +42,8 @@
     "#gt_shanhai:millennium_stars",
     "gt_shanhai:millennium_miner_hatch",
     "#gt_shanhai:star_lifter_structure",
-    "#gt_shanhai:asteria_structure"
+    "#gt_shanhai:asteria_structure",
+    "#gt_shanhai:heliolift_structure",
+    "gt_shanhai:stellar_lift_coupler"
   ]
 }

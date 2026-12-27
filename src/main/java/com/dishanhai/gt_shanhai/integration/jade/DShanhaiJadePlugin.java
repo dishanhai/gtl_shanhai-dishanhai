@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.integration.jade;
 import com.dishanhai.gt_shanhai.integration.jade.provider.BHCInfoProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.ChaosOrbitalProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.EngineeringSeriesJadeProvider;
+import com.dishanhai.gt_shanhai.integration.jade.provider.HelioliftJadeProvider;
 import com.dishanhai.gt_shanhai.integration.jade.provider.MillenniumJadeData;
 import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
@@ -64,6 +65,7 @@ public class DShanhaiJadePlugin implements IWailaPlugin {
     @Override
     public void registerClient(IWailaClientRegistration reg) {
         StellarJadeProvider.register(reg);
+        HelioliftJadeProvider.register(reg);
         reg.registerBlockComponent(ChaosOrbitalProvider.INSTANCE, ChaosDeviceBlock.class);
         reg.registerBlockComponent(ChaosOrbitalProvider.INSTANCE, OrbitalControllerMachine.ControllerBlock.class);
         reg.registerBlockComponent(EngineeringSeriesJadeProvider.INSTANCE, Block.class);

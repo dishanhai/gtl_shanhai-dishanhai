@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "panel=0": {
+      "model": "gt_shanhai:block/heliolift_red"
+    },
+    "panel=1": {
+      "model": "gt_shanhai:block/heliolift_red_1"
+    },
+    "panel=2": {
+      "model": "gt_shanhai:block/heliolift_red_2"
+    },
+    "panel=3": {
+      "model": "gt_shanhai:block/heliolift_red_3"
+    }
+  }
+}

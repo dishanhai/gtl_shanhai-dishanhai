@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "gt_shanhai:heliolift_alloy",
+    "gt_shanhai:heliolift_amber",
+    "gt_shanhai:heliolift_armor",
+    "gt_shanhai:heliolift_circuit",
+    "gt_shanhai:heliolift_claret",
+    "gt_shanhai:heliolift_fins",
+    "gt_shanhai:heliolift_flare",
+    "gt_shanhai:heliolift_frame",
+    "gt_shanhai:heliolift_graphite",
+    "gt_shanhai:heliolift_ice",
+    "gt_shanhai:heliolift_indigo",
+    "gt_shanhai:heliolift_nickel",
+    "gt_shanhai:heliolift_night",
+    "gt_shanhai:heliolift_node",
+    "gt_shanhai:heliolift_port",
+    "gt_shanhai:heliolift_red",
+    "gt_shanhai:heliolift_rim",
+    "gt_shanhai:heliolift_violet"
+  ]
+}

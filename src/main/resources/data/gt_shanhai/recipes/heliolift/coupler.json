@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "TCT",
+    "CGC",
+    "TCT"
+  ],
+  "key": {
+    "T": {
+      "item": "gtceu:titanium_ingot"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    }
+  },
+  "result": {
+    "item": "gt_shanhai:stellar_lift_coupler",
+    "count": 1
+  }
+}

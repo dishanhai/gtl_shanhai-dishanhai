@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "panel=0": {
+      "model": "gt_shanhai:block/heliolift_graphite"
+    },
+    "panel=1": {
+      "model": "gt_shanhai:block/heliolift_graphite_1"
+    },
+    "panel=2": {
+      "model": "gt_shanhai:block/heliolift_graphite_2"
+    }
+  }
+}

@@ -26,6 +26,7 @@ import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPosition
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraftforge.api.distmarker.Dist;
@@ -139,7 +140,7 @@ public final class SeriesTooltips {
                 .withStyle(style -> style.withColor((held ? theme.title() : theme.secondary()) & 0xffffff));
     }
 
-    private static int width(TooltipTheme theme, int viewportWidth) {
+    static int width(TooltipTheme theme, int viewportWidth) {
         return Math.max(1, Math.min(theme.maximumWidth(), viewportWidth - TooltipSurface.SAFE_MARGIN * 2) - theme.padding() * 2);
     }
 
@@ -148,12 +149,16 @@ public final class SeriesTooltips {
     }
 
     public static TooltipTheme material(Style style, TooltipTypes.Type type, int width, int height) {
+        return material(type, style.accent(), style.backdrop(), width, height);
+    }
+
+    static TooltipTheme material(TooltipTypes.Type type, int accent, int background, int width, int height) {
         var opts = ShanhaiUiClientConfig.SERIES_TOOLTIP.settings();
-        var base = ShanhaiTooltips.material(type, style.accent(), width, height);
+        var base = ShanhaiTooltips.material(type, accent, width, height);
         int max = Math.max(1, Math.min(Math.min(opts.width(), base.maximumWidth()), width * 65 / 100));
         if (!opts.themed() || UiPreferences.configured().highContrast()) return narrow(base, base.background(), max);
-        int backdrop = Math.round(255 * opts.opacity()) << 24 | style.backdrop();
-        int edge = net.minecraft.util.FastColor.ARGB32.lerp(.36f, style.accent(), 0xff26394d);
+        int backdrop = Math.round(255 * opts.opacity()) << 24 | background;
+        int edge = net.minecraft.util.FastColor.ARGB32.lerp(.36f, accent, 0xff26394d);
         return new TooltipTheme(backdrop, edge, base.accent(), base.shadow(), base.highlight(), base.title(),
                 base.body(), base.secondary(), base.muted(), base.good(), base.warning(), base.fault(), base.border(),
                 Math.max(base.cut(), 4), base.padding(), base.gap(), Math.min(base.minimumWidth(), max), max, 110, 80);
@@ -225,9 +230,13 @@ public final class SeriesTooltips {
     }
 
     public static boolean item(RenderTooltipEvent.Pre event, Device device, TooltipTheme theme) {
+        return item(event, device.id(), theme);
+    }
+
+    static boolean item(RenderTooltipEvent.Pre event, ResourceLocation id, TooltipTheme theme) {
         var graphics = event.getGraphics();
         var exclusions = ShanhaiTooltips.exclusions(Minecraft.getInstance().screen, graphics.guiWidth(), graphics.guiHeight());
-        var rows = SeriesTooltipPages.visible(event, device.id(), theme, exclusions);
+        var rows = SeriesTooltipPages.visible(event, id, theme, exclusions);
         try (var profile = StarLifterProfile.begin("Tooltip.Composition", false)) {
             return TooltipSurface.renderNative(graphics, event.getFont(), rows, graphics.guiWidth(), graphics.guiHeight(),
                     event.getX(), event.getY(), event.getTooltipPositioner(), theme, exclusions);

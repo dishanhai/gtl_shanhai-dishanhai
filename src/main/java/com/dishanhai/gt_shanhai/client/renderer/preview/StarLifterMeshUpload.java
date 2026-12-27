@@ -7,13 +7,14 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 
 import java.util.function.Consumer;
 
-final class StarLifterMeshUpload {
+/** Shared render-thread upload for the Star Harvester previews and the Heliolift instrument. */
+public final class StarLifterMeshUpload {
     // BufferBuilder owns native memory without a close method in 1.20.1. Reuse one staging buffer across reloads.
     private static BufferBuilder staging;
 
     private StarLifterMeshUpload() {}
 
-    static VertexBuffer upload(VertexFormat format, Consumer<BufferBuilder> emit) {
+    public static VertexBuffer upload(VertexFormat format, Consumer<BufferBuilder> emit) {
         return upload(VertexFormat.Mode.QUADS, format, emit);
     }
 

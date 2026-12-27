@@ -1,0 +1,75 @@
+package com.dishanhai.gt_shanhai.client.gui.heliolift;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.security.MessageDigest;
+import java.util.EnumSet;
+import java.util.HexFormat;
+import java.util.zip.GZIPOutputStream;
+
+import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftAssembly.Layer;
+import static org.junit.jupiter.api.Assertions.*;
+
+class HelioliftAssemblyTest {
+    private static byte[] archive() throws IOException {
+        try (var input = HelioliftAssemblyTest.class.getResourceAsStream(
+                "/assets/gt_shanhai/shaders/heliolift/observatory.bin.gz")) {
+            assertNotNull(input);
+            return input.readAllBytes();
+        }
+    }
+
+    @Test void shippedMeshContainsTheFullRedAssemblyAndTaggedPaths() throws Exception {
+        var bytes = archive();
+        assertEquals("3c6bd01a0e9426b8257a3c3c8662bacac1028e87ace57353e59a7b9e150167f9",
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+        var layers = EnumSet.noneOf(Layer.class);
+        HelioliftAssembly.read(new ByteArrayInputStream(bytes), (layer, vertices, indices) -> {
+            assertTrue(layers.add(layer));
+            assertEquals(layer.vertices * layer.stride * 4, vertices.remaining());
+            assertEquals(layer.elements * 4, indices.remaining());
+            int offset = switch (layer) {
+                case MOTES, BEACONS -> 3;
+                case STREAMS -> 10;
+                default -> -1;
+            };
+            if (offset < 0) return;
+            int used = 0;
+            for (int i = 0; i < layer.vertices; i++) {
+                float tag = vertices.getFloat((i * layer.stride + offset) * 4);
+                assertTrue(tag >= -1 && tag < 8 && tag == (int) tag);
+                if (tag >= 0) used |= 1 << (int) tag;
+            }
+            assertEquals(255, used);
+            // Every triangle in an optical ribbon must be culled as a whole.
+            for (int i = 0; i < layer.elements; i += 3) {
+                float tag = vertices.getFloat((indices.getInt() * layer.stride + offset) * 4);
+                assertEquals(tag, vertices.getFloat((indices.getInt() * layer.stride + offset) * 4));
+                assertEquals(tag, vertices.getFloat((indices.getInt() * layer.stride + offset) * 4));
+            }
+        });
+        assertEquals(EnumSet.allOf(Layer.class), layers);
+        assertEquals(631400, (Layer.RIG.elements + Layer.SHIELD.elements) / 3);
+        assertEquals(114000, Layer.STARS.vertices);
+    }
+
+    @Test void truncatedAndMisSizedResourcePacksCannotFeedAnIncompleteDraw() throws IOException {
+        var bytes = archive();
+        assertThrows(IOException.class, () -> HelioliftAssembly.read(new ByteArrayInputStream(bytes, 0, bytes.length / 9),
+                (layer, vertices, indices) -> fail("Incomplete rig uploaded")));
+        var header = ByteBuffer.allocate(16).putInt(0x484c5231).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(Integer.MAX_VALUE).putInt(7).putInt(999936);
+        var corrupt = new ByteArrayOutputStream();
+        try (var deflater = new GZIPOutputStream(corrupt)) {
+            deflater.write(header.array());
+        }
+        var error = assertThrows(IOException.class, () -> HelioliftAssembly.read(
+                new ByteArrayInputStream(corrupt.toByteArray()), (layer, vertices, indices) -> fail("Invalid upload")));
+        assertTrue(error.getMessage().contains("RIG"));
+    }
+}

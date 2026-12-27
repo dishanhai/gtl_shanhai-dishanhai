@@ -60,6 +60,29 @@ void main() {
     vec2 fragmentScale = vec2(length(dFdx(uv) * PanelSize), length(dFdy(uv) * PanelSize));
     vec2 pointerDelta = (screenUv - Pointer.xy) * OutputSize * fragmentScale;
     screenUv -= local * bevel * Optics.w / max(fragmentScale * OutputSize, vec2(1.0));
+    if (Mode == 6) {
+        if (coverage <= 0.0) discard;
+        // Sample the sharp cached scene only at visible glass pixels.
+        vec2 stepUv = Optics.y / max(fragmentScale * OutputSize, vec2(1.0));
+        stepUv.y *= 1.75 / 2.14;
+        vec2 opposite = vec2(stepUv.x, -stepUv.y);
+        vec3 background = texture(Scene, screenUv).rgb * .36;
+        background += .16 * (texture(Scene, screenUv + stepUv).rgb
+                           + texture(Scene, screenUv - stepUv).rgb
+                           + texture(Scene, screenUv + opposite).rgb
+                           + texture(Scene, screenUv - opposite).rgb);
+        float brightness = dot(background, vec3(.213, .715, .072));
+        // Indigo Heliolift glass. The narrow rim is resolved at the current GUI scale.
+        float edge = 1.0 - smoothstep(.06, max(.70, aa * 1.15), abs(distance + .51));
+        float glare = smoothstep(.16, .78, brightness);
+        float transmission = (1.0 - Optics.x) * (1.0 - .48 * glare) * (1.0 - Pointer.w);
+        vec3 face = mix(Tint, mix(background, vec3(brightness), .19), transmission);
+        float reflection = Pointer.z * exp(-dot(pointerDelta, pointerDelta) / 340.0);
+        face += vec3(.73, .766, 1.) * (.022 * uv.y + edge * Optics.z * (.048 + .067 * uv.y + .049 * reflection));
+        face *= 1.0 - Surface.y * (1.0 - uv.y) * bevel;
+        fragColor = vec4(face, coverage);
+        return;
+    }
     if (Mode == 3 || Mode == 4) {
         if (coverage <= 0.0) discard;
         // Sample the sharp cached scene only at visible glass pixels.

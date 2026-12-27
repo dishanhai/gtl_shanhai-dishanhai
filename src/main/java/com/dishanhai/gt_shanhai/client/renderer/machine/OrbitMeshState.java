@@ -14,7 +14,7 @@ import static org.lwjgl.opengl.GL20.GL_CURRENT_PROGRAM;
 import static org.lwjgl.opengl.GL30.GL_VERTEX_ARRAY_BINDING;
 
 /** One scope per visible ring assembly, not per orbit, block, or planet. */
-final class OrbitMeshState implements AutoCloseable {
+public final class OrbitMeshState implements AutoCloseable {
     private final boolean depth = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND);
     private final boolean cull = glIsEnabled(GL_CULL_FACE), write = glGetBoolean(GL_DEPTH_WRITEMASK);
     private final int depthFunc = glGetInteger(GL_DEPTH_FUNC);
@@ -27,7 +27,7 @@ final class OrbitMeshState implements AutoCloseable {
     private final int atlas = RenderSystem.getShaderTexture(0), light = RenderSystem.getShaderTexture(2);
     private final int boundAtlas, boundLight;
 
-    OrbitMeshState() {
+    public OrbitMeshState() {
         // Shader slots are not necessarily the GL bindings; the solid pass touches both.
         RenderSystem.activeTexture(GL_TEXTURE0);
         boundAtlas = glGetInteger(GL_TEXTURE_BINDING_2D);

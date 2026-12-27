@@ -538,7 +538,7 @@ final class MillenniumJadePanel extends Element {
     @Override public String getMessage() { return narration.toString().stripTrailing(); }
 
     // Jade 11.13 invokes the before-render callback in screen coordinates, before applying the real scale.
-    void background(ITooltip tooltip, GuiGraphics g, Rect2i area) {
+    static float place(ITooltip tooltip, GuiGraphics g, Rect2i area, float scale) {
         var renderer = WailaTickHandler.instance().tooltipRenderer;
         var measured = area;
         if (renderer != null && renderer.getTooltip() == tooltip) {
@@ -552,6 +552,11 @@ final class MillenniumJadePanel extends Element {
         var placed = MillenniumJadeLayout.place(anchor, PlayerInfoHudBounds.visible(), g.guiWidth(), g.guiHeight());
         area.setX(placed.x());
         area.setY(placed.y());
+        return scale;
+    }
+
+    void background(ITooltip tooltip, GuiGraphics g, Rect2i area) {
+        scale = place(tooltip, g, area, scale);
         var pose = g.pose();
         pose.pushPose();
         try {

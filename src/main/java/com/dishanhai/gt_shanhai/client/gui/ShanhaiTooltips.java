@@ -4,6 +4,7 @@ package com.dishanhai.gt_shanhai.client.gui;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame;
 import com.dishanhai.gt_shanhai.client.gui.primordial.PrimordialTooltip;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterTooltip;
+import com.dishanhai.gt_shanhai.client.gui.tooltip.HelioliftTooltip;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltips;
 import com.dishanhai.gt_shanhai.client.branding.BrandClient;
@@ -12,6 +13,7 @@ import com.dishanhai.gt_shanhai.client.guide.RecipeViewerKnowledgeContext;
 import com.dishanhai.gt_shanhai.client.renderer.HaloEndTooltipRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.preview.AstralPalette;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPart;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
@@ -57,6 +59,10 @@ public final class ShanhaiTooltips {
         var screen = client.screen;
         var stack = event.getItemStack();
         if (!applies(stack, screen)) return;
+        if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof HelioliftPart part) {
+            HelioliftTooltip.compose(event, part.material());
+            return;
+        }
         var device = SeriesTooltipCatalog.device(stack);
         var theme = device == null ? theme(stack, screen, event.getScreenWidth(), event.getScreenHeight())
                 : SeriesTooltips.material(device.style(), event.getScreenWidth(), event.getScreenHeight());
@@ -80,6 +86,10 @@ public final class ShanhaiTooltips {
                 && JeiKnowledgeContext.hasEngineeringRecipe(screen, event.getX(), event.getY());
         boolean emiRecipe = stack.isEmpty() && RecipeViewerKnowledgeContext.ownsEmiTooltip(screen, event.getX(), event.getY());
         if (!engineeringRecipe && !emiRecipe && !applies(stack, screen)) return;
+        if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof HelioliftPart part) {
+            if (HelioliftTooltip.item(event, part.material())) event.setCanceled(true);
+            return;
+        }
         int width = event.getScreenWidth(), height = event.getScreenHeight();
         boolean halo = HaloEndTooltipRenderer.shouldRender(stack);
         var device = SeriesTooltipCatalog.device(stack);

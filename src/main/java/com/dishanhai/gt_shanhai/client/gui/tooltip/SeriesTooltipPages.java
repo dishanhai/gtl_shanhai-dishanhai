@@ -24,12 +24,18 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class SeriesTooltipPages {
-    private record Hover(Screen screen, ResourceLocation item, boolean details, boolean topology) {}
+    record Hover(Screen screen, ResourceLocation item, boolean details, boolean topology, @Nullable Rect slot) {
+        int pageAfter(@Nullable Hover previous, int oldPage, int count) {
+            return equals(previous) ? Math.min(oldPage, count - 1) : 0;
+        }
+    }
+
     private static Hover hover;
     private static int page, pageCount, anchorX, anchorY;
     private static long frame, lastSeen;
@@ -38,14 +44,21 @@ public final class SeriesTooltipPages {
 
     static List<ClientTooltipComponent> visible(RenderTooltipEvent.Pre event, ResourceLocation id, TooltipTheme theme,
                                                 List<Rect> exclusions) {
+        return visible(event, id, theme, exclusions,
+                TooltipSurface.viewport(event.getScreenWidth(), event.getScreenHeight()), null);
+    }
+
+    static List<ClientTooltipComponent> visible(RenderTooltipEvent.Pre event, ResourceLocation id, TooltipTheme theme,
+                                                List<Rect> exclusions, Rect viewport, @Nullable Rect slot) {
         var rows = event.getComponents();
         if (rows.size() <= 1) return rows;
         int body = rows.stream().mapToInt(ClientTooltipComponent::getHeight).sum() + 2;
         var font = event.getFont();
-        var viewport = TooltipSurface.viewport(event.getScreenWidth(), event.getScreenHeight());
+        // Resolve against the same anchor and free area used to place the rendered page.
+        var anchor = slot == null ? new Rect(event.getX(), event.getY(), 1, 1) : slot;
         int inset = theme.padding() * 2;
         int contentWidth = rows.stream().mapToInt(row -> row.getWidth(font)).max().orElse(0) + inset;
-        int clearance = topClearance(viewport, new Rect(event.getX(), event.getY(), 1, 1),
+        int clearance = topClearance(viewport, anchor,
                 Math.max(theme.minimumWidth(), contentWidth), body + inset, exclusions);
         int area = viewport.height() - clearance - inset;
         if (body <= area) return rows;
@@ -60,14 +73,15 @@ public final class SeriesTooltipPages {
         var slices = partition(rows, limit);
         if (slices.size() < 2) return rows;
 
-        var target = new Hover(Minecraft.getInstance().screen, id, SeriesTooltipInput.details(), SeriesTooltipInput.topology());
-        if (!target.equals(hover) || lastSeen < frame - 1) page = 0;
+        // Adjacent slots may contain the same item with different names and pages.
+        var target = new Hover(Minecraft.getInstance().screen, id, SeriesTooltipInput.details(),
+                SeriesTooltipInput.topology(), slot);
+        pageCount = slices.size();
+        page = target.pageAfter(lastSeen < frame - 1 ? null : hover, page, pageCount);
         hover = target;
         lastSeen = frame;
         anchorX = event.getX();
         anchorY = event.getY();
-        pageCount = slices.size();
-        page = Math.min(page, pageCount - 1);
         var visible = new ArrayList<ClientTooltipComponent>();
         visible.add(rows.getFirst());
         visible.addAll(slices.get(page));

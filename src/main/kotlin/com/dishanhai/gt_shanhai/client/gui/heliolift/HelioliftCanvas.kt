@@ -1,0 +1,344 @@
+package com.dishanhai.gt_shanhai.client.gui.heliolift
+
+import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurvey.Status
+import com.dishanhai.gt_shanhai.client.gui.heliolift.StationPage.*
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
+import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass.Material
+import net.minecraft.core.BlockPos
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
+import com.dishanhai.sh_better_ui.client.gui.scaled.RoundedCorners
+import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.network.chat.Component
+import org.joml.Vector3f
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal fun label(key: String, vararg values: Any) = Component.translatable("gt_shanhai.heliolift.ui.$key", *values)
+internal fun plain(value: Any) = Component.literal(value.toString())
+internal fun number(value: Int) = String.format(Locale.ROOT, "%,d", value)
+internal fun materialName(key: String) = Component.translatable("block.gt_shanhai.heliolift_$key")
+
+internal val StationPage.symbol get() = when (this) {
+    SITE -> "overview"
+    PATHS -> "link"
+    PLAN -> "layers"
+    STARS -> "star"
+    THEORY -> "knowledge"
+}
+
+internal fun channelId(index: Int) = (index + 1).toString().padStart(2, '0')
+
+/** Warm white and amber distinguish selection from a blocked path. Unknown cells stay violet. */
+internal class HelioliftPalette(val contrast: Boolean) {
+    val screen = if (contrast) 0xff000000.toInt() else 0xff171826.toInt()
+    val text = if (contrast) -1 else 0xffe2e3ef.toInt()
+    val dim = if (contrast) 0xffececf9.toInt() else 0xffb9bcd0.toInt()
+    val accent = if (contrast) 0xffffebae.toInt() else 0xffffcc84.toInt()
+    val warning = if (contrast) 0xffffc6b2.toInt() else 0xffffa37c.toInt()
+    val pending = if (contrast) 0xfff0eaff.toInt() else 0xffcfb9ff.toInt()
+    val clear = accent
+    val edge = if (contrast) 0xff9797ae.toInt() else 0xff424457.toInt()
+    val rim = if (contrast) 0xffd2d0ed.toInt() else 0x4b999bb8
+    val chassis = if (contrast) 0xff030306.toInt() else 0xff191929.toInt()
+    val face = if (contrast) 0xff10111a.toInt() else 0xff151622.toInt()
+    val hot = if (contrast) 0xff171722.toInt() else 0xff303042.toInt()
+    val recess = if (contrast) 0xff000000.toInt() else 0xff10101d.toInt()
+    val selected = if (contrast) 0xff201b10.toInt() else 0xff42372f.toInt()
+    val disabled = if (contrast) 0xffc7c8d7.toInt() else 0xff9696aa.toInt()
+
+    fun path(status: Status) = when (status) {
+        Status.CLEAR -> clear
+        Status.UNLOADED -> pending
+        Status.LENS, Status.BLOCKED -> warning
+    }
+}
+
+/** Short-lived per-frame drawing context. No reading, orbital state or hitbox is stored here. */
+internal class HelioliftCanvas(
+    val g: GuiGraphics, val font: Font, val letters: TerminalTypography, val d: HelioliftDesk,
+    val mx: Int, val my: Int, prefs: UiPreferences, private val pulse: Float,
+    private val glass: StellarSceneGlass
+) {
+    val palette = HelioliftPalette(prefs.highContrast())
+    val skyInk get() = palette.text
+    val skyDim get() = palette.dim
+    val skyAccent get() = palette.accent
+    val skyAlert get() = palette.warning
+    val skySelection get() = palette.accent
+    private val dark = palette.recess
+    var hover: Component? = null
+
+    fun width(v: Component, size: Int, role: Role = Role.BODY) = letters.width(font, v, d.u(size), role)
+
+    fun text(v: Component, x: Int, y: Int, room: Int, size: Int, color: Int, role: Role = Role.BODY) {
+        if (room > 0 && letters.draw(g, font, v, x, y, room, d.u(size), color, role) &&
+            mx in x until x + room && my in y until y + d.u(size + 2)) hover = v
+    }
+
+    fun center(v: Component, x: Int, y: Int, w: Int, h: Int, size: Int, color: Int, role: Role = Role.BODY) {
+        // Numeric glyphs align to the right of their slot. Centre the slot itself, too.
+        val span = minOf(w, width(v, size, role))
+        text(v, x + (w - span) / 2, y + (h - d.u(size)) / 2 + 1, span, size, color, role)
+    }
+
+    fun box(x: Int, y: Int, w: Int, h: Int, radius: Int, fill: Int, outline: Int = 0) {
+        if (w <= 0 || h <= 0) return
+        RoundedCorners.draw(g, x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat(), d.u(radius).toFloat(),
+            if (outline == 0) 0f else if (palette.contrast) 1f else .65f, outline, fill)
+    }
+
+    fun glyph(name: String, x: Int, y: Int, size: Int, color: Int) =
+        HelioliftGlyphs.draw(g, name, x, y, size, color)
+
+    /** Same camera-independent scene and five-tap local frost used by the Star Harvester. */
+    fun pane(x: Int, y: Int, w: Int, h: Int, radius: Int = 5, inset: Boolean = false) {
+        if (w < 1 || h < 1 || x >= d.width || y >= d.height || x + w <= 0 || y + h <= 0) return
+        val p = palette
+        if (p.contrast || !glass.sceneAvailable()) {
+            box(x, y, w, h, radius, if (inset) p.recess else p.screen, if (p.contrast) p.edge else p.rim)
+            return
+        }
+        val shape = StellarSceneGlass.Geometry(x, y, w, h, d.u(radius).toFloat())
+        glass.panel(g, shape, if (inset) Material.HELIOLIFT_INSET else Material.HELIOLIFT_GLASS, 0f)
+    }
+
+    fun cap(v: Component, icon: String, x: Int, y: Int, w: Int, h: Int) = with(d) {
+        pane(x, y, w, h, 2, true)
+        val side = minOf(u(10), h - u(2))
+        glyph(icon, x + w - side - u(3), y + (h - side) / 2, side, palette.dim)
+        val size = if (narrow) 8 else 9
+        text(v, x + u(3), y + (h - u(size)) / 2 + 1, w - side - u(8), size, palette.text)
+    }
+
+    fun frame(page: StationPage, tier: Tier, anchor: BlockPos?, status: Component?, warning: Boolean,
+              paths: Component?, zoom: Float?, saved: Component?, actions: Int, editing: Boolean) = with(d) {
+        val p = palette
+        pane(margin, margin, width - 2 * margin, headerHeight)
+        pane(margin, railTop, navWidth, navHeight)
+        if (actions > 0) pane((width - actions) / 2, height - margin - dockHeight, actions, dockHeight, 4)
+        if (editing) pane(paneX, skyTop, paneWidth, skyBottom - skyTop)
+        val size = if (narrow) 10 else 12
+        val small = if (narrow) 8 else 9
+        val mark = u(if (narrow) 13 else 16)
+        val tx = margin + pad + mark + u(5)
+        val top = margin + u(if (short) 2 else 3)
+        val end = (if (paired) skyX else statusX) - u(5)
+        glyph("ring", margin + pad + u(1), top, mark, p.accent)
+        val heading = label("head." + page.key)
+        text(heading, tx, top, end - tx, size, p.text)
+        val subtitle = saved ?: if (narrow) HelioliftArt.tier(tier) else label("terminal")
+        val splitAt = tx + width(heading, size) + u(6)
+        if (splitAt + u(6) + width(subtitle, small) <= end) {
+            g.fill(splitAt, top + u(1), splitAt + u(1), top + u(size - 1), p.edge)
+            text(subtitle, splitAt + u(6), top + u(2), end - splitAt - u(6), small,
+                if (saved == null) p.dim else p.accent)
+        }
+        val line = HelioliftArt.tier(tier).copy().append("   /   ").append(label("instrument"))
+        if (!narrow) text(line, tx, top + u(size + 1), end - tx, small, p.dim)
+        if (!paired && anchor != null) {
+            text(label("anchor").append("   ").append(anchor.toShortString()), tx,
+                indexLine - u(11), end - tx, 8, p.accent)
+        }
+
+        if (status != null && paths != null) {
+            val h = u(when { short -> 12; narrow -> 13; else -> 16 })
+            val sy = if (paired) indexLine - h - u(3) else indexY
+            val sw = statusEnd - statusX
+            val valueW = width(paths, small + 1, Role.FIGURE) + u(2)
+            val term = label("paths")
+            val termW = width(term, small)
+            val showTerm = !paired || termW + valueW + u(16) < sw / 2
+            val chip = if (!paired) sw else sw - valueW - u(12) - (if (showTerm) termW + u(7) else 0)
+            val tint = if (warning) p.warning else p.accent
+            pane(statusX, sy, chip, h, 2, true)
+            glyph(if (warning) "diagnostic" else "status_orbit", statusX + u(3), sy + u(1), h - u(2), tint)
+            val ss = if (narrow) 8 else 10
+            text(status, statusX + h + u(5), sy + (h - u(ss)) / 2 + 1, chip - h - u(8), ss, tint)
+            val base = if (paired) sy + h / 2 else indexLine - u(9)
+            val ax = if (paired) statusX + chip + u(7) else statusX + u(4)
+            val bx = statusEnd - valueW - u(3)
+            if (showTerm) text(term, ax, base - u(small) / 2 + 1, bx - ax - u(2), small, p.dim)
+            text(paths, bx, base - u(small + 1) / 2 + 1, valueW, small + 1, p.dim, Role.FIGURE)
+        }
+        if (zoom != null) {
+            pane(toolX, toolY - u(1), toolWidth, toolSize + 2 * u(1), 2, true)
+            val axis = toolStart(2) - u(3)
+            g.fill(axis, toolY + u(3), axis + u(1), toolY + toolSize - u(3), p.edge)
+            center(plain((zoom * 100).roundToInt().toString() + "%"), toolStart(3) - percentWidth,
+                toolY, percentWidth, toolSize, if (narrow) 8 else 9, p.dim, Role.FIGURE)
+            if (mx in toolX until toolX + toolWidth && my in toolY until toolY + toolSize) hover = label("drag")
+        } else text(label("diagram"), toolX, toolY + u(3), split - toolX - pad, 9, p.warning)
+    }
+
+    /** The reference lens has its own sky, so never sample the workbench's last glass capture here. */
+    fun viewBar(title: Component, compactTitle: Component, zoom: Float) = with(d) {
+        val p = palette
+        box(viewBarX, margin, viewBarWidth, viewBarEnd - margin, 3, p.recess, if (p.contrast) p.edge else p.rim)
+        val size = if (narrow) 8 else 9
+        val left = viewBarX + pad * 2
+        val y = indexY + (button - u(size)) / 2 + 1
+        val name = if (width(title, size) <= viewTitleWidth) title else compactTitle
+        text(name, left, y, viewTitleWidth, size, p.text)
+        val hint = label("drag")
+        val span = width(name, size) + pad * 2
+        if (span + width(hint, size) <= viewTitleWidth) text(hint, left + span, y, viewTitleWidth - span, size, p.dim)
+        if (mx in left until left + viewTitleWidth && my in indexY until indexY + button) hover = label("preview.keys")
+        for (edge in intArrayOf(viewToolX(0) - pad, viewBackX - pad)) {
+            g.fill(edge, indexY + u(3), edge + u(1), indexY + button - u(3), p.edge)
+        }
+        center(plain((zoom * 100).roundToInt().toString() + "%"), viewToolX(3) - percentWidth,
+            indexY, percentWidth, button, size, p.dim, Role.FIGURE)
+    }
+
+    fun sourceKey(x: Int, y: Int, w: Int, h: Int, local: Boolean, hot: Boolean, down: Boolean, focus: Boolean) {
+        val p = palette
+        if (hot || down || focus) box(x, y, w, h, 3, if (down) p.recess else p.hot, if (focus) p.text else p.accent)
+        else pane(x, y, w, h, 3)
+        val size = d.rowSize
+        val side = h - d.u(4)
+        val available = w - side - d.u(10)
+        val full = production(if (local) "source.local" else "source.production")
+        val brief = production(if (local) "source.shortLocal" else "source.shortProduction")
+        val name = when {
+            width(full, size) <= available -> full
+            width(brief, size) <= available -> brief
+            else -> null
+        }
+        val markX = x + if (name == null) (w - side) / 2 else d.u(3)
+        val mid = y + if (down) 1 else 0
+        box(markX, y + (h - side) / 2, side, side, 2, p.recess, p.rim)
+        center(plain("P"), markX, mid, side, h, size, p.accent, Role.ACTION)
+        if (name != null) center(name, markX + side + d.u(3), mid, available, h, size, p.text)
+    }
+
+    enum class Kind {
+        DIRECTORY, TAB, TOOL, TOGGLE, TIER, PRIMARY, STEP, CLOSE, SKY, STYLE, MOTION, SAVE, CANCEL,
+        CHANNEL, CHECK, DRAWER, SOURCE, SECTION, ROW, VIEW
+    }
+
+    fun control(x: Int, y: Int, w: Int, h: Int, kind: Kind, icon: String?, caption: Component, fallback: Component?,
+                enabled: Boolean, hot: Boolean, selected: Boolean, pressed: Boolean, focused: Boolean) = with(d) {
+        val p = palette
+        val tab = kind == Kind.TAB
+        val directory = kind == Kind.DIRECTORY
+        val primary = kind == Kind.PRIMARY || kind == Kind.SAVE
+        val fixed = kind == Kind.CLOSE || kind == Kind.TOGGLE || kind == Kind.SKY
+        val down = selected && !directory
+        when {
+            primary -> box(x, y, w, h, 3, when {
+                !enabled -> 0xff878799.toInt()
+                pressed -> p.accent
+                hot -> -1
+                else -> 0xffe2e1eb.toInt()
+            })
+            down -> box(x, y, w, h, 3, if (pressed) p.recess else p.selected,
+                if (hot || p.contrast) p.accent else 0x9bd5b58d.toInt())
+            pressed || hot -> box(x, y, w, h, 3, if (pressed) p.recess else p.hot, p.rim)
+            fixed || kind == Kind.STYLE || kind == Kind.TIER || kind == Kind.MOTION || kind == Kind.SECTION ->
+                pane(x, y, w, h, 2, true)
+        }
+        val color = when {
+            primary -> p.recess
+            !enabled -> p.disabled
+            down || pressed -> p.accent
+            hot -> -1
+            directory -> p.dim
+            else -> p.text
+        }
+        val mid = y + h / 2 + if (pressed) 1 else 0
+        val size = when {
+            h < u(15) || narrow -> 8
+            tab && labelled -> 10
+            kind == Kind.STYLE || kind == Kind.TIER || kind == Kind.MOTION || directory -> 9
+            else -> 10
+        }
+        val hasText = caption.string.isNotEmpty()
+        val tw = if (hasText) width(caption, size) else 0
+        val side = minOf(h - u(2), u(if (narrow || kind == Kind.STYLE) 11 else 13))
+        val space = if (tw > 0) u(3) else 0
+        val hasIcon = icon != null && (tw == 0 || side + space + tw + u(4) <= w)
+        val block = tw + if (hasIcon) side + space else 0
+        val start = if ((tab || directory) && labelled) x + u(3) else x + (w - block).coerceAtLeast(0) / 2
+        val next = kind == Kind.STEP && icon == "next"
+        val markX = if (next) start + block - side else start
+        val drawn = hasIcon && glyph(icon!!, markX, mid - side / 2, side, color)
+        if (hasText) {
+            val tx = start + (if (drawn && !next) side + space else 0)
+            text(caption, tx, mid - u(size) / 2 + 1, x + w - tx, size, color)
+        } else if (!drawn && fallback != null) center(fallback, x, y, w, h, size, color)
+        if (down && tab) {
+            val length = .84f + .16f * pulse
+            if (grid) {
+                val half = (w * .30f * length).roundToInt()
+                g.fill(x + w / 2 - half, y + h - u(2), x + w / 2 + half, y + h - u(1), p.accent)
+            } else {
+                val half = (h * .38f * length).roundToInt()
+                g.fill(margin, mid - half, margin + u(1), mid + half, p.accent)
+            }
+        }
+        if (focused) box(x, y, w, h, 3, 0, if (primary) p.recess else -1)
+    }
+
+    /** Anchor the leader at the projected block centre; reserve space for both ends before drawing. */
+    fun pin(point: Vector3f, name: Component, status: Status): Pin? = with(d) {
+        val x = point.x.roundToInt()
+        val y = point.y.roundToInt()
+        val r = u(4)
+        val inset = viewportX + pad
+        val color = palette.path(status)
+        val available = split - inset - pad
+        val size = if (narrow) 8 else 9
+        if (x !in viewportX + r until split - r || y !in head + r until dock - r) {
+            val off = label("outside")
+            val wide = (width(off, size) + u(12)).coerceAtMost(available)
+            val rows = letters.wrap(font, off, wide - u(10), u(size))
+            val top = dock - u(6) - rows.size * u(size + 2)
+            box(cx - wide / 2, top, wide, dock - top, 3, dark, palette.rim)
+            rows.forEachIndexed { i, row ->
+                letters.row(g, font, row, cx - wide / 2 + u(5), top + u(3) + i * u(size + 2), color, u(size))
+            }
+            return@with null
+        }
+        val back = point.z < 0f
+        val note = if (back) name.copy().append(" · ").append(label("behind")) else name
+        val wide = (width(note, size) + u(10)).coerceAtMost(available)
+        val h = u(size + 6)
+        val maxX = split - pad - wide
+        val rightSpace = maxX - x
+        val leftSpace = x - inset - wide
+        val dir = if (x >= cx && rightSpace >= u(10) || leftSpace < u(10) && rightSpace > leftSpace) 1 else -1
+        val reach = u(48).coerceAtMost(diameter / 4)
+        val tx = (if (dir > 0) x + reach else x - reach - wide).coerceIn(inset, maxX)
+        val ty = (if (y < cy) y - h - reach / 2 else y + reach / 2).coerceIn(head, dock - h)
+        val endY = ty + h / 2
+        val endX = if (dir > 0) tx else tx + wide
+        val fault = status == Status.LENS || status == Status.BLOCKED
+        g.enableScissor(viewportX, head, split, dock)
+        try {
+            if (!HelioliftLeader.draw(g, x, y, endX - dir * u(4), endY, endX, r, color, back, fault)) {
+                val step = if (back) u(4) else 1
+                for (py in minOf(y, endY) until maxOf(y, endY) step step) {
+                    g.fill(x, py, x + 1, py + 1, color)
+                }
+                g.fill(minOf(x, endX), endY, maxOf(x, endX) + 1, endY + 1, color)
+                box(x - r, y - r, 2 * r, 2 * r, 4, dark, color)
+                glyph(if (fault) "close" else "locate", x - r, y - r, r * 2, color)
+            }
+            box(tx, ty, wide, h, 3, 0xf51b1724.toInt(), color)
+            center(note, tx + u(2), ty, wide - u(4), h, size, color)
+        } finally {
+            g.disableScissor()
+        }
+        return@with Pin(x, y, r, tx, ty, wide, h).also { if (it.hit(mx.toDouble(), my.toDouble())) hover = note }
+    }
+
+    data class Pin(val x: Int, val y: Int, val r: Int, val tx: Int, val ty: Int, val w: Int, val h: Int) {
+        fun hit(mx: Double, my: Double) =
+            (mx >= tx && mx < tx + w && my >= ty && my < ty + h) ||
+                (mx - x) * (mx - x) + (my - y) * (my - y) <= r * r
+    }
+}

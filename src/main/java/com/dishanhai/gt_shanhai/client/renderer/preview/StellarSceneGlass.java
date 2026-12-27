@@ -21,6 +21,7 @@ import org.joml.Matrix4f;
 
 import java.io.IOException;
 
+import static com.dishanhai.gt_shanhai.client.renderer.preview.StellarShaderInput.*;
 import static org.lwjgl.opengl.GL30C.*;
 import static org.lwjgl.opengl.GL33C.GL_SAMPLER_BINDING;
 import static org.lwjgl.opengl.GL33C.glBindSampler;
@@ -43,7 +44,9 @@ public final class StellarSceneGlass implements AutoCloseable {
         DISABLED_GLASS(0x192634, .94f, 0, 5, .19f, 0f, .06f),
         TERMINAL_SMOKE(0x1a1a1b, .55f, 3.2f, 7, .58f, .42f, .11f),
         WORKBENCH_OPTICAL(0x151921, .66f, 2.25f, 4, .58f, .80f, .12f),
-        CHAOS_OVERLAY(0x161a23, .84f, 3.50f, 4, .60f, .55f, .16f);
+        CHAOS_OVERLAY(0x161a23, .84f, 3.50f, 4, .60f, .55f, .16f),
+        HELIOLIFT_GLASS(0x151724, .64f, 2.14f, 5, 1f, .345f, .13f),
+        HELIOLIFT_INSET(0x0e101b, .66f, 2.14f, 2, .74f, .345f, .13f);
 
         final int tint;
         final float corner, shadow;
@@ -105,12 +108,17 @@ public final class StellarSceneGlass implements AutoCloseable {
 
     /** Positions are normalized to the GUI while the strength follows the same frame clock as the controls. */
     public void appearance(float x, float y, boolean pointer, boolean highContrast, long now) {
+        appearance(x, y, pointer, highContrast, now, false);
+    }
+
+    /** A change to reduced motion must also stop an in-flight highlight fade on this frame. */
+    public void appearance(float x, float y, boolean pointer, boolean highContrast, long now, boolean reducedMotion) {
         if (pointer) {
             pointerX = x;
             pointerY = 1 - y;
         }
         float blend = lastPointer == 0 ? 1 : (float) -Math.expm1(-Math.clamp(now - lastPointer, 0, 100) / 125d);
-        reflection += ((pointer ? 1 : 0) - reflection) * blend;
+        reflection = reducedMotion ? 0 : reflection + ((pointer ? 1 : 0) - reflection) * blend;
         lastPointer = now;
         this.highContrast = highContrast;
     }
@@ -120,10 +128,23 @@ public final class StellarSceneGlass implements AutoCloseable {
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(GTDishanhaiMod.MOD_ID, "stellar_scene_glass"), DefaultVertexFormat.POSITION_TEX),
-                    loaded -> shader = loaded);
-        } catch (IOException exception) {
+                    loaded -> {
+                        if (compatible(loaded)) shader = loaded;
+                        else GTDishanhaiMod.LOGGER.warn("Incompatible stellar glass program, using direct scene rendering");
+                    });
+        } catch (IOException | RuntimeException exception) {
             GTDishanhaiMod.LOGGER.error("Could not load the stellar glass shader", exception);
         }
+    }
+
+    // A resource pack can change a JSON buffer length without changing the linked GLSL.
+    // Reject that before calling set(x,y,...) on a shorter buffer during presentation.
+    private static boolean compatible(ShaderInstance loaded) {
+        return acceptsDraw(loaded) && INT.required(loaded, "Mode")
+                && FLOAT.required(loaded, "SceneOpacity", "Corner")
+                && VEC2.required(loaded, "OutputSize", "PanelSize", "Texel")
+                && VEC3.required(loaded, "Tint", "Spectrum", "Surface")
+                && VEC4.required(loaded, "Pointer", "Optics") && VEC4.optional(loaded, "Millennium");
     }
 
     public void drawScene(GuiGraphics g, int width, int height, int pixelBudget, int blur, int tint, boolean refraction,
@@ -374,12 +395,14 @@ public final class StellarSceneGlass implements AutoCloseable {
         }
         g.flush();
         boolean optical = material == Material.WORKBENCH_OPTICAL || material == Material.CHAOS_OVERLAY;
-        try (var profile = StarLifterProfile.begin(optical ? "Chaos.Workbench.OpticalPane" : "StarLifterUI.GlassPanel", optical);
+        boolean heliolift = material == Material.HELIOLIFT_GLASS || material == Material.HELIOLIFT_INSET;
+        String pass = heliolift ? "Heliolift.GlassPanel" : optical ? "Chaos.Workbench.OpticalPane" : "StarLifterUI.GlassPanel";
+        try (var profile = StarLifterProfile.begin(pass, optical);
              var state = new PaintState()) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            boolean localFrost = optical || material == Material.TERMINAL_SMOKE;
-            shader.safeGetUniform("Mode").set(optical ? 4 : localFrost ? 3 : 2);
+            boolean localFrost = heliolift || optical || material == Material.TERMINAL_SMOKE;
+            shader.safeGetUniform("Mode").set(heliolift ? 6 : optical ? 4 : localFrost ? 3 : 2);
             shader.safeGetUniform("SceneOpacity").set(opacity);
             shader.safeGetUniform("PanelSize").set((float) w, (float) h);
             shader.safeGetUniform("Corner").set(shape.radius());

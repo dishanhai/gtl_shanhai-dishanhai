@@ -1,0 +1,9 @@
+{"vertex":"gt_shanhai:heliolift_chart","fragment":"gt_shanhai:heliolift_chart","blend":{"func":"add","srcrgb":"srcalpha","dstrgb":"1-srcalpha"},"attributes":["Position","UV0"],"samplers":[],
+  "uniforms":[
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Tint","type":"float","count":3,"values":[1,1,1]},
+    {"name":"Scene","type":"float","count":4,"values":[0,0,0,100]},
+    {"name":"ColorModulator","type":"float","count":4,"values":[1,1,1,1]}
+  ]
+}
