@@ -56,9 +56,32 @@ class HelioliftJadeTest {
     }
 
     @Test
+    void readyHandsDoNotRepeatConditionsAndEitherHandCanBlockUse() {
+        assertNull(HelioliftJadePanel.requirement(false, false, false));
+        message(HelioliftJadePanel.requirement(false, false, true), "stand");
+        for (int mask = 1; mask <= 3; mask++) {
+            boolean main = (mask & 1) != 0, off = (mask & 2) != 0;
+            message(HelioliftJadePanel.requirement(main, off, false), "empty");
+            message(HelioliftJadePanel.requirement(main, off, true), "empty_and_stand");
+        }
+        var rebound = Component.literal("Alt + R");
+        for (boolean linked : List.of(true, false)) {
+            var action = HelioliftJadePanel.action(linked, rebound);
+            var text = assertInstanceOf(TranslatableContents.class, action.getContents());
+            assertEquals("gt_shanhai.heliolift.ui." + (linked ? "open" : "preview"), text.getKey());
+            assertArrayEquals(new Object[]{ rebound }, text.getArgs());
+            message(HelioliftJadePanel.action(linked, null), "bind", Component.translatable("key.use"));
+        }
+    }
+
+    @Test
     void budgetAccountsForTheIconAndTheActualJadeScale() {
         var wide = HelioliftJadePanel.measure(480, 290, 1, 8, true, true, false);
         assertTrue(wide.badge());
+        assertEquals(96, wide.fit(70));
+        assertEquals(124, wide.fit(123));
+        assertEquals(wide.width(), wide.fit(512));
+        assertTrue(HelioliftJadePanel.measure(320, 290, 1, 8, true, true, false).badge());
         var noIcon = HelioliftJadePanel.measure(480, 290, 1, 8, false, true, false);
         assertFalse(noIcon.badge());
         assertFalse(HelioliftJadePanel.measure(480, 290, 1, 8, true, false, false).badge());
@@ -74,6 +97,7 @@ class HelioliftJadeTest {
                     assertTrue(outer <= 230);
                     assertTrue(outer * scale <= width * .56f);
                     assertTrue(!layout.badge() || layout.usable());
+                    assertTrue(layout.fit(145) <= layout.width());
                 }
             }
         }
@@ -85,8 +109,21 @@ class HelioliftJadeTest {
             var path = Path.of("src/main/resources/assets/gt_shanhai/lang", locale + ".json");
             var keys = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
             for (String status : List.of("unlinked", "mounted", "inspect", "paths", "partial", "pending",
-                    "blocked", "lens", "unloaded", "anchor", "center", "stand", "bind")) {
+                    "blocked", "lens", "unloaded", "anchor", "center", "stand", "empty", "empty_and_stand", "bind")) {
                 assertTrue(keys.has(PREFIX + status), locale + " " + status);
+                var value = keys.get(PREFIX + status).getAsString();
+                assertFalse(value.isBlank());
+                int count = switch (status) {
+                    case "partial" -> 3;
+                    case "paths" -> 2;
+                    case "stand", "empty", "empty_and_stand", "unlinked", "pending" -> 0;
+                    default -> 1;
+                };
+                for (int i = 1; i <= count; i++) {
+                    assertTrue(value.contains("%" + i + "$s"), value);
+                    value = value.replaceFirst("%" + i + "\\$s", "");
+                }
+                assertFalse(value.contains("%"), value);
             }
             assertTrue(keys.has("config.jade.plugin_gt_shanhai.heliolift"));
             for (String action : List.of("open", "preview")) {

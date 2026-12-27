@@ -27,6 +27,12 @@ final class HelioliftPorts {
 
     interface Access { @Nullable Connection current(); }
 
+    /** The same switch authorizes the selected process only. Industrial returns use the ME output. */
+    static boolean classicRefund(Station station) {
+        return station.industry.selected() < 0 && station.refund
+                && station.account.getMode() == HelioliftAccount.Mode.PAUSED && !station.exchange.busy();
+    }
+
     record Connection(HelioliftStore store, Station station, int tick, long generation) {
         Connection(HelioliftStore store, Station station, int tick) {
             this(store, station, tick, station.connection);
@@ -54,7 +60,7 @@ final class HelioliftPorts {
         }
 
         long refund(LiftSupply key, long amount, boolean simulate) {
-            if (!station.refund || account().getMode() != HelioliftAccount.Mode.PAUSED) return 0;
+            if (!classicRefund(station)) return 0;
             long accepted = Math.min(amount, Math.min(HelioliftExchange.batch(key), account().balance(key)));
             return transfer(Flow.REFUND, key.ordinal(), accepted, simulate) ? accepted : 0;
         }

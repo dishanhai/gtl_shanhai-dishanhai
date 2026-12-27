@@ -194,10 +194,13 @@ class HelioliftConnectionsTest {
             var models = new HashMap<ResourceLocation, BakedModel>();
             var block = new ModelResourceLocation("gt_shanhai", "heliolift_alloy", "panel=1");
             var item = new ModelResourceLocation("gt_shanhai", "heliolift_alloy", "inventory");
+            var controller = new ModelResourceLocation("gt_shanhai", "heliolift_controller_ab", "server_tick=false");
             models.put(block, delegate);
             models.put(item, delegate);
+            models.put(controller, delegate);
             HelioliftConnections.bake(new ModelEvent.ModifyBakingResult(models, null));
             assertSame(delegate, models.get(item));
+            assertSame(delegate, models.get(controller));
             var model = models.get(block);
             var random = RandomSource.create(1);
             var state = Blocks.IRON_BLOCK.defaultBlockState();

@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Star;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.*;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.resources.ResourceLocation;
@@ -32,7 +33,9 @@ public final class HelioliftStatusService {
         var chunk = HelioliftInspection.chunk(level, pos);
         if (chunk == null) return denied;
         var state = chunk.getBlockState(pos);
-        if (!(state.getBlock() instanceof HelioliftPart)) return denied;
+        boolean part = state.getBlock() instanceof HelioliftPart;
+        if (!part && !(chunk.getBlockEntities().get(pos) instanceof IMachineBlockEntity holder
+                && holder.getMetaMachine() instanceof HelioliftControllerMachine)) return denied;
         var runtime = HelioliftProduction.get(server);
         boolean operator = player.hasPermissions(2);
         if (runtime == null || !runtime.store.healthy())
@@ -41,8 +44,16 @@ public final class HelioliftStatusService {
         var star = match(runtime.ledger, level.dimension().location(), pos, player.getUUID(), operator);
         if (star == null) return denied;
         var s = star.station;
-        if (state != HelioliftBlocks.state(s.site.layout, s.site.layout.find(pos.subtract(s.site.center)))) return denied;
-        if (level.captureBlockSnapshots || level.restoringBlockSnapshots)
+        if (pos.equals(s.site.controller)) {
+            if (part || HelioliftControllerMachine.loaded(chunk, pos, s.site.layout) == null
+                    || !HelioliftInspection.access(player, level, pos)
+                    || !HelioliftInspection.access(player, level, s.site.anchor)
+                    || !HelioliftInspection.anchor(level, s.site)) return denied;
+        } else if (!part || state != HelioliftBlocks.state(s.site.layout, s.site.layout.find(pos.subtract(s.site.center)))) {
+            return denied;
+        }
+        // The original status protocol only describes the three classic products and their fixed ratios.
+        if (s.industry.selected() >= 0 || level.captureBlockSnapshots || level.restoringBlockSnapshots)
             return new HelioliftStatus(query, View.UNAVAILABLE, null);
 
         var ports = new HashMap<String, Port>();
@@ -65,10 +76,7 @@ public final class HelioliftStatusService {
         for (var star : ledger.bound()) {
             var s = star.station;
             if (!s.site.dimension.equals(dimension)) continue;
-            var offset = origin.subtract(s.site.center);
-            var tier = s.site.layout.tier();
-            if (Math.abs(offset.getX()) > tier.width() / 2 || Math.abs(offset.getY()) > tier.height() / 2
-                    || Math.abs(offset.getZ()) > tier.depth() / 2 || s.site.layout.find(offset) < 0) continue;
+            if (!s.site.controller.equals(origin) && s.site.layout.find(origin.subtract(s.site.center)) < 0) continue;
             if (found != null || !admin && !s.owner.equals(viewer)) return null;
             found = star;
         }
@@ -92,7 +100,7 @@ public final class HelioliftStatusService {
         if (!runtime.live()) return ControlReason.FROZEN;
         if (s.exchange.busy()) return ControlReason.RECEIPT;
         if (!star.current(star.revision)) return ControlReason.REVISION_LIMIT;
-        if (s.site.anchor.distToCenterSqr(player.getX(), player.getY(), player.getZ()) > 64) return ControlReason.RANGE;
+        if (!s.site.inControlRange(player.getX(), player.getY(), player.getZ())) return ControlReason.RANGE;
         if (!runtime.near(player, s.site)) return ControlReason.ACCESS;
         if (!HelioliftInspection.anchor(player.serverLevel(), s.site)) return ControlReason.ANCHOR;
         return null;

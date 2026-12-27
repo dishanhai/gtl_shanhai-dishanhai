@@ -4,17 +4,22 @@ import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.Tone.*
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftStatusSession.State
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAccount.Mode
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Pulse
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View as PlanView
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.*
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff
 import com.dishanhai.gt_shanhai.common.machine.heliolift.LiftProduct
 import com.dishanhai.gt_shanhai.common.machine.heliolift.LiftSupply
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import java.util.Locale
 
 internal fun production(key: String, vararg args: Any) = label("production." + key, *args)
 
-/** A page is assembled exclusively from one validated D1 frame. No accumulated rates or inferred receipts. */
-internal class HelioliftProductionReadout {
+/** A page uses one validated frame, either classic D1 or an owner-authorized industrial view. */
+internal class HelioliftProductionReadout(
+    private val resourceName: (String, Boolean) -> Component = ::industrialResource
+) {
     enum class Section(val key: String) {
         WORK("site.settlement"), BUILD("site.build"), INPUTS("site.supply"), OUTPUT("site.output"),
         PORTS("site.ports"), STAR("site.star"), PATH("paths.path"), JOBS("paths.orders"), COST("paths.cost");
@@ -31,6 +36,8 @@ internal class HelioliftProductionReadout {
     sealed interface Action
     data class PortKey(val role: Role) : Action
     data class SupplyKey(val item: LiftSupply) : Action
+    data class StockKey(val id: String) : Action
+    data class IndustrialSlot(val beam: Int, val rank: Int, val revision: Long) : Action
     data class JobKey(val beam: Int, val rank: Int, val number: Int) : Action
     data class Jump(val section: Section, val beam: Int? = null, val rank: Int? = null) : Action
     data class Row(val name: Component, val value: Component? = null, val tone: Tone = NORMAL,
@@ -47,11 +54,15 @@ internal class HelioliftProductionReadout {
         private set
     var supply: LiftSupply? = null
         private set
+    private var stockId: String? = null
+    private val names = mutableMapOf<String, Component>()
 
     fun reset(keepSection: Boolean = false) {
         if (!keepSection) section = if (section.paths) PATH else WORK
         port = null
         supply = null
+        stockId = null
+        names.clear()
         rank = 0
     }
 
@@ -59,6 +70,7 @@ internal class HelioliftProductionReadout {
         if (section != next) {
             port = null
             supply = null
+            stockId = null
             section = next
         }
     }
@@ -67,6 +79,8 @@ internal class HelioliftProductionReadout {
         when (key) {
             is PortKey -> port = key.role.takeUnless { it == port }
             is SupplyKey -> supply = key.item.takeUnless { it == supply }
+            is StockKey -> stockId = key.id.takeUnless { it == stockId }
+            is IndustrialSlot -> rank = key.rank
             is JobKey -> rank = key.rank
             is Jump -> {
                 select(key.section)
@@ -90,6 +104,18 @@ internal class HelioliftProductionReadout {
         return Sheet(detail, beam).read(reading, localAge, receivedTicks)
     }
 
+    /** The owning session checks freshness and clears all selections on withdrawal or replacement. */
+    fun industrialRows(view: PlanView, reading: HelioliftSurvey.Reading, beam: Int, localAge: Int, age: Int?): List<Row> {
+        val machine = view.machine()
+        val industry = machine?.industrial()
+        val plan = view.plans()[view.selected()]
+        if (machine == null || industry == null || plan == null || view.selected() < 0)
+            return rows(State.UNAVAILABLE, null, reading, beam, localAge)
+        return HelioliftIndustrialReadout(view, machine, industry, plan, beam, rank, stockId) { id, fluid ->
+            names.getOrPut(id) { resourceName(id, fluid) }
+        }.read(section, port, reading, localAge, age)
+    }
+
     companion object {
         fun slot(beam: Int, rank: Int, beams: Int) = rank * beams + beam
         fun space(o: Product) = o.capacity() - o.reserved() - o.waiting() - o.inTransit()
@@ -97,10 +123,14 @@ internal class HelioliftProductionReadout {
             space(products.getValue(it.id)) / it.pieces
         }
 
-        fun path(sample: Sample, beam: Int) = when {
-            sample.unknownMask() and (1 shl beam) != 0 -> HelioliftSurvey.Status.UNLOADED
-            sample.openMask() and (1 shl beam) != 0 -> HelioliftSurvey.Status.CLEAR
-            sample.issues().any { it.beam() == beam && it.fault() == Fault.LENS } -> HelioliftSurvey.Status.LENS
+        fun path(sample: Sample, beam: Int) = path(sample.openMask(), sample.unknownMask(), sample.issues(), beam)
+        fun path(pulse: Pulse?, beam: Int) = if (pulse == null) HelioliftSurvey.Status.UNLOADED
+            else path(pulse.openMask(), pulse.unknownMask(), pulse.issues(), beam)
+
+        private fun path(open: Int, unknown: Int, issues: List<Issue>, beam: Int) = when {
+            unknown and (1 shl beam) != 0 -> HelioliftSurvey.Status.UNLOADED
+            open and (1 shl beam) != 0 -> HelioliftSurvey.Status.CLEAR
+            issues.any { it.beam() == beam && it.fault() == Fault.LENS } -> HelioliftSurvey.Status.LENS
             else -> HelioliftSurvey.Status.BLOCKED
         }
 
@@ -110,7 +140,8 @@ internal class HelioliftProductionReadout {
             else -> "limit." + limit.name
         }
 
-        fun portLabel(role: Role) = production("role." + role.name)
+        fun portLabel(role: Role, industrial: Boolean = false) =
+            production((if (industrial && role != Role.COMPUTER) "industry.role." else "role.") + role.name)
         fun portStatus(port: Port) = production("port." + port.state().name)
         fun direction(port: Port): String {
             val side = port.outside()
@@ -118,18 +149,103 @@ internal class HelioliftProductionReadout {
         }
     }
 
-    private inner class Sheet(val data: Detail, val beam: Int) {
-        private val rows = mutableListOf<Row>()
+    /** Shared presentation only. Industrial EU must never be narrowed to a signed 64-bit integer. */
+    abstract class SheetRows {
+        protected val rows = mutableListOf<Row>()
+        protected fun count(v: Number) = String.format(Locale.ROOT, "%,d", v)
+        protected fun units(n: Number, unit: String) = plain(count(n) + " " + unit)
+        protected fun named(n: Number, unit: String) =
+            production("unit." + unit + if (n.toLong() == 1L) ".one" else "", count(n))
+        protected fun flag(v: Boolean) = production(if (v) "yes" else "no")
+        protected fun note(v: Component, tone: Tone = MUTED, divider: Boolean = false) {
+            rows += Row(v, tone = tone, divider = divider)
+        }
+        protected fun pair(name: String, value: Component, tone: Tone = NORMAL, divider: Boolean = false) {
+            rows += Row(production(name), value, tone, divider = divider)
+        }
+        protected fun id(name: String, v: Any) = pair(name, plain(v))
+        protected fun jump(text: Component, target: Jump, value: Component? = null, tone: Tone = EMPHASIS) {
+            rows += Row(text, value, tone, target)
+        }
+        protected fun pathTone(status: HelioliftSurvey.Status) = when (status) {
+            HelioliftSurvey.Status.CLEAR -> EMPHASIS
+            HelioliftSurvey.Status.UNLOADED -> UNKNOWN
+            else -> CAUTION
+        }
+        protected fun pathName(status: HelioliftSurvey.Status) = when (status) {
+            HelioliftSurvey.Status.CLEAR -> label("status.clear")
+            HelioliftSurvey.Status.UNLOADED -> production("path.unknown")
+            HelioliftSurvey.Status.LENS -> label("status.lens")
+            HelioliftSurvey.Status.BLOCKED -> production("path.blocked")
+        }
+
+        protected fun ports(ports: Map<String, Port>, selected: Role?, center: BlockPos,
+                            export: Boolean, refund: Boolean, industrial: Boolean) {
+            for (role in Role.entries) {
+                val p = ports.getValue(role.name)
+                val tone = when (p.state()) {
+                    PortState.UNKNOWN -> UNKNOWN
+                    PortState.LINKED -> NORMAL
+                    PortState.ABSENT, PortState.UNLINKED -> CAUTION
+                }
+                rows += Row(portLabel(role, industrial).append("  " + direction(p)), portStatus(p), tone,
+                    PortKey(role), role == selected)
+            }
+            if (selected != null) {
+                val p = ports.getValue(selected.name)
+                pair("port.outside", plain(direction(p)), EMPHASIS, true)
+                pair("port.offset", plain(p.offset().toShortString()))
+                pair("port.location", plain(center.offset(p.offset()).toShortString()))
+                if (industrial) {
+                    when (selected) {
+                        Role.COMPUTER -> note(production("port.optical"))
+                        Role.PRODUCT -> {
+                            pair("site.export", flag(export))
+                            pair("site.refund", flag(refund))
+                        }
+                        else -> note(production("industry.port." + selected.name))
+                    }
+                } else when (selected) {
+                    Role.PRODUCT -> pair("site.export", flag(export))
+                    Role.COMPUTER -> note(production("port.optical"))
+                    else -> pair("site.refund", flag(refund))
+                }
+            } else note(production("port.locate"), MUTED, true)
+            note(production("port.reach"))
+        }
+
+        protected fun pathComparison(local: HelioliftSurvey.Reading, age: Int, beam: Int, center: BlockPos,
+                                     beams: Int, openMask: Int, unknownMask: Int, issues: List<Issue>,
+                                     condition: String?) {
+            val status = path(openMask, unknownMask, issues, beam)
+            pair("source.local", local.pathStatus(beam))
+            if (condition == null) pair("source.server", production("source.missing"), UNKNOWN)
+            else pair("source.server", pathName(status), pathTone(status))
+            pair("path.number", plain(channelId(beam)))
+            if (local.mounted()) local.channels()[beam].issue()?.let { pair("path.localIssue", plain(it.toShortString())) }
+            if (condition != null) {
+                issues.firstOrNull { it.beam() == beam }?.let {
+                    pair("path.serverIssue", plain(center.offset(it.offset()).toShortString()), pathTone(status))
+                    note(production("fault." + it.fault().name), pathTone(status))
+                }
+                val open = Integer.bitCount(openMask)
+                val unknown = Integer.bitCount(unknownMask)
+                id("path.clear", open)
+                id("path.closed", beams - open - unknown)
+                id("path.unverified", unknown)
+                note(production("condition." + condition))
+            }
+            note(production("path.localAge", age))
+        }
+    }
+
+    private inner class Sheet(val data: Detail, val beam: Int) : SheetRows() {
         private val sample = data.sample()
         private val step = sample.step()
         private val c = data.calibration()
         private val total = data.totals()
         private val station = data.binding()
 
-        private fun count(v: Number) = String.format(Locale.ROOT, "%,d", v.toLong())
-        private fun units(n: Number, unit: String) = plain(count(n) + " " + unit)
-        private fun named(n: Number, unit: String) =
-            production("unit." + unit + if (n.toLong() == 1L) ".one" else "", count(n))
         private fun amount(v: Long, item: LiftSupply) = when (item) {
             LiftSupply.EU -> units(v, "EU")
             LiftSupply.WATER, LiftSupply.POLYETHYLENE -> units(v, "mB")
@@ -142,29 +258,6 @@ internal class HelioliftProductionReadout {
         }
         private fun itemName(k: LiftSupply) = production("supply." + k.name)
         private fun goodsName(k: LiftProduct) = production("goods." + k.name)
-        private fun flag(v: Boolean) = production(if (v) "yes" else "no")
-        private fun note(v: Component, tone: Tone = MUTED, divider: Boolean = false) {
-            rows += Row(v, tone = tone, divider = divider)
-        }
-        private fun pair(name: String, value: Component, tone: Tone = NORMAL, divider: Boolean = false) {
-            rows += Row(production(name), value, tone, divider = divider)
-        }
-        private fun id(name: String, v: Any) = pair(name, plain(v))
-        private fun jump(text: Component, target: Jump, value: Component? = null, tone: Tone = EMPHASIS) {
-            rows += Row(text, value, tone, target)
-        }
-        private fun issue(beam: Int) = sample.issues().firstOrNull { it.beam() == beam }
-        private fun pathTone(index: Int) = when (path(sample, index)) {
-            HelioliftSurvey.Status.CLEAR -> EMPHASIS
-            HelioliftSurvey.Status.UNLOADED -> UNKNOWN
-            else -> CAUTION
-        }
-        private fun pathName(index: Int) = when (path(sample, index)) {
-            HelioliftSurvey.Status.CLEAR -> label("status.clear")
-            HelioliftSurvey.Status.UNLOADED -> production("path.unknown")
-            HelioliftSurvey.Status.LENS -> label("status.lens")
-            HelioliftSurvey.Status.BLOCKED -> production("path.blocked")
-        }
 
         fun read(local: HelioliftSurvey.Reading, age: Int, receivedTicks: Int?): List<Row> {
             when (section) {
@@ -172,9 +265,10 @@ internal class HelioliftProductionReadout {
                 BUILD -> calibration()
                 INPUTS -> inputs()
                 OUTPUT -> output()
-                PORTS -> ports()
+                PORTS -> ports(data.ports(), port, station.center(), data.export(), data.refund(), false)
                 STAR -> star()
-                PATH -> pathComparison(local, age)
+                PATH -> pathComparison(local, age, beam, station.center(), c.beams(),
+                    sample.openMask(), sample.unknownMask(), sample.issues(), sample.condition())
                 JOBS -> jobs()
                 COST -> cost()
             }
@@ -375,31 +469,6 @@ internal class HelioliftProductionReadout {
             }
         }
 
-        private fun ports() {
-            for (role in Role.entries) {
-                val p = data.ports().getValue(role.name)
-                val tone = when (p.state()) {
-                    PortState.UNKNOWN -> UNKNOWN
-                    PortState.LINKED -> NORMAL
-                    PortState.ABSENT, PortState.UNLINKED -> CAUTION
-                }
-                rows += Row(portLabel(role).append("  " + direction(p)), portStatus(p), tone, PortKey(role), role == port)
-            }
-            val role = port
-            if (role != null) {
-                val p = data.ports().getValue(role.name)
-                pair("port.outside", plain(direction(p)), EMPHASIS, true)
-                pair("port.offset", plain(p.offset().toShortString()))
-                pair("port.location", plain(station.center().offset(p.offset()).toShortString()))
-                when (role) {
-                    Role.PRODUCT -> pair("site.export", flag(data.export()))
-                    Role.COMPUTER -> note(production("port.optical"))
-                    else -> pair("site.refund", flag(data.refund()))
-                }
-            } else note(production("port.locate"), MUTED, true)
-            note(production("port.reach"))
-        }
-
         private fun star() {
             pair("star.spectrum", plain(station.spectrum()), EMPHASIS)
             note(production("star.all"), EMPHASIS, true)
@@ -430,28 +499,10 @@ internal class HelioliftProductionReadout {
             id("site.frame", data.frame())
         }
 
-        private fun pathComparison(local: HelioliftSurvey.Reading, age: Int) {
-            val here = local.channels()[beam]
-            pair("source.local", local.pathStatus(beam))
-            pair("source.server", pathName(beam), pathTone(beam))
-            pair("path.number", plain(channelId(beam)))
-            if (local.mounted()) here.issue()?.let { pair("path.localIssue", plain(it.toShortString())) }
-            issue(beam)?.let {
-                pair("path.serverIssue", plain(station.center().offset(it.offset()).toShortString()), pathTone(beam))
-                note(production("fault." + it.fault().name), pathTone(beam))
-            }
-            val open = Integer.bitCount(sample.openMask())
-            val unknown = Integer.bitCount(sample.unknownMask())
-            id("path.clear", open)
-            id("path.closed", c.beams() - open - unknown)
-            id("path.unverified", unknown)
-            note(production("condition." + sample.condition()))
-            note(production("path.localAge", age))
-        }
-
         private fun jobs() {
             pair("path.number", plain(channelId(beam)))
-            pair("source.server", pathName(beam), pathTone(beam))
+            val status = path(sample, beam)
+            pair("source.server", pathName(status), pathTone(status))
             repeat(c.ranks()) { layer ->
                 val i = slot(beam, layer, c.beams())
                 val job = data.jobs()[i]

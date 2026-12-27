@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "gt_shanhai:item/guixu_horizon_inversion_matrix",
+    "layer1": "gt_shanhai:item/kerr_orbit_preform"
+  }
+}

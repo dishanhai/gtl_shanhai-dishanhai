@@ -36,6 +36,9 @@ import static java.nio.file.StandardOpenOption.*;
 final class HelioliftStore extends SavedData implements AutoCloseable {
     static final String NAME = "gt_shanhai_heliolift";
     private static final int HASH = 32, MAX_BYTES = 8 << 20;
+    // CompoundTag charges container and key overhead. 128 x 8 x 96 short orders alone exceed 42 MiB.
+    // Keep the compressed file cap separate from the bounded allocation budget, including retired stars.
+    private static final long NBT_BUDGET = 256L << 20;
     private static final long OPEN = 0x484c4c314f50454eL;
     final HelioliftLedger ledger;
     private final Path snapshot;
@@ -61,7 +64,7 @@ final class HelioliftStore extends SavedData implements AutoCloseable {
         byte[] digest = hash(data);
         if (!Arrays.equals(digest, Files.readAllBytes(receipt))) throw new IOException("Mismatched Heliolift checkpoint");
         try (var input = new DataInputStream(new GZIPInputStream(Files.newInputStream(data)))) {
-            var root = NbtIo.read(input, new NbtAccounter(MAX_BYTES * 4L));
+            var root = NbtIo.read(input, new NbtAccounter(NBT_BUDGET));
             if (input.read() != -1) throw new IOException("Trailing checkpoint data");
             var payload = root.getCompound("data");
             var store = new HelioliftStore(directory, HelioliftLedger.load(payload.getCompound("Registry")));
@@ -119,6 +122,42 @@ final class HelioliftStore extends SavedData implements AutoCloseable {
         if (journal == null || !healthy()) throw new IllegalStateException("Unjournalled change");
         sequence++;
         setDirty();
+    }
+
+    /** One bounded industrial settlement, fenced before the first external mutation. No uncertain retry. */
+    void industrial(Station station, int mask, HelioliftIndustrialLink link, HelioliftWork.Computation source) {
+        if (!authorizes(station) || station.industry.settling || station.exchange.busy()) return;
+        try {
+            boolean touched = station.industry.tick(station, mask, link, source, () -> {
+                if (!authorizes(station)) throw new IllegalStateException("Stale industrial station");
+                begin();
+                industrialRecord(station, mask, -1);
+            });
+            if (!touched) return;
+            if (!authorizes(station)) throw new IllegalStateException("Retired industrial station");
+            changed();
+            industrialRecord(station, mask, 1);
+            if (journal.position() > MAX_BYTES) checkpoint();
+        } catch (IOException | RuntimeException e) {
+            quarantine(e);
+            if (e instanceof IOException io) throw new UncheckedIOException(io);
+            throw (RuntimeException) e;
+        }
+    }
+
+    private void industrialRecord(Station station, int mask, long status) {
+        var state = station.industry;
+        var record = ByteBuffer.allocate(96);
+        record.putLong(sequence).putLong(station.id.getMostSignificantBits()).putLong(station.id.getLeastSignificantBits())
+                .putLong(station.generation).putLong(station.connection).putLong(state.totals.ticks)
+                .putInt(-1).putInt(state.selected()).putLong(state.held()).putLong(state.pending())
+                .putInt(mask).putInt(state.started()).putLong(status).putLong(state.totals.computation());
+        try {
+            write(journal, record.flip());
+            if (status < 0) journal.force(false);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** The serial, address generation and original quantity are durable before calling a foreign capability. */
@@ -197,7 +236,7 @@ final class HelioliftStore extends SavedData implements AutoCloseable {
         if (journal == null) return;
         if (!healthy() || isDirty() || !ReplaySaveGuard.allowsMutation() || digest == null
                 || !Arrays.equals(digest, hash(snapshot))
-                || ledger.bound().stream().anyMatch(star -> star.station.exchange.busy()))
+                || ledger.bound().stream().anyMatch(star -> star.station.exchange.busy() || star.station.industry.settling))
             throw new IOException("Unconfirmed Heliolift transactions");
         close();
         atomic(seal, digest);

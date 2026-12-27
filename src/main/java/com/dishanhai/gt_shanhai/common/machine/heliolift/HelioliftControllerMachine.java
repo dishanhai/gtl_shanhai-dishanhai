@@ -1,0 +1,181 @@
+package com.dishanhai.gt_shanhai.common.machine.heliolift;
+
+import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.common.item.DShanhaiItems;
+import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalBehavior;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
+import com.gregtechceu.gtceu.api.data.RotationState;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
+import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
+import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
+import com.gregtechceu.gtceu.common.data.GTItems;
+import com.gregtechceu.gtceu.utils.SupplierMemoizer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.gtlcore.gtlcore.common.data.GTLItems;
+
+import javax.annotation.Nullable;
+import java.util.EnumMap;
+import java.util.List;
+
+/** The GT host owns formation and projection. The original polar anchor still owns the site and optics. */
+@Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
+public final class HelioliftControllerMachine extends MultiblockControllerMachine {
+    private static final EnumMap<Tier, MultiblockMachineDefinition> DEFINITIONS = new EnumMap<>(Tier.class);
+    private static final String TEXT = "gt_shanhai.heliolift.controller.";
+    private static final ResourceLocation ADVANCED = new ResourceLocation("gtmthings", "advanced_terminal");
+    private final Tier tier;
+
+    private HelioliftControllerMachine(IMachineBlockEntity holder, Tier tier) {
+        super(holder);
+        this.tier = tier;
+    }
+
+    public static void register() {
+        // GTL projects the first shape of a definition, so each variant needs its own entry.
+        for (var tier : Tier.values()) {
+            String id = tier.controllerId();
+            var definition = GTDishanhaiRegistration.REGISTRATE.multiblock(id,
+                            holder -> new HelioliftControllerMachine(holder, tier))
+                    .rotationState(RotationState.NONE)
+                    .allowExtendedFacing(false)
+                    .allowFlip(false)
+                    .blockProp(properties -> properties.lightLevel(state -> 10))
+                    .modelRenderer(() -> new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/" + id))
+                    .appearanceBlock(() -> HelioliftBlocks.get("armor"))
+                    .pattern(d -> HelioliftStructure.pattern(d, HelioliftLayout.of(tier)))
+                    .multiblockPreviewRenderer(true, true)
+                    .tooltips(Component.translatable(TEXT + "mount", tier.controllerX()), Component.translatable(TEXT + "use"),
+                            Component.translatable(TEXT + "preview"))
+                    .register();
+            // GT memoizes the pattern, but normally rebuilds the preview on every query.
+            definition.setShapes(SupplierMemoizer.memoize(() ->
+                    List.of(HelioliftStructure.preview(definition, HelioliftLayout.of(tier)))));
+            DEFINITIONS.put(tier, definition);
+        }
+    }
+
+    public static MultiblockMachineDefinition definition(Tier tier) {
+        return DEFINITIONS.get(tier);
+    }
+
+    public HelioliftLayout layout() {
+        return HelioliftLayout.of(tier);
+    }
+
+    /** Never create a replacement block entity while checking a controller or a live session. */
+    @Nullable
+    public static HelioliftControllerMachine loaded(@Nullable LevelChunk chunk, BlockPos pos, HelioliftLayout plan) {
+        if (chunk == null) return null;
+        var definition = definition(plan.tier());
+        if (!chunk.getBlockState(pos).is(definition.getBlock())) return null;
+        var entity = chunk.getBlockEntities().get(pos);
+        // SERVER_TICK may change on the same machine. Verify the actual holder, type and tier instead.
+        if (!(entity instanceof IMachineBlockEntity holder) || entity.getType() != definition.getBlockEntityType()
+                || entity.isRemoved() || !entity.getBlockPos().equals(pos) || entity.getLevel() != chunk.getLevel()
+                || !entity.getBlockState().is(definition.getBlock()) || chunk.getBlockEntityNbt(pos) != null
+                || !(holder.getMetaMachine() instanceof HelioliftControllerMachine machine)
+                || machine.getHolder() != holder || machine.layout() != plan) return null;
+        return machine;
+    }
+
+    @Override
+    public void onLoad() {
+        // Treat a persisted flag as stale until GT has checked this server's loaded chunks.
+        if (getLevel() instanceof ServerLevel) isFormed = false;
+        super.onLoad();
+    }
+
+    @SubscribeEvent
+    public static void onChunkUnload(ChunkEvent.Unload event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        // Panels and beam paths have no GT part entity to signal an unload.
+        var index = MultiblockWorldSavedData.getOrCreate(level);
+        var affected = index.chunkPosMapping.get(event.getChunk().getPos());
+        if (affected == null) return;
+        for (var state : List.copyOf(affected)) {
+            if (state.lastController instanceof HelioliftControllerMachine machine && machine.isFormed()
+                    && machine.getMultiblockState() == state && !machine.isInValid()) machine.onPartUnload();
+        }
+    }
+
+    @Override
+    public void onPartUnload() {
+        super.onPartUnload();
+        onStructureInvalid();
+        detach();
+    }
+
+    @Override
+    public void onUnload() {
+        detach();
+        super.onUnload();
+    }
+
+    private void detach() {
+        if (getLevel() instanceof ServerLevel level) {
+            var index = MultiblockWorldSavedData.getOrCreate(level);
+            if (index.mapping.get(getPos()) == getMultiblockState()) index.removeMapping(getMultiblockState());
+        }
+    }
+
+    @Override
+    public InteractionResult onUse(BlockState state, Level level, BlockPos pos, Player player,
+                                   InteractionHand hand, BlockHitResult hit) {
+        if (player.isShiftKeyDown()) return super.onUse(state, level, pos, player, hand, hit);
+        if (hand != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty()
+                || !player.getOffhandItem().isEmpty()) return InteractionResult.PASS;
+        if (level.isClientSide) {
+            var plan = layout();
+            var anchor = pos.subtract(plan.controller()).offset(plan.anchor());
+            if (!com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftTerminal.openController(pos, this)) {
+                player.displayClientMessage(Component.translatable(TEXT + "anchor", anchor.toShortString()), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static boolean wrapsPattern(ItemStack stack) {
+        return stack.is(GTLItems.ULTIMATE_TERMINAL.get())
+                || ADVANCED.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+    }
+
+    public static boolean isBuilder(ItemStack stack) {
+        return stack.is(DShanhaiItems.ULTIMATE_TERMINAL.get()) || stack.is(GTItems.TERMINAL.get()) || wrapsPattern(stack);
+    }
+
+    // GTL and GTMThings rebuild AdvancedBlockPattern from the raw grid, bypassing BlockPattern.autoBuild.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onAdvancedTerminal(PlayerInteractEvent.RightClickBlock event) {
+        if (!event.getEntity().isShiftKeyDown() || event.getUseItem() == Event.Result.DENY
+                || !wrapsPattern(event.getItemStack()) || !event.getLevel().hasChunkAt(event.getPos())
+                || !(MetaMachine.getMachine(event.getLevel(), event.getPos()) instanceof HelioliftControllerMachine machine))
+            return;
+        if (event.getEntity() instanceof ServerPlayer operator) {
+            ShanhaiUltimateTerminalBehavior.INSTANCE.buildHeliolift(operator, machine, event.getItemStack());
+        }
+        event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide));
+        event.setCanceled(true);
+    }
+}

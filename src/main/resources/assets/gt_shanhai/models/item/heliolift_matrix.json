@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "gt_shanhai:item/guixu_event_horizon_matrix",
+    "layer1": "gt_shanhai:item/worldline_crystal_core"
+  }
+}

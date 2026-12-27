@@ -28,7 +28,13 @@ class HelioliftAccount(val price: HelioliftTariff, val grant: Int) {
         private set
     var started = 0
         private set
-    val free get() = grant - started
+    // Rebuilt from the optional industrial ledger. Keep the original Control array byte-compatible.
+    private var industrialStarts = 0
+    val free get() = grant - started - industrialStarts
+    fun reserveIndustrial(total: Int) {
+        require(mode == Mode.PAUSED && active == 0 && !upgrading && total in industrialStarts..(grant - started))
+        industrialStarts = total
+    }
     val packs get() = (started + PACK - 1) / PACK
     val credit get() = packs * PACK - started
 
@@ -268,7 +274,7 @@ class HelioliftAccount(val price: HelioliftTariff, val grant: Int) {
 
     fun check() {
         require(paidConstruction in 0..price.powerBill(price.slots))
-        require(started in 0..grant && lastStep in 0..MAX_RECEIPTS)
+        require(started in 0..grant && free >= 0 && lastStep in 0..MAX_RECEIPTS)
         require(cap in 0..price.slots && target in unlocked..price.nextLimit(unlocked))
         require(if (upgrading) mode == Mode.UPGRADE || mode == Mode.PAUSED else mode != Mode.UPGRADE)
         require(unlocked > 0 || mode == Mode.UPGRADE || mode == Mode.PAUSED)
@@ -342,7 +348,8 @@ class HelioliftAccount(val price: HelioliftTariff, val grant: Int) {
     companion object {
         private const val MAX_RECEIPTS = 1L shl 60
 
-        @JvmStatic fun load(price: HelioliftTariff, data: CompoundTag): HelioliftAccount {
+        @JvmStatic @JvmOverloads
+        fun load(price: HelioliftTariff, data: CompoundTag, industrial: Int = 0): HelioliftAccount {
             val header = data.getLongArray("Control")
             require(header.size == 8)
             val account = HelioliftAccount(price, Math.toIntExact(header[0]))
@@ -357,6 +364,8 @@ class HelioliftAccount(val price: HelioliftTariff, val grant: Int) {
                 src.copyInto(dest)
             }
             account.apply {
+                require(industrial in 0..grant)
+                industrialStarts = industrial
                 mode = Mode.valueOf(data.getString("Mode"))
                 target = Math.toIntExact(header[1])
                 cap = Math.toIntExact(header[2])

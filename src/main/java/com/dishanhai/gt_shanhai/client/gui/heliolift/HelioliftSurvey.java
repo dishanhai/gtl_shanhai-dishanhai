@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.gui.heliolift;
 import com.dishanhai.gt_shanhai.client.renderer.heliolift.HelioliftOptics;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAnchorEntity;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPart;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -38,7 +39,7 @@ public final class HelioliftSurvey {
         }
 
         boolean includes(BlockPos target, String material) {
-            int index = layout.find(target.subtract(center));
+            int index = layout.findBuild(target.subtract(center));
             return index >= 0 && layout.material(index).equals(material);
         }
     }
@@ -63,6 +64,19 @@ public final class HelioliftSurvey {
                 || entity.isRemoved() || entity.getLevel() != level || !pos.equals(entity.getBlockPos())
                 || chunk.getBlockState(pos) != entity.getBlockState() || entity.layout() == null) return null;
         return entity;
+    }
+
+    /** Resolve only the pole belonging to this exact host. Do not choose a nearby overlapping shell. */
+    @Nullable
+    public static Site controllerSite(ClientLevel level, BlockPos pos, HelioliftControllerMachine machine) {
+        var layout = machine.layout();
+        if (HelioliftControllerMachine.loaded(loaded(level, pos), pos, layout) != machine) return null;
+        var center = pos.subtract(layout.controller());
+        var pole = center.offset(layout.anchor());
+        var entity = anchor(level, pole);
+        return entity != null && entity.layout() == layout
+                && entity.getBlockState() == HelioliftBlocks.state(layout, layout.anchorIndex())
+                ? new Site(pole, center, layout) : null;
     }
 
     // Only retain positions, never a level, a chunk or a block entity via the weak map's values.

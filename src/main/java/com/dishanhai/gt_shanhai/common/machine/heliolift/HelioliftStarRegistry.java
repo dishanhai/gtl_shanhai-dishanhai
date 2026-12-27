@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 
+import javax.annotation.Nullable;
 import java.math.BigInteger;
 import java.util.EnumMap;
 import java.util.List;
@@ -24,6 +25,11 @@ public final class HelioliftStarRegistry {
     public record Output(long reserved, long waiting, long inTransit, long delivered) {}
     public record History(long closedProjects, long voidCredits, long paidTicks, long retiredTicks,
                           long computation, BigInteger constructionEu, Map<LiftSupply, BigInteger> spent) {}
+    /**
+     * The mode and remaining credits refer to the selected process. INDUSTRIAL means classic rates and
+     * optical readings are unavailable. The slot and inventory breakdowns cover the classic account only.
+     * Industrial EU/t can exceed a long and must not be narrowed into this compatibility view.
+     */
     public record Operation(UUID project, long generation, ResourceLocation dimension, BlockPos center,
                             String condition, String mode, int openMask, int unknownMask,
                             int unlocked, int cap, int parallel, int target, long constructionEu,
@@ -41,22 +47,30 @@ public final class HelioliftStarRegistry {
         if (runtime == null || !runtime.publishing() || !runtime.store.healthy()) return Optional.empty();
         var star = runtime.ledger.get(system);
         if (star == null) return Optional.empty();
-        var key = new Key(runtime.ledger.world, system, star.uid, star.revision);
+        var s = star.station;
+        var sample = s == null || s.industry.selected() >= 0 ? null : runtime.sample(s);
+        return Optional.of(snapshot(runtime.ledger, star, runtime.store.sequence(), sample));
+    }
+
+    static Star snapshot(HelioliftLedger ledger, HelioliftLedger.Star star, long sequence,
+                         @Nullable HelioliftStatus.Sample classicSample) {
+        var key = new Key(ledger.world, star.system, star.uid, star.revision);
         var project = star.station;
-        var operation = project == null ? Optional.<Operation>empty() : Optional.of(observe(runtime, project));
+        var operation = project == null ? Optional.<Operation>empty() : Optional.of(observe(project, classicSample));
         var archived = new EnumMap<LiftSupply, BigInteger>(LiftSupply.class);
         var h = star.history;
         for (var keyName : LiftSupply.values()) archived.put(keyName, h.spent(keyName));
         var history = new History(h.getClosed(), star.voided(), h.getPaidTicks(), h.getLostTicks(),
                 h.getComputation(), h.getConstruction(), Map.copyOf(archived));
-        return Optional.of(new Star(key, runtime.ledger.enabled, star.spectrum, star.price.getQuota(), star.free(),
-                project == null ? 0 : project.account.getActive(), star.done(), star.lost(), star.external,
-                operation, history, runtime.store.sequence()));
+        int active = project == null ? 0 : project.account.getActive() + project.industry.active();
+        return new Star(key, ledger.enabled, star.spectrum, star.price.getQuota(), star.free(), active,
+                star.done(), star.lost(), star.external, operation, history, sequence);
     }
 
-    private static Operation observe(HelioliftProduction runtime, HelioliftLedger.Station s) {
+    private static Operation observe(HelioliftLedger.Station s, @Nullable HelioliftStatus.Sample classicSample) {
         var a = s.account;
-        var sample = runtime.sample(s);
+        boolean industrial = s.industry.selected() >= 0;
+        var sample = industrial ? null : classicSample;
         var supply = new EnumMap<LiftSupply, Stock>(LiftSupply.class);
         var goods = new EnumMap<LiftProduct, Output>(LiftProduct.class);
         for (var k : LiftSupply.values())
@@ -65,13 +79,15 @@ public final class HelioliftStarRegistry {
             long flying = s.exchange.inFlight(k);
             goods.put(k, new Output(a.reserved(k), a.pending(k) - flying, flying, a.exported(k)));
         }
-        var step = sample.step();
+        var step = sample == null ? null : sample.step();
         var pending = s.exchange.outstanding();
-        return new Operation(s.id, s.generation, s.site.dimension, s.site.center, sample.condition(), a.getMode().name(),
-                sample.openMask(), sample.unknownMask(),
+        return new Operation(s.id, s.generation, s.site.dimension, s.site.center,
+                industrial ? "INDUSTRIAL" : sample == null ? "UNCHECKED" : sample.condition(), s.mode().name(),
+                sample == null ? 0 : sample.openMask(), sample == null ? s.site.all : sample.unknownMask(),
                 a.getUnlocked(), a.getCap(), step == null ? 0 : step.parallel(), a.getTarget(), a.getPaidConstruction(),
                 step == null ? 0 : step.eu(), step == null ? 0 : step.water(), step == null ? 0 : step.cwu(),
-                a.getCredit(), IntStream.range(0, a.getPrice().getSlots()).map(a::progress).boxed().toList(),
+                industrial ? s.industry.credit() : a.getCredit(),
+                IntStream.range(0, a.getPrice().getSlots()).map(a::progress).boxed().toList(),
                 IntStream.range(0, a.getPrice().getSlots()).map(a::jobNumber).boxed().toList(),
                 Map.copyOf(supply), Map.copyOf(goods), pending == null ? 0L : pending.number());
     }

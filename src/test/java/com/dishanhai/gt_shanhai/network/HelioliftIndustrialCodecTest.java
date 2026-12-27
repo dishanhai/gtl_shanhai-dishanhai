@@ -1,0 +1,169 @@
+package com.dishanhai.gt_shanhai.network;
+
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftIndustrialSamples;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Industrial;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Pulse;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Stock;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Reply;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Fault;
+import net.minecraft.SharedConstants;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.WATER;
+import static com.dishanhai.gt_shanhai.network.HelioliftPlanCodec.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class HelioliftIndustrialCodecTest {
+    private static final long ID = 81;
+    private static HelioliftIndustrialSamples.Ring ring;
+
+    @BeforeAll static void samples() {
+        SharedConstants.tryDetectVersion();
+        ring = HelioliftIndustrialSamples.ring();
+    }
+
+    private static Industrial roundTrip(View source) {
+        var expected = new Reply(true, source);
+        var data = encode(ID, expected, true);
+        try {
+            assertTrue(header(data, RESULT, true));
+            assertTrue(data.readableBytes() <= 96 * 1024);
+            var actual = decodeReply(data, ID, true);
+            assertFalse(data.isReadable());
+            assertEquals(expected, actual);
+            return actual.view().machine().industrial();
+        } finally {
+            data.release();
+        }
+    }
+
+    @Test void currentInspectionAndLastPaidPulseTravelIndependentlyWithAllEightFaults() {
+        var unobserved = roundTrip(ring.unobserved());
+        assertNull(unobserved.step());
+        assertNull(unobserved.lastPaid());
+        var paid = roundTrip(ring.paid());
+        assertEquals(8, paid.step().starts());
+        assertEquals(0xff, paid.step().openMask());
+        assertEquals(paid.step(), paid.lastPaid());
+        var blocked = roundTrip(ring.blocked());
+        assertEquals(0, blocked.step().parallel());
+        assertEquals(0xfc, blocked.step().unknownMask());
+        assertEquals(8, blocked.step().issues().size());
+        assertEquals(Fault.LENS, blocked.step().issues().getFirst().fault());
+        assertEquals(Fault.BLOCKED, blocked.step().issues().get(1).fault());
+        assertEquals(Fault.UNLOADED, blocked.step().issues().getLast().fault());
+        assertEquals(paid.step(), blocked.lastPaid());
+        var stale = roundTrip(ring.stale());
+        assertNull(stale.step());
+        assertEquals(paid.step(), stale.lastPaid());
+        var budget = roundTrip(ring.budget());
+        assertEquals("BUDGET", budget.step().condition());
+        assertEquals(0xff, budget.step().unknownMask());
+        assertEquals(paid.step(), budget.lastPaid());
+    }
+
+    @Test void aPausedDeliveryPreservesTheFullWidthReservationsAndSeparateReceipts() {
+        var key = "gtceu:cosmic_element";
+        long amount = 32_000_000_000L;
+        assertEquals(amount, roundTrip(ring.paid()).stock().get(key).reserved());
+        var partial = roundTrip(ring.partial());
+        assertEquals(8, partial.step().finished());
+        assertEquals(0, partial.stock().get(key).reserved());
+        assertEquals(amount - 37, partial.stock().get(key).waiting());
+        assertEquals(37, partial.stock().get(key).delivered());
+        var empty = roundTrip(ring.empty());
+        assertEquals(0, empty.step().parallel());
+        assertEquals(partial.step(), empty.lastPaid());
+        assertEquals(0, empty.stock().get(key).waiting());
+        assertEquals(amount, empty.stock().get(key).delivered());
+    }
+
+    @Test void unpaidIntakeReturnedInputsAndRetiredWorkSurviveTheWire() {
+        var samples = HelioliftIndustrialSamples.receipts();
+        var held = roundTrip(samples.held());
+        assertNull(held.lastPaid());
+        assertEquals(7, held.stock().get(WATER).balance());
+        var refunded = roundTrip(samples.refunded());
+        assertTrue(samples.refunded().machine().refund());
+        assertEquals(7, refunded.stock().get(WATER).returned());
+        assertEquals(0, refunded.stock().get(WATER).delivered());
+        var retired = roundTrip(samples.retired());
+        assertEquals(1, retired.lost());
+        assertEquals(1, retired.paidSlots());
+        assertEquals(0, retired.done());
+    }
+
+    @Test void fullPlanBankWithAllCatalogueMaterialsFitsOneValidatedMachineReply() {
+        var view = HelioliftIndustrialSamples.largest();
+        var industrial = roundTrip(view);
+        assertEquals(8, view.plans().size());
+        view.plans().values().forEach(plan -> {
+            assertEquals(24, plan.name().length());
+            assertEquals(96, plan.orders().size());
+            assertEquals(Long.MAX_VALUE, plan.orders().getLast().target());
+        });
+        assertEquals(Collections.nCopies(96, 239), view.progress());
+        assertEquals(96, industrial.step().parallel());
+        assertEquals(94, industrial.stock().size());
+        assertEquals(17, view.calibrated().size());
+        assertTrue(industrial.coil() && industrial.sync());
+        assertEquals(32_432_275_456L, industrial.stock().get("gtceu:raw_star_matter_plasma").delivered());
+    }
+
+    private static void reject(View v, Industrial industrial) {
+        var m = v.machine();
+        var state = new HelioliftMachineState(m.target(), m.connection(), m.frame(), m.sampledAt(),
+                m.calibrationTarget(), m.paidConstruction(), m.refund(), m.balances(), m.ports(), industrial);
+        var invalid = new View(v.system(), v.revision(), v.tier(), v.unlocked(), v.cap(), v.free(), v.export(),
+                v.mode(), v.selected(), v.plans(), v.completed(), v.progress(), v.calibrated(), v.limit(),
+                v.pending(), state);
+        var packet = encode(ID, new Reply(true, invalid), true);
+        try {
+            assertThrows(IllegalArgumentException.class, () -> decodeReply(packet, ID, true));
+        } finally {
+            packet.release();
+        }
+    }
+
+    private static Industrial with(Industrial i, Map<String, Stock> stock, Pulse step, Pulse paid) {
+        return new Industrial(i.paidSlots(), i.done(), i.lost(), i.credit(), i.coil(), i.sync(), stock, step, paid);
+    }
+
+    @Test void selectedPlanCannotLoseItsIndustrialBodyOrARequiredMaterialOrInventDelivery() {
+        var view = ring.paid();
+        var i = view.machine().industrial();
+        reject(view, null);
+        var stock = new HashMap<>(i.stock());
+        stock.remove(WATER);
+        reject(view, with(i, stock, i.step(), i.lastPaid()));
+        stock.put(WATER, i.stock().get(WATER));
+        var key = "gtceu:cosmic_element";
+        var r = stock.get(key);
+        stock.put(key, new Stock(r.fluid(), r.received(), r.spent(), r.returned(), r.balance(),
+                r.capacity(), r.reserved(), r.waiting(), 1));
+        reject(view, with(i, stock, i.step(), i.lastPaid()));
+    }
+
+    @Test void unpaidHistoryMissingPaidEvidenceAndMalformedFaultMasksFailTheEntireReply() {
+        var running = ring.paid().machine().industrial();
+        reject(ring.paid(), with(running, running.stock(), running.step(), null));
+        var i = ring.blocked().machine().industrial();
+        var p = i.step();
+        reject(ring.blocked(), with(i, i.stock(), p, p));
+        var missing = new Pulse(p.tick(), p.condition(), 0, 0, 0, 0, p.unknownMask(), List.of());
+        reject(ring.blocked(), with(i, i.stock(), missing, i.lastPaid()));
+        var overlap = new Pulse(p.tick(), p.condition(), 0, 0, 0, 0x80, p.unknownMask(), p.issues());
+        reject(ring.blocked(), with(i, i.stock(), overlap, i.lastPaid()));
+        var excessive = new Pulse(p.tick(), p.condition(), 0, 0, 0, 0, p.unknownMask(),
+                Collections.nCopies(9, p.issues().getFirst()));
+        reject(ring.blocked(), with(i, i.stock(), excessive, i.lastPaid()));
+    }
+}

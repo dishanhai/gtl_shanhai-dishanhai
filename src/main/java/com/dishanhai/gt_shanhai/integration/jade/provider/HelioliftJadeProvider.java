@@ -19,6 +19,7 @@ import snownee.jade.api.config.IPluginConfig;
 import snownee.jade.api.config.IWailaConfig;
 import snownee.jade.api.ui.IElement;
 import snownee.jade.api.ui.IElementHelper;
+import snownee.jade.overlay.OverlayRenderer;
 
 /** A client-side survey of the aimed part. Only the polar aperture has a block entity. */
 public enum HelioliftJadeProvider implements IBlockComponentProvider {
@@ -39,17 +40,24 @@ public enum HelioliftJadeProvider implements IBlockComponentProvider {
             tooltip.add(0, panel);
         });
         reg.addBeforeRenderCallback(103, (tooltip, area, g, accessor, colors) -> {
-            if (first(tooltip) != null) MillenniumJadePanel.place(tooltip, g, area, 1);
-            return false;
-        });
-        reg.addRenderBackgroundCallback(103, (renderer, area, g, accessor, colors) -> {
-            var panel = first(renderer.getTooltip());
+            var panel = first(tooltip);
             if (panel == null) return false;
-            float scale = renderer.getRealScale();
-            // At this point Jade has translated and scaled the pose, including its automatic height limit.
+            float scale = MillenniumJadePanel.place(tooltip, g, area, 1);
+            // Jade 11.13.3 omits renderBackgroundCallback from loadComplete's sorted callback lists.
+            // Paint in screen coordinates here, before Jade applies its own translation and fade.
+            if (colors.alpha <= 0) return false;
             var bounds = new Rect(0, 0, Math.round(area.getWidth() / scale), Math.round(area.getHeight() / scale));
-            TooltipSurface.panel(g, bounds, panel.theme, colors.alpha);
-            return true;
+            var pose = g.pose();
+            pose.pushPose();
+            try {
+                pose.translate(area.getX(), area.getY(), Minecraft.getInstance().screen == null ? 1 : 100);
+                pose.scale(scale, scale, 1);
+                TooltipSurface.panel(g, bounds, panel.theme, colors.alpha * OverlayRenderer.alpha);
+                colors.alpha = 0;
+            } finally {
+                pose.popPose();
+            }
+            return false;
         });
     }
 

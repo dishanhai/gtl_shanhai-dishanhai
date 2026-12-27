@@ -18,6 +18,7 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalBehavior;
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalAeBinding.Context;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMaterials;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -173,6 +174,21 @@ public final class ShanhaiTerminalCraftingManager {
         Session session = validOrderSession(player, terminal, currentPlan);
         if (session == null || session.phase != Phase.READY_TO_SUBMIT || ae == null) return false;
         if (!sameBinding(session, terminal)) return false;
+        if (HelioliftMaterials.isController(currentPlan.machineId())) {
+            // The site fingerprint cannot see panels returned to the player or AE since calculation.
+            var fresh = remainingShortages(session.terminalId, session.target,
+                    new ShanhaiTerminalMaterialService().requestableShortages(currentPlan, player, ae));
+            for (var item : session.items) {
+                if (item.submitted || item.plan == null || item.plan.simulation()) continue;
+                var output = item.plan.finalOutput();
+                if (output == null || !item.key.equals(output.what()) || output.amount() != item.amount
+                        || fresh.stream().noneMatch(request ->
+                                request.key().equals(item.key) && request.amount() == item.amount)) {
+                    discardOrder(session);
+                    return false;
+                }
+            }
+        }
         int submitted = 0;
         List<String> failed = new ArrayList<>();
         for (WorkItem item : session.items) {

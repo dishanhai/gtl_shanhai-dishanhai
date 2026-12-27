@@ -1,0 +1,97 @@
+package com.dishanhai.gt_shanhai.common.machine.heliolift;
+
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftInspection.Condition;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Control;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Reading;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Issue;
+import net.minecraft.core.BlockPos;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineStateTest.*;
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action.*;
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.*;
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff.DURATION;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Exposes only validated projections to codec tests. The scheduler, account and probe stay package-private. */
+public final class HelioliftIndustrialSamples {
+    private HelioliftIndustrialSamples() {}
+
+    public record Ring(View unobserved, View paid, View blocked, View stale, View budget, View partial, View empty) {}
+
+    public static Ring ring() {
+        var f = start(Tier.O, "cosmic_torrent", 0xff, 1);
+        var obs = new HelioliftIndustrialObservation();
+        var unobserved = snapshot(f.star, 0, obs);
+        var paid = measure(f, obs, 1);
+        var beams = f.s.site.layout.beams();
+        var faults = new HashMap<BlockPos, Reading>();
+        faults.put(beams.getFirst().source(), Reading.BLOCKED);
+        faults.put(beams.get(1).path().getFirst(), Reading.BLOCKED);
+        for (int i = 2; i < beams.size(); i++) faults.put(beams.get(i).source(), Reading.UNKNOWN);
+        var issues = new ArrayList<Issue>();
+        var optics = f.s.site.observe((pos, lens) -> faults.getOrDefault(pos, Reading.CLEAR), issues::add);
+        obs.settle(2, f.s, optics.open(), optics.unknown(), issues, () -> f.tick(optics.open()));
+        var blocked = snapshot(f.star, 2, obs);
+        var stale = snapshot(f.star, 4, obs);
+        obs.idle(5, f.s, Condition.BUDGET);
+        var budget = snapshot(f.star, 5, obs);
+        for (int tick = 2; tick < DURATION; tick++) f.tick(f.s.site.all);
+        f.link.insertLimit = 37;
+        var partial = measure(f, obs, DURATION + 4);
+        f.link.insertLimit = Long.MAX_VALUE;
+        var empty = measure(f, obs, DURATION + 5);
+        return new Ring(unobserved, paid, blocked, stale, budget, partial, empty);
+    }
+
+    public record Receipts(View held, View refunded, View retired) {}
+
+    public static Receipts receipts() {
+        var f = start(Tier.STANDARD, "armor", 1, 1);
+        var obs = new HelioliftIndustrialObservation();
+        f.link.extractLimit = 7;
+        var held = measure(f, obs, 1);
+        assertTrue(f.act(PAUSE, -1, null));
+        assertTrue(f.ledger.control(f.star, f.s.owner, f.star.revision, Control.REFUND, 1));
+        obs.changed(f.s);
+        var refunded = measure(f, obs, 2);
+        f.link.extractLimit = Long.MAX_VALUE;
+        assertTrue(f.act(RUN, -1, null));
+        measure(f, obs, 3);
+        assertTrue(f.act(PAUSE, -1, null));
+        assertTrue(f.ledger.control(f.star, f.s.owner, f.star.revision, Control.RETIRE, 0));
+        obs.changed(f.s);
+        return new Receipts(held, refunded, snapshot(f.star, 4, obs));
+    }
+
+    public static View largest() {
+        var f = new HelioliftIndustrialFixture(Tier.O);
+        int unlocked = f.s.account.getUnlocked();
+        // Keep real receipts for every material after replacing the initial mixed plan.
+        var catalogue = new ArrayList<Order>();
+        int[] used = new int[f.star.price.getRanks()];
+        for (var recipe : HelioliftRecipe.all()) {
+            var group = groups(Tier.O, unlocked, recipe.beams()).stream()
+                    .filter(g -> (used[g.layer() - 1] & g.mask()) == 0).findFirst().orElseThrow();
+            used[group.layer() - 1] |= group.mask();
+            catalogue.add(new Order(recipe.id(), List.of(group), Policy.BATCHES, 0, 1));
+        }
+        f.start(new Plan("Catalogue", catalogue));
+        for (int tick = 0; tick < DURATION; tick++) f.tick(f.s.site.all);
+
+        var orders = groups(Tier.O, unlocked, 1).stream()
+                .map(g -> new Order("superheavy_elements", List.of(g), Policy.PRIORITY, 0, Long.MAX_VALUE)).toList();
+        for (int i = 0; i < 8; i++) assertTrue(f.act(SAVE, i, new Plan("编".repeat(24), orders)));
+        assertTrue(f.act(SELECT, 7, null));
+        assertTrue(f.act(RUN, -1, null));
+        for (int tick = 1; tick < DURATION - 1; tick++) f.tick(f.s.site.all);
+        var result = measure(f, new HelioliftIndustrialObservation(), 2L * DURATION - 1);
+        assertEquals(HelioliftIndustry.MEDIA.keySet(), result.machine().industrial().stock().keySet());
+        return result;
+    }
+}

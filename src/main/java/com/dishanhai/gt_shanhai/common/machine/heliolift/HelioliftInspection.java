@@ -28,6 +28,7 @@ final class HelioliftInspection {
     final HelioliftSite site;
     final List<HelioliftStatus.Issue> issues = new ArrayList<>(8);
     final HelioliftObservation observation = new HelioliftObservation();
+    final HelioliftIndustrialObservation industrial = new HelioliftIndustrialObservation();
     private final BlockState[] expected;
     private final Column[] columns;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -88,15 +89,29 @@ final class HelioliftInspection {
     }
 
     static boolean anchor(ServerLevel level, HelioliftSite site) {
-        var chunk = chunk(level, site.anchor);
+        return anchor(level, site.anchor, site.layout);
+    }
+
+    static boolean anchor(ServerLevel level, BlockPos pos, HelioliftLayout layout) {
+        var chunk = chunk(level, pos);
         if (chunk == null) return false;
         // CHECK can promote a pending block-entity tag after chunk load. Never create a missing anchor.
-        var entity = chunk.getBlockEntity(site.anchor, LevelChunk.EntityCreationType.CHECK);
+        var entity = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
         return entity instanceof HelioliftAnchorEntity beacon && !beacon.isRemoved()
-                && chunk.getBlockEntityNbt(site.anchor) == null
+                && chunk.getBlockEntityNbt(pos) == null
                 && beacon.getType() == HelioliftBlocks.ANCHOR.get() && beacon.getLevel() == level
-                && beacon.getBlockPos().equals(site.anchor) && beacon.layout() == site.layout
-                && chunk.getBlockState(site.anchor) == beacon.getBlockState();
+                && beacon.getBlockPos().equals(pos) && beacon.layout() == layout
+                && chunk.getBlockState(pos) == beacon.getBlockState();
+    }
+
+    void invalidate() {
+        observation.invalidate();
+        industrial.invalidate();
+    }
+
+    void idle(long tick, HelioliftLedger.Station station, Condition reason) {
+        observation.idle(tick, reason, site.all, reason == Condition.UNCHECKED);
+        if (station.industry.selected() >= 0) industrial.idle(tick, station, reason);
     }
 
     void reset(Condition reason) {

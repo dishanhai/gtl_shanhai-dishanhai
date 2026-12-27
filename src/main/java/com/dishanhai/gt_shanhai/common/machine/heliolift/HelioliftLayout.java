@@ -8,6 +8,8 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -19,18 +21,19 @@ import java.util.zip.GZIPInputStream;
 /** Shared immutable placement and optical data, relative to the centre of the star. */
 public final class HelioliftLayout {
     public enum Tier {
-        STANDARD(29130, 63, 60, 63, -60, 6),
-        AB(45141, 77, 74, 72, -73, 8),
-        O(60662, 92, 88, 86, -86, 8);
+        STANDARD(29130, 63, 60, 63, -60, 62, 6),
+        AB(45141, 77, 74, 72, -73, 75, 8),
+        O(60662, 92, 88, 86, -86, 88, 8);
 
-        private final int count, maxX, maxY, maxZ, anchorY, beams;
+        private final int count, maxX, maxY, maxZ, anchorY, controllerX, beams;
 
-        Tier(int count, int maxX, int maxY, int maxZ, int anchorY, int beams) {
+        Tier(int count, int maxX, int maxY, int maxZ, int anchorY, int controllerX, int beams) {
             this.count = count;
             this.maxX = maxX;
             this.maxY = maxY;
             this.maxZ = maxZ;
             this.anchorY = anchorY;
+            this.controllerX = controllerX;
             this.beams = beams;
         }
 
@@ -39,6 +42,8 @@ public final class HelioliftLayout {
         public int width() { return 2 * maxX + 1; }
         public int height() { return 2 * maxY + 1; }
         public int depth() { return 2 * maxZ + 1; }
+        int controllerX() { return controllerX; }
+        public String controllerId() { return "heliolift_controller_" + name().toLowerCase(Locale.ROOT); }
     }
 
     /** The two contacts use integer block centres. The ordered path excludes both lenses. */
@@ -55,6 +60,9 @@ public final class HelioliftLayout {
     private final String[] names = new String[16];
     private final byte[] xs, ys, zs, states;
     private final BlockPos anchor;
+    private final BlockPos controller;
+    private final Map<BlockPos, Integer> annex;
+    private final List<BlockPos> walkway;
     private final int anchorIndex;
     private final List<Beam> beams;
 
@@ -63,7 +71,15 @@ public final class HelioliftLayout {
     }
 
     public Tier tier() { return tier; }
-    public int size() { return states.length; }
+    /** Stable billable HLL1 indices. The GT-only wall and deck follow them in the same arrays. */
+    public int size() { return tier.count; }
+    public int buildSize() { return states.length; }
+    public int buildWidth() { return tier.maxX + 1 + Math.max(tier.maxX, controller.getX() + 3); }
+    public List<BlockPos> walkway() { return walkway; }
+    public int findBuild(BlockPos relative) {
+        int index = find(relative);
+        return index >= 0 ? index : annex.getOrDefault(relative, -1);
+    }
     public int x(int i) { return xs[i]; }
     public int y(int i) { return ys[i]; }
     public int z(int i) { return zs[i]; }
@@ -71,6 +87,8 @@ public final class HelioliftLayout {
     public int panel(int i) { return states[i] & 3; }
     public List<Beam> beams() { return beams; }
     public BlockPos anchor() { return anchor; }
+    /** Flush with the four frame ribs of the eastern equatorial tower. */
+    public BlockPos controller() { return controller; }
     public int anchorIndex() { return anchorIndex; }
 
     private static HelioliftLayout load(Tier tier) {
@@ -98,10 +116,13 @@ public final class HelioliftLayout {
                     || panels[i] < 1 || panels[i] > 4)
                 throw new IOException("Invalid HLL1 palette");
         }
-        in.readFully(xs = new byte[tier.count]);
-        in.readFully(ys = new byte[tier.count]);
-        in.readFully(zs = new byte[tier.count]);
-        in.readFully(states = new byte[tier.count]);
+        controller = new BlockPos(tier.controllerX(), 0, 0);
+        var parts = platform();
+        int length = tier.count + parts.size();
+        in.readFully(xs = new byte[length], 0, tier.count);
+        in.readFully(ys = new byte[length], 0, tier.count);
+        in.readFully(zs = new byte[length], 0, tier.count);
+        in.readFully(states = new byte[length], 0, tier.count);
         int previous = -1;
         for (int i = 0; i < size(); i++) {
             int pos = key(x(i), y(i), z(i));
@@ -114,16 +135,74 @@ public final class HelioliftLayout {
         if (y(0) != -tier.maxY || y(size() - 1) != tier.maxY) throw new IOException("Unexpected vertical bounds");
 
         anchor = new BlockPos(0, tier.anchorY, 0);
+        if (find(controller) >= 0) throw new IOException("Occupied east tower controller");
+        for (var rib : List.of(controller.above(3), controller.below(3), controller.north(3), controller.south(3))) {
+            int index = find(rib);
+            if (index < 0 || !material(index).equals("frame")) throw new IOException("Missing east tower rib");
+        }
         anchorIndex = find(anchor);
         if (anchorIndex < 0 || !material(anchorIndex).equals("flare") || panel(anchorIndex) != 0)
             throw new IOException("Missing lower tower beacon");
         if (in.readUnsignedByte() != tier.beams) throw new IOException("Invalid beam count");
         var used = new HashSet<BlockPos>();
         used.add(anchor);
+        used.add(controller);
         var paths = new ArrayList<Beam>(tier.beams);
         for (int i = 0; i < tier.beams; i++) paths.add(readBeam(in, used));
         if (in.read() != -1) throw new IOException("Trailing HLL1 data");
         beams = List.copyOf(paths);
+        var indices = new HashMap<BlockPos, Integer>();
+        for (var part : parts) {
+            int slot = Arrays.binarySearch(names, part.material());
+            var pos = part.pos();
+            if (slot < 0 || find(pos) >= 0 || !used.add(pos))
+                throw new IOException("Invalid east tower panel at " + pos);
+            int i = size() + indices.size();
+            indices.put(pos, i);
+            xs[i] = (byte) pos.getX();
+            ys[i] = (byte) pos.getY();
+            zs[i] = (byte) pos.getZ();
+            states[i] = (byte) (slot << 2);
+        }
+        annex = Map.copyOf(indices);
+        var clear = new ArrayList<BlockPos>();
+        for (int x = 1; x <= 3; x++) for (int y = -1; y <= 1; y++) for (int z = -2; z <= 2; z++) {
+            var pos = controller.offset(x, y, z);
+            if (find(pos) >= 0 || !used.add(pos)) throw new IOException("Obstructed east deck at " + pos);
+            clear.add(pos);
+        }
+        walkway = List.copyOf(clear);
+    }
+
+    private record Panel(BlockPos pos, String material) {}
+
+    /** The east face and the landing share one blueprint for construction, GT validation and JEI. */
+    private List<Panel> platform() {
+        String light = switch (tier) { case STANDARD -> "amber"; case AB -> "ice"; case O -> "violet"; };
+        var parts = new ArrayList<Panel>();
+        // Front elevation as seen from the landing. Keep the central console at eye level.
+        String[] face = {"FNNNF", "FAGAF", "LG@GL", "FAGAF", "FFNFF"};
+        for (int row = 0; row < face.length; row++) for (int col = 0; col < face[row].length(); col++) {
+            char cell = face[row].charAt(col);
+            if (cell == '@') continue;
+            parts.add(new Panel(controller.offset(0, 2 - row, col - 2), switch (cell) {
+                case 'F' -> "frame";
+                case 'A' -> "armor";
+                case 'G' -> "graphite";
+                case 'N' -> "nickel";
+                case 'L' -> light;
+                default -> throw new IllegalArgumentException("Unknown east tower material");
+            }));
+        }
+        for (int x = 1; x <= 3; x++) for (int z = -2; z <= 2; z++) {
+            String material = Math.abs(z) == 2 ? (x == 3 ? light : "nickel") : x == 3 ? "frame" : "armor";
+            parts.add(new Panel(controller.offset(x, -2, z), material));
+        }
+        for (int z : new int[]{-1, 1}) {
+            parts.add(new Panel(controller.offset(1, -3, z), "frame"));
+            parts.add(new Panel(controller.offset(2, -3, z), "graphite"));
+        }
+        return parts;
     }
 
     // The four dense byte columns are ordered by Y, Z, X. No per-cell object or lookup table.

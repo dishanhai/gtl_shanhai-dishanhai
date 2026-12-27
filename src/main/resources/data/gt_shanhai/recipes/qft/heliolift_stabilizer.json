@@ -1,0 +1,27 @@
+{
+  "type": "gtceu:qft",
+  "data": { "euTier": 12 },
+  "duration": 240,
+  "tickInputs": { "eu": [{ "content": 125829120 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:quantum_star"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:uhv_field_generator"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:uhv_sensor"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":128000,"value":[{"fluid":"gtceu:liquid_helium"}]}},
+      {"content":{"amount":32000,"value":[{"fluid":"gtceu:sodium_potassium"}]}},
+      {"content":{"amount":9216,"value":[{"fluid":"gtceu:trinium"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gt_shanhai:heliolift_stabilizer"}}}]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:qft/heliolift_stabilizer",
+    "defaultEnabled": true
+  }]
+}

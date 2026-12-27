@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "gt_shanhai:item/kerr_oriented_core",
+    "layer1": "gt_shanhai:item/stellar_abyss_resonance_core"
+  }
+}

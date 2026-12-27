@@ -5,19 +5,20 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 
 import java.util.BitSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /** A resumable pass over the immutable blueprint. No world or chunk tickets are retained here. */
 final class HelioliftConstruction {
     static final int CHECKS = 1536, WRITES = 192;
-    static final int BEAM_PATH = -1;
+    static final int BEAM_PATH = -1, WALKWAY_PATH = -2;
 
     enum Phase { SCAN, PLACE, VERIFY }
 
     enum Result {
-        PRESENT, AVAILABLE, PLACED,
-        BOUNDS, UNLOADED, OCCUPIED, PATH, DENIED, CHANGED, FROZEN, ERROR
+        PRESENT, PENDING_ANCHOR, AVAILABLE, PLACED,
+        BOUNDS, UNLOADED, OCCUPIED, PATH, WALKWAY, DENIED, CHANGED, FROZEN, ERROR
     }
 
     @FunctionalInterface
@@ -26,29 +27,38 @@ final class HelioliftConstruction {
     }
 
     final HelioliftLayout layout;
-    final BlockPos center;
+    final BlockPos center, controller;
     final boolean build;
     private final List<BlockPos> paths;
+    private final int beamCells;
     private final BitSet existing;
     private final Long2ObjectOpenHashMap<BlockPos> chunks = new Long2ObjectOpenHashMap<>();
     private Phase phase = Phase.SCAN;
     private int cursor, placed;
     private BlockPos position;
     private Result failure;
-    private boolean complete;
+    private boolean complete, pendingAnchor;
 
     HelioliftConstruction(HelioliftLayout layout, BlockPos center, boolean build) {
         this.layout = layout;
         this.center = position = center.immutable();
+        controller = center.offset(layout.controller());
         this.build = build;
-        existing = new BitSet(layout.size());
-        paths = layout.beams().stream().flatMap(beam -> beam.path().stream()).distinct().toList();
+        existing = new BitSet(blocks());
+        var air = new LinkedHashSet<BlockPos>();
+        layout.beams().forEach(beam -> air.addAll(beam.path()));
+        beamCells = air.size();
+        air.addAll(layout.walkway());
+        paths = air.stream().map(this.center::offset).toList();
     }
 
     Phase phase() { return phase; }
     int progress() { return cursor; }
-    int total() { return phase == Phase.PLACE ? layout.size() - 1 : layout.size() + paths.size(); }
-    int existing() { return existing.cardinality(); }
+    // The platform and controller follow the original HLL1 indices, preserving the saved blueprint.
+    int blocks() { return layout.buildSize() + 1; }
+    int total() { return phase == Phase.PLACE ? blocks() - 1 : blocks() + paths.size(); }
+    int existing() { return existing.cardinality() - (pendingAnchor ? 1 : 0); }
+    BitSet installed() { return (BitSet) existing.clone(); }
     int placed() { return placed; }
     BlockPos position() { return position; }
     Result failure() { return failure; }
@@ -57,7 +67,7 @@ final class HelioliftConstruction {
     // The verification pass spans ticks. Only a change behind its cursor invalidates a completed check.
     void changed(BlockPos pos) {
         if (failure != null || complete || phase != Phase.VERIFY) return;
-        int index = layout.find(pos.subtract(center));
+        int index = pos.equals(controller) ? layout.buildSize() : layout.findBuild(pos.subtract(center));
         int anchor = layout.anchorIndex();
         if (index < 0 || index == anchor || (index < anchor ? index : index - 1) >= cursor) return;
         position = pos.immutable();
@@ -75,27 +85,54 @@ final class HelioliftConstruction {
         return failure == null && !complete && phase == Phase.VERIFY && cursor == total() - 1;
     }
 
-    // SCAN and VERIFY visit each non-anchor block, then all optical paths, then the anchor.
+    boolean mayPromoteAnchor() {
+        return mayRestoreAnchor() && (pendingAnchor || !existing.get(layout.anchorIndex()));
+    }
+
+    private int pathIndex(int offset) {
+        return offset < beamCells ? BEAM_PATH : WALKWAY_PATH;
+    }
+
+    // The anchor's placement listener can introduce an obstruction without removing a Heliolift part.
+    Result recheckClearance(Site site) {
+        if (!mayRestoreAnchor()) return Result.CHANGED;
+        for (int i = 0; i < paths.size(); i++) {
+            var pos = paths.get(i);
+            var result = site.visit(pos, pathIndex(i), false);
+            if (failure != null) return failure;
+            if (result != Result.PRESENT) {
+                position = pos;
+                failure = result;
+                return result;
+            }
+        }
+        return Result.PRESENT;
+    }
+
+    // SCAN and VERIFY visit the shell, platform, GT controller, beams, walkway, then the anchor.
     // PLACE stops before the paths. Only the last step of VERIFY can activate the anchor.
     void batch(Site site, int jobs, BooleanSupplier expired) {
-        // Reserve one small, uninterrupted batch for all beam paths (at most 172 cells) and the pole.
-        boolean finish = phase == Phase.VERIFY && cursor == layout.size() - 1;
-        int checks = finish ? paths.size() + 1 : Math.max(1, CHECKS / jobs);
+        // Check the controller, reserved air and pole in one uninterrupted batch.
+        int controllerIndex = layout.buildSize();
+        boolean finish = phase == Phase.VERIFY && cursor == controllerIndex - 1;
+        int checks = finish ? total() - cursor : Math.max(1, CHECKS / jobs);
         int limit = placed + Math.max(1, WRITES / jobs);
         for (int n = 0; n < checks && placed < limit && !complete && failure == null; n++) {
             if (!finish && n > 0 && (expired.getAsBoolean()
-                    || phase == Phase.VERIFY && cursor == layout.size() - 1)) break;
+                    || phase == Phase.VERIFY && cursor == controllerIndex - 1)) break;
             int anchor = layout.anchorIndex();
+            int offset = cursor - controllerIndex;
             int index;
-            if (cursor < layout.size() - 1) {
+            if (offset < 0) {
                 index = cursor < anchor ? cursor : cursor + 1;
-            } else if (cursor < total() - 1) {
-                index = BEAM_PATH;
+            } else if (offset < paths.size()) {
+                index = pathIndex(offset);
             } else {
                 index = anchor;
             }
-            boolean path = index == BEAM_PATH;
-            position = path ? center.offset(paths.get(cursor - layout.size() + 1))
+            boolean path = index < 0;
+            position = path ? paths.get(offset)
+                    : index == controllerIndex ? controller
                     : center.offset(layout.x(index), layout.y(index), layout.z(index));
             if (phase == Phase.SCAN) chunks.putIfAbsent(ChunkPos.asLong(position), position);
             // Never recreate a block that was present at preflight and was subsequently removed.
@@ -107,11 +144,18 @@ final class HelioliftConstruction {
                 case PRESENT -> {
                     if (phase == Phase.SCAN && !path) existing.set(index);
                 }
+                case PENDING_ANCHOR -> {
+                    // A pasted lens still needs activation but cannot be replaced if it is removed.
+                    if (phase == Phase.SCAN && index == anchor) {
+                        existing.set(index);
+                        pendingAnchor = true;
+                    } else failure = Result.CHANGED;
+                }
                 case AVAILABLE -> {
                     if (phase != Phase.SCAN || path) failure = Result.CHANGED;
                 }
                 case PLACED -> {
-                    if (write) placed++;
+                    if (write || index == anchor && mayPromoteAnchor()) placed++;
                     else failure = Result.CHANGED;
                 }
                 default -> failure = result;
@@ -122,6 +166,7 @@ final class HelioliftConstruction {
             } else {
                 cursor = 0;
                 phase = phase == Phase.SCAN ? Phase.PLACE : Phase.VERIFY;
+                if (phase == Phase.PLACE) break; // terminal material preflight runs before the first write
             }
         }
     }

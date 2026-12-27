@@ -27,6 +27,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.minecraftforge.client.event.RenderTooltipEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -46,6 +47,7 @@ import java.util.Map;
 public final class HelioliftTooltip {
     private static final String TEXT = "gt_shanhai.heliolift.tooltip.";
     private static final Tier[] TIERS = Tier.values();
+    private static final int CELL_INSET = 3, CELL_GAP = 2;
 
     private HelioliftTooltip() {}
 
@@ -171,52 +173,78 @@ public final class HelioliftTooltip {
         var rows = event.getTooltipElements();
         if (rows.isEmpty()) return;
         var client = Minecraft.getInstance();
-        var font = client.font;
+        var font = ForgeHooksClient.getTooltipFont(event.getItemStack(), client.font);
         var options = ShanhaiUiClientConfig.SERIES_TOOLTIP.settings();
         var tier = specificTier(material);
         var base = theme(tier, event.getScreenWidth(), event.getScreenHeight());
         var layout = options.themed() ? hovered(event.getItemStack(), event.getScreenWidth(), event.getScreenHeight()) : null;
         var theme = layout == null ? base : layout.fit(base);
-        int width = SeriesTooltips.width(theme, event.getScreenWidth());
-        if (event.getMaxWidth() > 0) width = Math.min(width, event.getMaxWidth());
-        boolean themed = options.themed() && width >= 64;
-        if (options.themed()) event.setMaxWidth(width);
+        int limit = SeriesTooltips.width(theme, event.getScreenWidth());
+        if (event.getMaxWidth() > 0) limit = Math.min(limit, event.getMaxWidth());
+        boolean themed = options.themed() && limit >= 64;
+        if (options.themed()) event.setMaxWidth(limit);
         boolean contrast = UiPreferences.configured().highContrast();
         var fit = tier == null ? Component.translatable(TEXT + "all")
                 : Component.translatable(TEXT + "only", HelioliftArt.tier(tier));
+        var purpose = description(material);
+        var use = client.options.keyUse;
+        var open = use.isUnbound() ? Component.translatable(TEXT + "bind_use")
+                : Component.translatable(TEXT + "use", key(use.getTranslatedKeyMessage(), theme));
+        open.withStyle(style -> style.withColor((use.isUnbound() ? theme.warning() : theme.secondary()) & 0xffffff));
+        boolean expanded = SeriesTooltipInput.details() || !SeriesTooltipInput.detailsBound();
+        var compare = expanded ? null : Component.translatable(TEXT + "compare", key(SeriesTooltipInput.detailsKey(), theme))
+                .withStyle(style -> style.withColor(theme.body() & 0xffffff));
+        var table = expanded ? quantities(material, font) : null;
+
         var additions = new ArrayList<Either<FormattedText, TooltipComponent>>();
         Header header = null;
+        int width = limit;
         if (themed && rows.getFirst().left().orElse(null) instanceof Component name) {
-            int size = options.proxy() ? badgeSize(width) : 0;
-            int space = width - size - 10;
-            var title = font.split(name.copy().withStyle(ChatFormatting.BOLD), space);
+            int size = options.proxy() ? badgeSize(limit) : 0;
+            var bold = name.copy().withStyle(ChatFormatting.BOLD);
+            int body = Math.max(font.width(purpose), font.width(open));
+            if (compare != null) body = Math.max(body, font.width(compare));
+            if (table != null && table.minimumWidth() <= limit) body = Math.max(body, table.minimumWidth());
+            for (int i = 1; i < rows.size(); i++) {
+                var extra = rows.get(i).left().orElse(null);
+                if (extra != null) body = Math.max(body, font.width(extra));
+            }
+            width = contentWidth(limit, theme, Math.max(font.width(bold), font.width(fit)), size, body);
+            int space = width - labelStart(size);
+            var title = font.split(bold, space);
             var model = font.split(fit, space);
             // A long custom name should wrap like vanilla and remain eligible for pagination.
             if (title.size() + model.size() <= (width < 115 ? 7 : 4)) {
-                int height = Math.max(size, (title.size() + model.size()) * font.lineHeight + 9) + 4;
+                int height = Math.max(size, (title.size() + model.size()) * font.lineHeight + 5) + 5;
                 boolean motion = size > 0 && !contrast && options.animated(ShanhaiTooltips.hasJeiHover());
                 header = new Header(title, model, tier, width, height, size, theme, contrast, motion,
                         options.frame(), contrast ? 0 : Math.round(options.intensity() * 104));
             }
         }
         if (header == null) additions.add(Either.left(fit));
-        additions.add(Either.left(description(material)));
-        var use = client.options.keyUse;
-        var open = use.isUnbound() ? Component.translatable(TEXT + "bind_use")
-                : Component.translatable("gt_shanhai.heliolift.ui.open", use.getTranslatedKeyMessage());
-        additions.add(Either.left(open.withStyle(style -> style.withColor(theme.secondary() & 0xffffff))));
-        if (SeriesTooltipInput.details() || !SeriesTooltipInput.detailsBound()) {
-            quantities(additions, material, font, width, themed, contrast, theme);
-        } else {
-            var key = SeriesTooltipInput.detailsKey();
-            additions.add(Either.left(Component.translatable(TEXT + "compare", key)
-                    .withStyle(style -> style.withColor(theme.accent() & 0xffffff))));
-        }
+        additions.add(Either.left(purpose));
+        if (compare != null) additions.add(Either.left(compare));
+        if (table != null) table.appendTo(additions, font, width, themed, contrast, theme);
+        additions.add(Either.left(open));
         insert(rows, header, additions);
     }
 
+    private static Component key(Component name, TooltipTheme theme) {
+        return name.copy().withStyle(style -> style.withColor(theme.accent() & 0xffffff));
+    }
+
+    // The Forge wrapping limit is a ceiling. A custom image reporting that width forces the entire frame open.
+    static int contentWidth(int limit, TooltipTheme theme, int label, int badge, int body) {
+        int minimum = theme.minimumWidth() - theme.padding() * 2;
+        return Math.min(limit, Math.max(minimum, Math.max(label + labelStart(badge), body)));
+    }
+
+    private static int labelStart(int badge) {
+        return badge == 0 ? 0 : badge + 6;
+    }
+
     static int badgeSize(int width) {
-        return width >= 174 ? 40 : width >= 115 ? 26 : 18;
+        return width >= 115 ? 26 : 18;
     }
 
     static void insert(List<Either<FormattedText, TooltipComponent>> rows, @Nullable TooltipComponent header,
@@ -226,12 +254,7 @@ public final class HelioliftTooltip {
         rows.addAll(1, additions);
     }
 
-    private static void quantities(List<Either<FormattedText, TooltipComponent>> rows, String material, Font font,
-                                   int width, boolean themed, boolean contrast, TooltipTheme theme) {
-        var heading = Component.translatable(TEXT + "blocks");
-        if (themed && font.width(heading) + 5 <= width) {
-            rows.add(Either.right(new SeriesTooltips.SectionHeading(heading.getVisualOrderText(), theme.secondary())));
-        } else rows.add(Either.left(heading));
+    private static Table quantities(String material, Font font) {
         var cells = new ArrayList<Cell>(TIERS.length);
         int longest = 0;
         for (Tier tier : TIERS) {
@@ -242,10 +265,25 @@ public final class HelioliftTooltip {
             longest = Math.max(longest, Math.max(font.width(name), font.width(amount)));
             cells.add(new Cell(name, amount, HelioliftArt.accent(tier), n != 0));
         }
-        if (themed && longest + 10 <= width / TIERS.length) {
-            rows.add(Either.right(new Quantities(cells, width, font.lineHeight * 2 + 9, theme, contrast)));
-        } else {
-            for (var cell : cells) rows.add(Either.left(cell.name().copy().append("  ").append(cell.amount())));
+        return new Table(cells, gridWidth(longest));
+    }
+
+    static int gridWidth(int longest) {
+        return TIERS.length * (longest + 2 * CELL_INSET) + (TIERS.length - 1) * CELL_GAP;
+    }
+
+    private record Table(List<Cell> cells, int minimumWidth) {
+        void appendTo(List<Either<FormattedText, TooltipComponent>> rows, Font font,
+                      int width, boolean themed, boolean contrast, TooltipTheme theme) {
+            var heading = Component.translatable(TEXT + "blocks");
+            if (themed && font.width(heading) + 5 <= width) {
+                rows.add(Either.right(new SeriesTooltips.SectionHeading(heading.getVisualOrderText(), theme.secondary())));
+            } else rows.add(Either.left(heading));
+            if (themed && minimumWidth <= width) {
+                rows.add(Either.right(new Quantities(cells, width, font.lineHeight * 2 + 9, theme, contrast)));
+            } else {
+                for (var cell : cells) rows.add(Either.left(cell.name().copy().append("  ").append(cell.amount())));
+            }
         }
     }
 
@@ -261,15 +299,16 @@ public final class HelioliftTooltip {
             int bottom = y + height - 3;
             if (wash > 0) g.fillGradient(x, y, x + width, bottom, wash << 24 | 0x2c356a, wash / 4 << 24 | 0x141939);
             g.fill(x, bottom, x + width, bottom + 1, contrast ? theme.edge() : 0x8054608c);
-            if (frame) g.fill(x, bottom, x + 14, bottom + 1, contrast ? theme.title() : 0xffff735f);
-            if (size > 0) HelioliftArt.badge(g, x + width - size, y + (height - size - 4) / 2, size, tier, motion);
-            int lineY = y + (height - 4 - (name.size() + model.size()) * font.lineHeight - 3) / 2;
+            if (frame) g.fill(x, bottom, x + 14, bottom + 1, contrast ? theme.title() : theme.accent());
+            if (size > 0) HelioliftArt.badge(g, x, y + (height - size - 5) / 2, size, tier, motion);
+            int left = x + labelStart(size);
+            int lineY = y + (height - 5 - (name.size() + model.size()) * font.lineHeight - 3) / 2;
             for (var line : name) {
-                g.drawString(font, line, x + 4, lineY, contrast ? theme.title() : 0xfffff2d9, false);
+                g.drawString(font, line, left, lineY, theme.title(), false);
                 lineY += font.lineHeight;
             }
             for (var line : model) {
-                g.drawString(font, line, x + 4, lineY + 3, contrast ? theme.body() : theme.accent(), false);
+                g.drawString(font, line, left, lineY + 3, contrast ? theme.body() : theme.accent(), false);
                 lineY += font.lineHeight;
             }
         }
@@ -286,12 +325,13 @@ public final class HelioliftTooltip {
         public void renderImage(Font font, int x, int y, GuiGraphics g) {
             for (int i = 0; i < cells.size(); i++) {
                 var cell = cells.get(i);
-                int left = x + i * width / cells.size(), end = x + (i + 1) * width / cells.size() - 2;
+                int left = x + i * (width + CELL_GAP) / cells.size();
+                int end = x + (i + 1) * (width + CELL_GAP) / cells.size() - CELL_GAP;
                 int accent = contrast ? theme.title() : cell.accent();
                 if (!contrast) g.fill(left, y, end, y + height - 3, 0x10000000 | accent & 0xffffff);
                 g.fill(left, y, end, y + 1, accent);
-                g.drawString(font, cell.name(), left + 4, y + 4, accent, false);
-                g.drawString(font, cell.amount(), left + 4, y + 5 + font.lineHeight,
+                g.drawString(font, cell.name(), left + CELL_INSET, y + 4, accent, false);
+                g.drawString(font, cell.amount(), left + CELL_INSET, y + 5 + font.lineHeight,
                         cell.used() || contrast ? theme.title() : theme.secondary(), false);
             }
         }

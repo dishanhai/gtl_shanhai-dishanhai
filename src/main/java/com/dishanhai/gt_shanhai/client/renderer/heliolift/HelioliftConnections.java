@@ -52,7 +52,8 @@ public final class HelioliftConnections extends BakedModelWrapper<BakedModel> {
     public static void bake(ModelEvent.ModifyBakingResult event) {
         event.getModels().replaceAll((id, model) -> {
             if (id instanceof ModelResourceLocation location && GTDishanhaiMod.MOD_ID.equals(id.getNamespace())
-                    && id.getPath().startsWith("heliolift_") && !location.getVariant().equals("inventory")) {
+                    && id.getPath().startsWith("heliolift_") && !location.getVariant().equals("inventory")
+                    && panelLight(id.getPath().substring("heliolift_".length())) != 0) {
                 return new HelioliftConnections(model);
             }
             return model;
@@ -172,6 +173,11 @@ public final class HelioliftConnections extends BakedModelWrapper<BakedModel> {
         if (split >= 0 && split == key.length() - 2 && "123".indexOf(key.charAt(split + 1)) >= 0) {
             key = key.substring(0, split);
         }
+        return panelLight(key);
+    }
+
+    // Only shell materials have connected faces. Controller models retain GT's own renderer.
+    private static int panelLight(String key) {
         return switch (key) {
             case "night" -> 3;
             case "indigo", "rim" -> 4;

@@ -78,7 +78,7 @@ class HelioliftTooltipTest {
                 assertTrue(HelioliftTooltip.badgeSize(available) >= 18);
                 if (column == 0 && panels.contains(ingredients)) {
                     assertEquals(26, HelioliftTooltip.badgeSize(available));
-                    assertTrue(available >= 3 * (35 + 10), "three standard quantities should fit");
+                    assertTrue(available >= HelioliftTooltip.gridWidth(36), "three standard quantities should fit");
                 }
                 for (int rows : new int[]{110, 161, viewport.height()}) {
                     var bounds = layout.place(viewport, theme.maximumWidth(), rows);
@@ -97,11 +97,40 @@ class HelioliftTooltipTest {
         var slot = new Rect(424, 262, 18, 18);
         var layout = HelioliftTooltip.SlotLayout.of(slot, viewport, List.of(new Rect(570, 0, 390, 540)));
         assertSame(base, layout.fit(base));
-        assertEquals(40, HelioliftTooltip.badgeSize(SeriesTooltips.width(base, 960)));
+        assertEquals(26, HelioliftTooltip.badgeSize(SeriesTooltips.width(base, 960)));
         var image = layout.place(viewport, 600, 120);
         assertEquals(600, image.width());
         assertEquals(0, image.intersection(slot));
         assertEquals(600L * 120, image.intersection(viewport));
+    }
+
+    @Test
+    void quantityGridReservesTheWidestLabelAndOnlyTwoGutters() {
+        assertEquals(130, HelioliftTooltip.gridWidth(36));
+        assertTrue(HelioliftTooltip.gridWidth(38) <= 137);
+        assertTrue(HelioliftTooltip.gridWidth(39) > 137);
+        for (int label = 16; label <= 52; label++) {
+            int width = HelioliftTooltip.gridWidth(label);
+            assertEquals(3 * (label + 6) + 2 * 2, width);
+        }
+    }
+
+    @Test
+    void shortCardsHugTheWidestRowWithoutForcingLongNamesPastTheSlot() {
+        var theme = TooltipTheme.material(TooltipTypes.Density.ENGINEERING, 0xffb9ccf6, false);
+        int limit = 274;
+        int badge = HelioliftTooltip.badgeSize(limit);
+        assertEquals(148, HelioliftTooltip.contentWidth(limit, theme, 67, badge, 148));
+        assertEquals(140 + 6 + badge, HelioliftTooltip.contentWidth(limit, theme, 140, badge, 90));
+        assertEquals(140, HelioliftTooltip.contentWidth(limit, theme, 140, 0, 90));
+        assertEquals(theme.minimumWidth() - 2 * theme.padding(),
+                HelioliftTooltip.contentWidth(limit, theme, 46, badge, 42));
+        assertEquals(limit, HelioliftTooltip.contentWidth(limit, theme, 59, badge, 650));
+        for (int max : List.of(64, 88, 114, 115, 136, 170, 206)) {
+            int icon = HelioliftTooltip.badgeSize(max);
+            assertEquals(max, HelioliftTooltip.contentWidth(max, theme, 8192, icon, 50));
+            assertTrue(max - icon - 6 >= 40);
+        }
     }
 
     private static Set<String> parts() {
@@ -163,10 +192,12 @@ class HelioliftTooltipTest {
                 assertFalse(text.isBlank(), key);
                 assertTrue(lines.add(text), key);
             }
-            for (String key : List.of("all", "only", "compare", "blocks", "unused", "bind_use")) {
+            for (String key : List.of("all", "only", "compare", "blocks", "unused", "use", "bind_use")) {
                 var value = json.get("gt_shanhai.heliolift.tooltip." + key);
                 assertNotNull(value, locale + " " + key);
-                assertEquals(key.equals("only") || key.equals("compare"), value.getAsString().contains("%1$s"), key);
+                assertFalse(value.getAsString().isBlank());
+                assertEquals(Set.of("only", "compare", "use").contains(key) ? 1 : 0,
+                        value.getAsString().split("%1\\$s", -1).length - 1, locale + " " + key);
             }
         }
     }

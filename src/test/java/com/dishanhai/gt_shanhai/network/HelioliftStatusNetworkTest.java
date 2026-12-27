@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.network;
 
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftObservationTest;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -67,6 +69,55 @@ class HelioliftStatusNetworkTest {
             assertEquals(original,decodeStatus(data));
             assertFalse(data.isReadable());
             data.release();
+        }
+    }
+
+    @ParameterizedTest @EnumSource(Tier.class)
+    void echoesControllerAndOriginalPartsWithTheSameAnchor(Tier tier) {
+        var detail = HelioliftObservationTest.example(tier, true).detail();
+        var layout = HelioliftLayout.of(tier);
+        var center = detail.binding().center();
+        for (var offset : List.of(layout.controller(), layout.anchor(), layout.beams().getFirst().source())) {
+            var query = new Query(QUERY_ID.viewId(), QUERY_ID.requestId(), center.offset(offset));
+            var request = encode(query);
+            try {
+                assertEquals(QUERY_BYTES, request.readableBytes());
+                var reply = new HelioliftStatus(decodeQuery(request), View.FRESH, detail);
+                var response = encode(reply);
+                try {
+                    var decoded = decodeStatus(response);
+                    assertEquals(query, decoded.query());
+                    assertEquals(detail, decoded.detail());
+                } finally {
+                    response.release();
+                }
+            } finally {
+                request.release();
+            }
+        }
+    }
+
+    @ParameterizedTest @EnumSource(Tier.class)
+    void rejectsControllerFromAnotherSiteOrTierAndAllGtOnlyPanelsAndWalkway(Tier tier) {
+        var status = HelioliftObservationTest.example(tier, true);
+        var layout = HelioliftLayout.of(tier);
+        var center = status.detail().binding().center();
+        var invalid = new ArrayList<>(layout.walkway());
+        for (int i = layout.size(); i < layout.buildSize(); i++)
+            invalid.add(new BlockPos(layout.x(i), layout.y(i), layout.z(i)));
+        for (var other : Tier.values()) if (tier != other) invalid.add(HelioliftLayout.of(other).controller());
+        invalid.add(layout.controller().east(256));
+
+        var response = encode(status);
+        try {
+            for (var offset : invalid) {
+                // Keep the binding intact and change only the echoed BlockPos at the end of the D1 query.
+                response.readerIndex(0);
+                response.setLong(QUERY_BYTES - Long.BYTES, center.offset(offset).asLong());
+                assertThrows(IllegalArgumentException.class, () -> decodeStatus(response), offset::toString);
+            }
+        } finally {
+            response.release();
         }
     }
 

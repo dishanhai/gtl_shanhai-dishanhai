@@ -41,6 +41,7 @@ final class HelioliftSite {
     final BlockPos center;
     final HelioliftLayout layout;
     final BlockPos anchor;
+    final BlockPos controller;
     final Map<Port, BlockPos> ports;
     final Map<Long, BlockPos> chunks;
     final Set<Integer> lenses;
@@ -59,6 +60,7 @@ final class HelioliftSite {
         if (!packable(center, tier)) throw new IllegalArgumentException("Site outside world");
         layout = HelioliftLayout.of(tier);
         anchor = center.offset(layout.anchor());
+        controller = center.offset(layout.controller());
         all = (1 << layout.beams().size()) - 1;
         var contacts = new EnumMap<Port, BlockPos>(Port.class);
         var extra = new HashSet<BlockPos>();
@@ -95,6 +97,10 @@ final class HelioliftSite {
 
     boolean fits(int minimum, int maximum) {
         return center.getY() >= layout.tier().minCenterY(minimum) && center.getY() <= layout.tier().maxCenterY(maximum);
+    }
+
+    boolean inControlRange(double x, double y, double z) {
+        return anchor.distToCenterSqr(x, y, z) <= 64 || controller.distToCenterSqr(x, y, z) <= 64;
     }
 
     boolean publicPart(BlockPos absolute) {

@@ -3,17 +3,21 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.Phase;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.Result;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
+import com.dishanhai.gt_shanhai.testutil.VanillaTestBootstrap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.BEAM_PATH;
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.WALKWAY_PATH;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.Result.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,7 +33,7 @@ class HelioliftCommandsTest {
     }
 
     private static Result cell(BitSet live, int index, boolean write) {
-        if (index == BEAM_PATH || live.get(index)) {
+        if (index < 0 || live.get(index)) {
             assertFalse(write);
             return PRESENT;
         }
@@ -48,6 +52,10 @@ class HelioliftCommandsTest {
         var verified = new HashSet<BlockPos>();
         var paths = new HashSet<BlockPos>();
         layout.beams().forEach(beam -> beam.path().forEach(offset -> paths.add(CENTER.offset(offset))));
+        var walkway = new HashSet<BlockPos>();
+        layout.walkway().forEach(offset -> assertTrue(walkway.add(CENTER.offset(offset))));
+        assertEquals(45, walkway.size());
+        walkway.forEach(pos -> assertTrue(paths.add(pos)));
         int[] visits = {0};
         int jobs = 3;
         for (int ticks = 0; ticks < 2000 && !plan.complete(); ticks++) {
@@ -55,18 +63,19 @@ class HelioliftCommandsTest {
             visits[0] = 0;
             plan.batch((pos, index, write) -> {
                 visits[0]++;
-                if (index == BEAM_PATH) {
+                if (index < 0) {
                     assertNotEquals(Phase.PLACE, plan.phase());
+                    assertEquals(walkway.contains(pos) ? WALKWAY_PATH : BEAM_PATH, index);
                     assertTrue((plan.phase() == Phase.SCAN ? scanned : verified).add(pos));
                 } else {
-                    assertEquals(CENTER.offset(layout.x(index), layout.y(index), layout.z(index)), pos);
+                    assertEquals(world(layout, index), pos);
                     if (write) {
                         assertEquals(paths, scanned);
                         if (index == layout.anchorIndex()) {
                             assertEquals(Phase.VERIFY, plan.phase());
                             assertEquals(CENTER.offset(layout.anchor()), pos);
                             assertEquals(paths, verified);
-                            assertEquals(layout.size() - 1, plan.placed());
+                            assertEquals(layout.buildSize(), plan.placed());
                         } else {
                             assertEquals(Phase.PLACE, plan.phase());
                         }
@@ -80,9 +89,82 @@ class HelioliftCommandsTest {
         }
         assertTrue(plan.complete());
         assertEquals(0, plan.existing());
-        assertEquals(layout.size(), live.cardinality());
-        assertEquals(layout.size(), plan.placed());
+        assertEquals(layout.buildSize() + 1, live.cardinality());
+        assertEquals(layout.buildSize() + 1, plan.placed());
         assertEquals(CENTER.offset(layout.anchor()), plan.position());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Tier.class)
+    void aLegacyStationNeedsOnlyThePlatformAndControllerAndRepeatingBuildIsIdempotent(Tier tier) {
+        var layout = HelioliftLayout.of(tier);
+        int east = switch (tier) {
+            case STANDARD -> 62;
+            case AB -> 75;
+            case O -> 88;
+        };
+        assertEquals(new BlockPos(east, 0, 0), layout.controller());
+        assertEquals(layout.size() + 43, layout.buildSize());
+        var live = new BitSet();
+        live.set(0, layout.size());
+        var check = new HelioliftConstruction(layout, CENTER, false);
+        run(check, (pos, index, write) -> {
+            assertFalse(write);
+            return cell(live, index, false);
+        });
+        assertEquals(layout.size(), check.existing());
+        assertEquals(layout.buildSize() + 1 + layout.walkway().size()
+                + layout.beams().stream().mapToInt(b -> b.path().size()).sum(), check.total());
+        for (int missing : List.of(layout.buildSize() - layout.size() + 1, 0)) {
+            var build = new HelioliftConstruction(layout, CENTER, true);
+            run(build, (pos, index, write) -> {
+                if (write) {
+                    assertTrue(index >= layout.size());
+                    if (index == layout.buildSize()) assertEquals(CENTER.offset(east, 0, 0), pos);
+                    else assertEquals(index, layout.findBuild(pos.subtract(CENTER)));
+                }
+                return cell(live, index, write);
+            });
+            assertTrue(build.complete());
+            assertEquals(layout.buildSize() + 1 - missing, build.existing());
+            assertEquals(missing, build.placed());
+        }
+    }
+
+    @Test
+    void occupiedOrProtectedPlatformOrControllerStopsBeforeAnyShellWrite() {
+        var layout = HelioliftLayout.of(Tier.STANDARD);
+        for (int blocked : List.of(layout.size(), layout.buildSize())) {
+            for (Result reason : List.of(OCCUPIED, DENIED, UNLOADED)) {
+                var plan = new HelioliftConstruction(layout, CENTER, true);
+                run(plan, (pos, index, write) -> {
+                    assertFalse(write);
+                    if (index == blocked) return reason;
+                    return index < 0 ? PRESENT : AVAILABLE;
+                });
+                assertEquals(reason, plan.failure());
+                assertEquals(world(layout, blocked), plan.position());
+                assertEquals(0, plan.placed());
+            }
+        }
+    }
+
+    @Test
+    void lossOfAnExistingOrNewControllerPreventsAnchorActivation() {
+        var layout = HelioliftLayout.of(Tier.AB);
+        for (Phase phase : List.of(Phase.PLACE, Phase.VERIFY)) {
+            var plan = new HelioliftConstruction(layout, CENTER, true);
+            var live = new BitSet();
+            if (phase == Phase.PLACE) live.set(layout.buildSize());
+            run(plan, (pos, index, write) -> {
+                if (index == layout.buildSize() && plan.phase() == phase) live.clear(index);
+                return cell(live, index, write);
+            });
+            assertEquals(CHANGED, plan.failure());
+            assertEquals(world(layout, layout.buildSize()), plan.position());
+            assertFalse(live.get(layout.anchorIndex()));
+            assertFalse(live.get(layout.buildSize()));
+        }
     }
 
     @Test
@@ -112,7 +194,7 @@ class HelioliftCommandsTest {
             run(plan, (pos, index, write) -> {
                 assertFalse(write);
                 if (index == layout.anchorIndex()) return reason;
-                return index == BEAM_PATH ? PRESENT : AVAILABLE;
+                return index < 0 ? PRESENT : AVAILABLE;
             });
             assertEquals(reason, plan.failure());
             assertEquals(0, plan.placed());
@@ -135,8 +217,69 @@ class HelioliftCommandsTest {
             });
             assertEquals(PATH, plan.failure());
             assertEquals(blocked, plan.position());
-            assertEquals(obstruction == Phase.SCAN ? 0 : layout.size() - 1, plan.placed());
+            assertEquals(obstruction == Phase.SCAN ? 0 : layout.buildSize(), plan.placed());
             assertFalse(live.get(layout.anchorIndex()));
+        }
+    }
+
+    @Test
+    void bothClearancesRequirePureAirWithNoLiveOrPendingEntity() {
+        VanillaTestBootstrap.initialize();
+        for (int path : List.of(BEAM_PATH, WALKWAY_PATH)) {
+            var blocked = path == BEAM_PATH ? PATH : WALKWAY;
+            for (var air : List.of(Blocks.AIR, Blocks.CAVE_AIR, Blocks.VOID_AIR)) {
+                assertEquals(PRESENT, HelioliftCommands.clearance(path, air.defaultBlockState(), true));
+                assertEquals(blocked, HelioliftCommands.clearance(path, air.defaultBlockState(), false));
+            }
+            for (var block : List.of(Blocks.WATER, Blocks.STONE, Blocks.TALL_GRASS)) {
+                assertEquals(blocked, HelioliftCommands.clearance(path, block.defaultBlockState(), true));
+            }
+        }
+    }
+
+    @Test
+    void aBlockedUpperWalkwayStopsTheScanOrFinalActivationWithoutClearingAnything() {
+        var layout = HelioliftLayout.of(Tier.STANDARD);
+        var upper = layout.walkway().stream().max(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
+        assertTrue(upper.getY() > layout.controller().getY());
+        var blocked = CENTER.offset(upper);
+        for (Phase obstruction : List.of(Phase.SCAN, Phase.VERIFY)) {
+            var plan = new HelioliftConstruction(layout, CENTER, true);
+            var live = new BitSet();
+            run(plan, (pos, index, write) -> {
+                if (pos.equals(blocked)) {
+                    assertEquals(WALKWAY_PATH, index);
+                    assertFalse(write);
+                    if (plan.phase() == obstruction) return WALKWAY;
+                }
+                return cell(live, index, write);
+            });
+            assertEquals(WALKWAY, plan.failure());
+            assertEquals(blocked, plan.position());
+            assertEquals(obstruction == Phase.SCAN ? 0 : layout.buildSize(), plan.placed());
+            assertFalse(live.get(layout.anchorIndex()));
+        }
+    }
+
+    @Test
+    void anAnchorListenerBlockingTheWalkwayOrBeamInvalidatesTheFinalPlacement() {
+        var layout = HelioliftLayout.of(Tier.STANDARD);
+        for (var obstruction : List.of(WALKWAY, PATH)) {
+            var plan = new HelioliftConstruction(layout, CENTER, true);
+            var blocked = CENTER.offset(obstruction == WALKWAY ? layout.walkway().get(0)
+                    : layout.beams().get(0).path().get(0));
+            run(plan, (pos, index, write) -> {
+                if (index != layout.anchorIndex()) return PRESENT;
+                if (!write) return AVAILABLE;
+                return plan.recheckClearance((checkPos, checkIndex, writable) -> {
+                    assertFalse(writable);
+                    assertTrue(checkIndex < 0);
+                    return checkPos.equals(blocked) ? obstruction : PRESENT;
+                });
+            });
+            assertEquals(obstruction, plan.failure());
+            assertEquals(blocked, plan.position());
+            assertEquals(0, plan.placed());
         }
     }
 
@@ -158,6 +301,35 @@ class HelioliftCommandsTest {
     }
 
     @Test
+    void aPastedLensIsReservedForInPlaceActivationEvenWhenItsEntityNeedsRepair() {
+        var layout = HelioliftLayout.of(Tier.STANDARD);
+        for (var finalState : List.of(AVAILABLE, PRESENT, PLACED)) {
+            var plan = new HelioliftConstruction(layout, CENTER, true);
+            while (plan.phase() == Phase.SCAN && plan.failure() == null) {
+                plan.batch((pos, index, write) -> {
+                    assertEquals(Phase.SCAN, plan.phase(), "no writes before the terminal receives the scan");
+                    return index == layout.anchorIndex() ? PENDING_ANCHOR : PRESENT;
+                }, 1, () -> false);
+            }
+            assertEquals(Phase.PLACE, plan.phase());
+            var installed = plan.installed();
+            assertEquals(layout.buildSize() + 1, installed.cardinality());
+            assertEquals(layout.buildSize(), plan.existing()); // check still reports the incomplete anchor
+            installed.clear(); // a terminal must not be able to alter the no-rebuild mask
+            run(plan, (pos, index, write) -> {
+                assertFalse(write);
+                if (index != layout.anchorIndex()) return PRESENT;
+                assertTrue(plan.mayRestoreAnchor());
+                assertTrue(plan.mayPromoteAnchor());
+                return finalState;
+            });
+            assertEquals(finalState == AVAILABLE ? CHANGED : null, plan.failure());
+            assertEquals(finalState != AVAILABLE, plan.complete());
+            assertEquals(finalState == PLACED ? 1 : 0, plan.placed());
+        }
+    }
+
+    @Test
     void interruptedPlacementCanResumeWithoutRewritingAnyCompletedBlock() {
         var layout = HelioliftLayout.of(Tier.O);
         var first = new HelioliftConstruction(layout, CENTER, true);
@@ -166,17 +338,18 @@ class HelioliftCommandsTest {
         assertEquals(DENIED, first.failure());
         assertEquals(418, first.placed());
         assertEquals(418, live.cardinality());
-        for (int existing : List.of(418, layout.size())) {
+        for (int existing : List.of(418, layout.buildSize() + 1)) {
             var resume = new HelioliftConstruction(layout, CENTER, true);
             run(resume, (pos, index, write) -> cell(live, index, write));
             assertTrue(resume.complete());
             assertEquals(existing, resume.existing());
-            assertEquals(layout.size() - existing, resume.placed());
-            assertEquals(layout.size(), live.cardinality());
+            assertEquals(layout.buildSize() + 1 - existing, resume.placed());
+            assertEquals(layout.buildSize() + 1, live.cardinality());
         }
     }
 
     private static BlockPos world(HelioliftLayout layout, int index) {
+        if (index == layout.buildSize()) return CENTER.offset(layout.controller());
         return CENTER.offset(layout.x(index), layout.y(index), layout.z(index));
     }
 
@@ -211,19 +384,20 @@ class HelioliftCommandsTest {
     @Test
     void changingAVerifiedBlockInTheFinalPlacementCallbackKeepsTheOriginalFailure() {
         var layout = HelioliftLayout.of(Tier.STANDARD);
-        var plan = new HelioliftConstruction(layout, CENTER, true);
-        BlockPos first = world(layout, 0);
-        run(plan, (pos, index, write) -> {
-            if (index != layout.anchorIndex()) return PRESENT;
-            if (!write) return AVAILABLE;
-            plan.changed(first);
-            assertFalse(plan.mayRestoreAnchor());
-            return DENIED;
-        });
-        assertEquals(CHANGED, plan.failure());
-        assertEquals(first, plan.position());
-        assertEquals(0, plan.placed());
-        assertFalse(plan.complete());
+        for (BlockPos changed : List.of(world(layout, 0), world(layout, layout.size()), world(layout, layout.buildSize()))) {
+            var plan = new HelioliftConstruction(layout, CENTER, true);
+            run(plan, (pos, index, write) -> {
+                if (index != layout.anchorIndex()) return PRESENT;
+                if (!write) return AVAILABLE;
+                plan.changed(changed);
+                assertFalse(plan.mayRestoreAnchor());
+                return DENIED;
+            });
+            assertEquals(CHANGED, plan.failure());
+            assertEquals(changed, plan.position());
+            assertEquals(0, plan.placed());
+            assertFalse(plan.complete());
+        }
     }
 
     @Test
@@ -250,11 +424,16 @@ class HelioliftCommandsTest {
         for (boolean build : List.of(false, true)) {
             for (boolean missingAtScan : List.of(false, true)) {
                 var plan = new HelioliftConstruction(layout, CENTER, build);
-                int[] paths = {0}, repairs = {0};
+                int[] paths = {0}, walkway = {0}, repairs = {0};
+                boolean[] controller = {false};
                 for (int tick = 0; tick < 500 && !plan.complete(); tick++) {
                     paths[0] = 0;
+                    walkway[0] = 0;
+                    controller[0] = false;
                     plan.batch((pos, index, write) -> {
+                        if (index == layout.buildSize() && plan.phase() == Phase.VERIFY) controller[0] = true;
                         if (index == BEAM_PATH && plan.phase() == Phase.VERIFY) paths[0]++;
+                        if (index == WALKWAY_PATH && plan.phase() == Phase.VERIFY) walkway[0]++;
                         if (index != layout.anchorIndex()) {
                             assertFalse(plan.mayRestoreAnchor());
                             return PRESENT;
@@ -263,17 +442,19 @@ class HelioliftCommandsTest {
                             assertFalse(plan.mayRestoreAnchor());
                             return missingAtScan ? AVAILABLE : PRESENT;
                         }
+                        assertTrue(controller[0]);
                         assertEquals(172, paths[0]);
+                        assertEquals(layout.walkway().size(), walkway[0]);
                         assertTrue(plan.mayRestoreAnchor());
                         repairs[0]++;
                         return PRESENT;
-                    }, 1, () -> paths[0] != 0);
+                    }, 1, () -> controller[0] || paths[0] != 0);
                     assertNull(plan.failure());
                 }
                 assertTrue(plan.complete());
                 assertFalse(plan.mayRestoreAnchor());
                 assertEquals(build ? 1 : 0, repairs[0]);
-                assertEquals(layout.size() - (missingAtScan ? 1 : 0), plan.existing());
+                assertEquals(layout.buildSize() + 1 - (missingAtScan ? 1 : 0), plan.existing());
                 assertEquals(0, plan.placed());
             }
         }

@@ -19,6 +19,7 @@ import com.dishanhai.gt_shanhai.api.ae.DShanhaiVirtualCellSavedData;
 import com.dishanhai.gt_shanhai.common.item.SuperDiskArrayInventory;
 import com.dishanhai.gt_shanhai.common.item.SuperDiskArrayItem;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalAeBinding.Context;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMaterials;
 import com.dishanhai.gt_shanhai.config.DShanhaiConfig;
 
 import net.minecraft.server.MinecraftServer;
@@ -150,8 +151,13 @@ public final class ShanhaiTerminalMaterialService {
         Map<AEItemKey, Long> required = new LinkedHashMap<>();
         Map<AEItemKey, ItemStack> representatives = new LinkedHashMap<>();
         Map<AEFluidKey, Long> requiredFluids = new LinkedHashMap<>();
+        var panels = HelioliftMaterials.isController(plan.machineId()) ? new HelioliftMaterials(state -> {
+            var panel = HelioliftMaterials.panelStack(state);
+            return panel.isEmpty() ? 0L : saturatedAdd(countPlayer(player, panel), countAe(ae, panel));
+        }) : null;
         for (ShanhaiStructurePlan.Entry entry : plan.entries()) {
             if (entry.requiresMaterial()) {
+                if (panels != null && panels.useRecoveredPanel(entry.desiredState())) continue;
                 AEItemKey itemKey = AEItemKey.of(entry.desired());
                 if (itemKey == null) continue;
                 required.merge(itemKey, 1L, ShanhaiTerminalMaterialService::saturatedAdd);
@@ -178,10 +184,11 @@ public final class ShanhaiTerminalMaterialService {
 
     public List<RequestTarget> requestableShortages(ShanhaiStructurePlan plan, ServerPlayer player, Context ae) {
         Map<AEKey, RequestTarget> result = new LinkedHashMap<>();
+        boolean exact = HelioliftMaterials.isController(plan.machineId());
         for (Map.Entry<AEKey, Long> shortage : shortages(plan, player, ae).entrySet()) {
             AEKey requestKey;
             if (shortage.getKey() instanceof AEItemKey itemKey) {
-                requestKey = resolveCraftingKey(ae, itemKey.toStack());
+                requestKey = exact ? itemKey : resolveCraftingKey(ae, itemKey.toStack());
                 if (requestKey == null) requestKey = shortage.getKey();
             } else if (shortage.getKey() instanceof AEFluidKey) {
                 requestKey = shortage.getKey();

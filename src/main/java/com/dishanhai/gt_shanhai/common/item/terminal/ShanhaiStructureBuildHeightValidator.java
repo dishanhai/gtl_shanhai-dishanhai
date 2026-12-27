@@ -32,7 +32,7 @@ public final class ShanhaiStructureBuildHeightValidator {
                 effectiveMaxBuildHeight(worldMaxBuildHeight));
     }
 
-    static int effectiveMaxBuildHeight(int worldMaxBuildHeight) {
+    public static int effectiveMaxBuildHeight(int worldMaxBuildHeight) {
         return Math.min(worldMaxBuildHeight, GTCEU_MAX_BUILD_HEIGHT);
     }
 

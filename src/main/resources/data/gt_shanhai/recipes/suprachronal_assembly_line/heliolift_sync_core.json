@@ -1,0 +1,32 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 14 },
+  "duration": 2400,
+  "tickInputs": { "eu": [{ "content": 2147483647 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtlcore:spacetimebendingcore"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtlcore:ultimate_stellar_containment_casing"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtlcore:max_sensor"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtlcore:max_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtlcore:max_field_generator"}}},
+      {"content":{"type":"gtceu:sized","count":32,"ingredient":{"item":"gtceu:gravitation_engine_unit"}}},
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"gtceu:normal_optical_pipe"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":1024000,"value":[{"fluid":"gtceu:spatialfluid"}]}},
+      {"content":{"amount":1024000,"value":[{"fluid":"gtceu:temporalfluid"}]}},
+      {"content":{"amount":294912,"value":[{"fluid":"gtceu:spacetime"}]}},
+      {"content":{"amount":147456,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_sync_core"}}}]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/heliolift_sync_core",
+    "defaultEnabled": true
+  }]
+}

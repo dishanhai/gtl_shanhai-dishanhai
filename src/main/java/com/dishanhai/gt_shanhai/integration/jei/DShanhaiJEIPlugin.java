@@ -7,6 +7,9 @@ import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.registration.IExtraIngredientRegistration;
+import mezz.jei.api.registration.IRecipeCatalystRegistration;
+import mezz.jei.api.registration.IRecipeCategoryRegistration;
+import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -16,10 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * 山海 JEI 插件 — 自动注册包物品到 JEI 显示。
- * 从 DShanhaiPackRegistry 读取所有已注册的包，作为物品显示在 JEI 中。
- */
+/** JEI entry point for SDA packs and the read-only Heliolift catalogue. */
 @JeiPlugin
 public class DShanhaiJEIPlugin implements IModPlugin {
 
@@ -28,6 +28,21 @@ public class DShanhaiJEIPlugin implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
         return UID;
+    }
+
+    @Override
+    public void registerCategories(IRecipeCategoryRegistration registration) {
+        HelioliftJeiCategory.registerCategories(registration);
+    }
+
+    @Override
+    public void registerRecipes(IRecipeRegistration registration) {
+        HelioliftJeiCategory.registerRecipes(registration);
+    }
+
+    @Override
+    public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        HelioliftJeiCategory.registerCatalysts(registration);
     }
 
     @Override

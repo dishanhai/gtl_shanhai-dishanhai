@@ -1,0 +1,28 @@
+{
+  "type": "gtceu:precision_assembler",
+  "data": { "euTier": 12 },
+  "duration": 400,
+  "tickInputs": { "eu": [{ "content": 125829120 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtlcore:infinity_glass"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:uxv_sensor"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:uxv_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:quantum_eye"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":9216,"value":[{"fluid":"gtceu:crystalmatrix"}]}},
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:mutated_living_solder"}]}},
+      {"content":{"amount":64000,"value":[{"fluid":"gtceu:uu_matter"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_matrix"}}}]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:precision_assembler/heliolift_matrix",
+    "defaultEnabled": true
+  }]
+}

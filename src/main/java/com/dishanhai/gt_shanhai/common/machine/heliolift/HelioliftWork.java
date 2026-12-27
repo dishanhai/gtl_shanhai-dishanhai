@@ -31,7 +31,8 @@ final class HelioliftWork {
     /** Only the outward face of the registered receiver is a valid wired route. */
     static Computation optical(ServerLevel level, Station station, ServerPlayer owner) {
         var a = station.account;
-        if (a.getUnlocked() <= a.getPrice().getBeams() || a.getMode() == Mode.UPGRADE) return null;
+        if (a.getMode() == Mode.UPGRADE || station.industry.selected() < 0 &&
+                a.getUnlocked() <= a.getPrice().getBeams()) return null;
         var contact = station.site.ports.get(Port.COMPUTER);
         var adapter = HelioliftCoupler.find(level, contact);
         var pos = contact.above();
@@ -64,7 +65,7 @@ final class HelioliftWork {
     static long advance(HelioliftStore store, Station s, long step, int mask, Computation source,
                         EnumSet<Limit> limits) {
         var a = s.account;
-        if (!store.authorizes(s) || s.exchange.busy()
+        if (!store.authorizes(s) || s.exchange.busy() || s.industry.selected() >= 0
                 || a.getMode() == Mode.PAUSED || mask == 0 || step <= a.getLastStep()) return 0;
         boolean building = a.getMode() == Mode.UPGRADE;
         boolean capped = !building && a.getCap() == 0;
@@ -102,7 +103,7 @@ final class HelioliftWork {
 
     /** During explicit return, push unused EU to a compatible load without exceeding its voltage or current. */
     static void returnEnergy(HelioliftStore store, ServerLevel level, Station station, ServerPlayer owner) {
-        if (!station.refund || station.account.balance(EU) <= 0 || station.exchange.busy()) return;
+        if (!HelioliftPorts.classicRefund(station) || station.account.balance(EU) <= 0) return;
         var contact = station.site.ports.get(Port.ENERGY);
         var port = HelioliftCoupler.find(level, contact);
         var pos = contact.east();
@@ -115,7 +116,7 @@ final class HelioliftWork {
     }
 
     static void returnEnergy(HelioliftStore store, Station station, IEnergyContainer sink) {
-        if (!station.refund || station.account.getMode() != Mode.PAUSED || !sink.inputsEnergy(Direction.WEST)) return;
+        if (!HelioliftPorts.classicRefund(station) || !sink.inputsEnergy(Direction.WEST)) return;
         long balance = station.account.balance(EU);
         long volts = Math.min(Math.min(134_217_728L, balance), sink.getInputVoltage());
         if (volts <= 0) return;

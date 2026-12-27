@@ -264,15 +264,16 @@ internal class HelioliftCanvas(
             indexY, percentWidth, button, size, p.dim, Role.FIGURE)
     }
 
-    fun sourceKey(x: Int, y: Int, w: Int, h: Int, local: Boolean, hot: Boolean, down: Boolean, focus: Boolean) {
+    fun sourceKey(x: Int, y: Int, w: Int, h: Int, local: Boolean, hot: Boolean, down: Boolean, focus: Boolean,
+                  industrial: Boolean = false) {
         val p = palette
         if (hot || down || focus) box(x, y, w, h, 3, if (down) p.recess else p.hot, if (focus) p.text else p.accent)
         else pane(x, y, w, h, 3)
         val size = d.rowSize
         val side = h - d.u(4)
         val available = w - side - d.u(10)
-        val full = production(if (local) "source.local" else "source.production")
-        val brief = production(if (local) "source.shortLocal" else "source.shortProduction")
+        val full = if (industrial) planText("title") else production(if (local) "source.local" else "source.production")
+        val brief = if (industrial) planText("short") else production(if (local) "source.shortLocal" else "source.shortProduction")
         val name = when {
             width(full, size) <= available -> full
             width(brief, size) <= available -> brief
@@ -281,13 +282,13 @@ internal class HelioliftCanvas(
         val markX = x + if (name == null) (w - side) / 2 else d.u(3)
         val mid = y + if (down) 1 else 0
         box(markX, y + (h - side) / 2, side, side, 2, p.recess, p.rim)
-        center(plain("P"), markX, mid, side, h, size, p.accent, Role.ACTION)
+        center(plain(if (industrial) "I" else "P"), markX, mid, side, h, size, p.accent, Role.ACTION)
         if (name != null) center(name, markX + side + d.u(3), mid, available, h, size, p.text)
     }
 
     enum class Kind {
         DIRECTORY, TAB, TOOL, TOGGLE, TIER, PRIMARY, STEP, CLOSE, SKY, STYLE, MOTION, SAVE, CANCEL, LOCATE, PART,
-        CHANNEL, CHECK, DRAWER, SOURCE, SECTION, ROW, VIEW
+        CHANNEL, CHECK, DRAWER, SOURCE, SECTION, ROW, VIEW, INDUSTRIAL
     }
 
     fun control(x: Int, y: Int, w: Int, h: Int, kind: Kind, icon: String?, caption: Component, fallback: Component?,

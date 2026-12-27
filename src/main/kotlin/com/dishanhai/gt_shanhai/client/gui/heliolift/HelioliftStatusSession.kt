@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift
 
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View as MachineView
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Binding
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Detail
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Query
@@ -66,6 +67,9 @@ internal class HelioliftStatusSession(
     private var lastReceivedAt: Time? = null
     private var binding: Binding? = null
     private var closed = false
+    // Only an applicable server UNAVAILABLE permits a separate, owner-authenticated machine read.
+    var canQueryMachine = false
+        private set
     var state = State.PENDING
         private set
     var detail: Detail? = null
@@ -93,7 +97,7 @@ internal class HelioliftStatusSession(
         freshSince = null
         if (next != State.STALE) lastReceivedAt = null
         statusChanged = false
-        binding = null
+        if (next != State.STALE && !canQueryMachine) binding = null
         cancel()
         changed(null)
     }
@@ -104,7 +108,25 @@ internal class HelioliftStatusSession(
     }
 
     override fun close() {
+        canQueryMachine = false
+        binding = null
         if (!closed) stop(State.LOCAL_ONLY)
+    }
+
+    /** D1 and machine frames use the same server clock. Never cross a project boundary on a mode switch. */
+    fun acceptMachine(view: MachineView): Boolean {
+        if (!canQueryMachine || wire == null || !transport.supported(wire) || !valid()) return false
+        val machine = view.machine() ?: return false
+        val target = machine.target()
+        val cursor = cursors[wire] ?: return false
+        val prior = binding
+        if (target.dimension() != dimension || target.anchor() != site.anchor() || view.tier() != site.layout().tier() ||
+            cursor.session != null && cursor.session != target.serverSession() || cursor.frame >= machine.frame() ||
+            prior != null && (prior.project() != target.project() || prior.generation() != target.generation() ||
+                prior.system() != view.system() || prior.connection() != machine.connection())) return false
+        cursor.session = target.serverSession()
+        cursor.frame = machine.frame()
+        return true
     }
 
     /** Called before rendering, input, narration and receive. Only a client tick can initiate a request. */
@@ -138,11 +160,15 @@ internal class HelioliftStatusSession(
         pending = null
         sentAt = null
         // Negative answers carry no frame. An applicable denial always retracts the entire display.
-        val next = status.detail() ?: return stop(when (status.view()) {
-            HelioliftStatus.View.RESTRICTED -> State.RESTRICTED
-            HelioliftStatus.View.QUARANTINED -> State.QUARANTINED
-            else -> State.UNAVAILABLE
-        })
+        val next = status.detail()
+        if (next == null) {
+            canQueryMachine = status.view() == HelioliftStatus.View.UNAVAILABLE && freshSince?.expired(now) == false
+            return stop(when (status.view()) {
+                HelioliftStatus.View.RESTRICTED -> State.RESTRICTED
+                HelioliftStatus.View.QUARANTINED -> State.QUARANTINED
+                else -> State.UNAVAILABLE
+            })
+        }
         if (freshSince?.expired(now) == true) return clear(State.STALE)
         val cursor = cursors.getValue(from)
         if (cursor.session != null && cursor.session != next.serverSession()) {

@@ -15,13 +15,17 @@ import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalAeBinding;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalCraftingManager;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalMaterialService;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalReport;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftCommands;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
 import com.dishanhai.gt_shanhai.network.ShanhaiTerminalReportPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiStructureHighlightPacket;
 import com.gregtechceu.gtceu.api.item.component.IAddInformation;
 import com.gregtechceu.gtceu.api.item.component.IInteractionItem;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
+import com.gregtechceu.gtceu.common.data.GTItems;
 
+import net.minecraft.commands.CommandRuntimeException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
@@ -43,6 +47,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import org.jetbrains.annotations.Nullable;
+import org.gtlcore.gtlcore.common.data.GTLItems;
 
 public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, IAddInformation {
 
@@ -95,7 +100,14 @@ public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, 
         ShanhaiTerminalAeBinding.Context ae = resolveAeContext(serverPlayer, terminal);
         ShanhaiStructurePlan plan;
         try {
-            plan = scanPlan(serverPlayer, terminal, context.getClickedPos(), ae);
+            var machine = MetaMachine.getMachine(level, context.getClickedPos());
+            if (machine instanceof HelioliftControllerMachine heliolift) {
+                return useHeliolift(serverPlayer, heliolift, terminal, ae);
+            }
+            plan = scanPlan(serverPlayer, terminal, machine, ae);
+        } catch (CommandRuntimeException e) {
+            serverPlayer.sendSystemMessage(e.getComponent());
+            return InteractionResult.FAIL;
         } catch (RuntimeException e) {
             serverPlayer.sendSystemMessage(Component.literal("§c[山海终端] 结构读取失败: " + e.getMessage()));
             return InteractionResult.FAIL;
@@ -184,10 +196,62 @@ public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, 
         return result.success() ? InteractionResult.SUCCESS : InteractionResult.FAIL;
     }
 
+    private InteractionResult useHeliolift(ServerPlayer player, HelioliftControllerMachine machine, ItemStack terminal,
+                                          ShanhaiTerminalAeBinding.Context ae) {
+        if (ShanhaiUltimateTerminalConfig.isDismantleMode(terminal)) {
+            ShanhaiTerminalCraftingManager.clear(terminal);
+            player.sendSystemMessage(Component.translatable("gt_shanhai.heliolift.terminal.recover"));
+            return InteractionResult.FAIL;
+        }
+        if (!player.isCreative() && !player.isShiftKeyDown() && ae != null
+                && ShanhaiUltimateTerminalConfig.isOrderMode(terminal)) {
+            // Use the builder's permission, collision and chunk checks before either click of an AE order.
+            boolean started = HelioliftCommands.buildFromTerminal(player, machine, terminal, existing -> {
+                var current = resolveAeContext(player, terminal);
+                if (current == null || current.grid() != ae.grid() || current.host() != ae.host()) {
+                    player.sendSystemMessage(Component.translatable("gt_shanhai.heliolift.terminal.ae_changed"));
+                    return false;
+                }
+                try {
+                    var plan = ShanhaiStructurePlanner.scanHeliolift(machine, existing);
+                    if (ShanhaiTerminalCraftingManager.confirmSubmit(player, terminal, plan, current)) return false;
+                    if (materials.shortages(plan, player, current).isEmpty()) return true;
+                    // A partial build would invalidate the fingerprint before confirmation.
+                    if (!ShanhaiTerminalCraftingManager.begin(player, terminal, plan, current, materials)) {
+                        player.sendSystemMessage(Component.translatable("gui.gt_shanhai.ultimate_terminal.flow_build"));
+                    }
+                } catch (CommandRuntimeException e) {
+                    player.sendSystemMessage(e.getComponent());
+                }
+                return false;
+            });
+            return started ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+        }
+        return buildHeliolift(player, machine, terminal);
+    }
+
+    /** GT's BlockPattern.autoBuild does not carry a hand. Never borrow a second tool's AE binding. */
+    public InteractionResult buildHeliolift(ServerPlayer player, HelioliftControllerMachine machine) {
+        for (var hand : InteractionHand.values()) {
+            ItemStack held = player.getItemInHand(hand);
+            if (held.is(GTItems.TERMINAL.get())) return buildHeliolift(player, machine, held);
+        }
+        return InteractionResult.FAIL;
+    }
+
+    public InteractionResult buildHeliolift(ServerPlayer player, HelioliftControllerMachine machine, ItemStack tool) {
+        if (tool.is(GTLItems.ULTIMATE_TERMINAL.get()) && tool.hasTag() && tool.getTag().getBoolean("DismantleMode")) {
+            player.sendSystemMessage(Component.translatable("gt_shanhai.heliolift.terminal.recover"));
+            return InteractionResult.FAIL;
+        }
+        return HelioliftCommands.buildFromTerminal(player, machine, tool)
+                ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+    }
+
     public boolean scanOnly(ServerPlayer player, ItemStack terminal, BlockPos pos) {
         ShanhaiTerminalAeBinding.Context ae = resolveAeContext(player, terminal);
         try {
-            ShanhaiStructurePlan plan = scanPlan(player, terminal, pos, ae);
+            ShanhaiStructurePlan plan = scanPlan(player, terminal, MetaMachine.getMachine(player.level(), pos), ae);
             if (plan == null) return false;
             if (ShanhaiUltimateTerminalConfig.isModuleCheckMode(terminal)) {
                 reportModulePositions(player, plan);
@@ -195,15 +259,16 @@ public final class ShanhaiUltimateTerminalBehavior implements IInteractionItem, 
                 reportPlan(player, plan);
                 com.dishanhai.gt_shanhai.common.personnel.TrainingRuntime.scanned(player);
             }
+        } catch (CommandRuntimeException e) {
+            player.sendSystemMessage(e.getComponent());
         } catch (RuntimeException e) {
             player.sendSystemMessage(Component.literal("§c[山海终端] 结构读取失败: " + e.getMessage()));
         }
         return true;
     }
 
-    private ShanhaiStructurePlan scanPlan(ServerPlayer player, ItemStack terminal, BlockPos pos,
+    private ShanhaiStructurePlan scanPlan(ServerPlayer player, ItemStack terminal, MetaMachine machine,
                                           ShanhaiTerminalAeBinding.Context ae) {
-        MetaMachine machine = MetaMachine.getMachine(player.level(), pos);
         if (!(machine instanceof IMultiController controller)) return null;
         return ShanhaiStructurePlanner.scan(controller, terminal,
                 materials.prioritizer(player, ae));

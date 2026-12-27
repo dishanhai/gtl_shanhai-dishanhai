@@ -26,10 +26,13 @@ final class HelioliftStatusChecks {
                 && b.revision() <= HelioliftLedger.LIMIT);
         check(HelioliftLedger.key(b.system()) && HelioliftLedger.key(b.star())
                 && HelioliftLedger.tier(b.spectrum()) == b.tier());
+        var layout = p.getLayout();
         check(b.dimension().toString().length() <= 256 && !b.dimension().getPath().isEmpty()
                 && HelioliftSite.packable(b.center(), b.tier())
-                && b.anchor().equals(b.center().offset(p.getLayout().anchor()))
-                && p.getLayout().find(query.origin().subtract(b.center())) >= 0);
+                && b.anchor().equals(b.center().offset(layout.anchor())));
+        // Only the controller can originate D1 outside the original HLL1 parts.
+        var offset = query.origin().subtract(b.center());
+        check(offset.equals(layout.controller()) || layout.find(offset) >= 0);
         check(t.issued() == p.getQuota() && t.free() >= 0 && t.active() >= 0 && t.completed() >= 0 && t.lost() >= 0
                 && t.issued() == (long) t.free() + t.active() + t.completed() + t.lost());
         check(t.doneHere() >= 0 && t.doneHere() <= t.completed() && t.lostHere() >= 0 && t.lostHere() <= t.lost()

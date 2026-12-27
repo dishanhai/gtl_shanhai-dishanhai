@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift;
 
 import com.dishanhai.gt_shanhai.api.pack.TextAssetPack;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +61,29 @@ class HelioliftTerminalLabelsTest {
     }
 
     @Test
+    void everyWriteHasAnExplicitLabelAndEveryInvoiceUsesTheExpectedArguments() throws IOException {
+        for (String locale : List.of("zh_cn", "zh_tw", "en_us")) {
+            var ui = labels(locale);
+            assertEquals(List.of(), ui.get("production.source.refresh"));
+            for (var action : Action.values()) {
+                if (action == Action.VIEW) continue;
+                String key = "industrial." + (action.extended() ? "control." : "") + "action." + action.name();
+                assertEquals(List.of(), ui.get(key), locale + " " + key);
+            }
+            var counts = List.of(List.of("legacy", "retry", "resume", "pauseExport", "pauseBuild", "relink"),
+                    List.of("export", "unfinished", "classicStock"),
+                    List.of("switches", "construction", "paid", "held", "waiting", "delivered", "editCap", "cap"),
+                    List.of("limits", "editTarget", "build"), List.of("bill"));
+            var slots = new ArrayList<String>();
+            for (var group : counts) {
+                for (String key : group)
+                    assertEquals(slots, ui.get("industrial.control." + key), locale + " " + key);
+                slots.add("%" + (slots.size() + 1) + "$s");
+            }
+        }
+    }
+
+    @Test
     void readOnlyProductionSignalsAndTheirParameterCounts() throws IOException {
         var base = labels("zh_cn");
         var formats = new TreeMap<String, Integer>();
@@ -107,7 +131,8 @@ class HelioliftTerminalLabelsTest {
                 assertTrue(value.isJsonPrimitive() && value.getAsJsonPrimitive().isString(), where);
                 String text = value.getAsString();
                 assertFalse(text.isBlank() || text.contains(PREFIX) || text.contains("\uFFFD"), where);
-                if (CONTROLS.contains(key) || key.startsWith("tab.") || key.startsWith("nav.") || key.startsWith("head.")) {
+                if (CONTROLS.contains(key) || key.startsWith("tab.") || key.startsWith("nav.") || key.startsWith("head.")
+                        || key.startsWith("industrial.control.") || key.startsWith("production.industry.")) {
                     assertTrue(script.matcher(text).find(), where + " missing localized label");
                 }
                 var slots = new ArrayList<String>();

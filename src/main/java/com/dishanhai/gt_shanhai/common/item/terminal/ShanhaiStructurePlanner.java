@@ -2,23 +2,32 @@ package com.dishanhai.gt_shanhai.common.item.terminal;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.IntFunction;
 
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerPattern;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
 import com.lowdragmc.lowdraglib.utils.BlockInfo;
 
+import net.minecraft.commands.CommandRuntimeException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -51,6 +60,7 @@ public final class ShanhaiStructurePlanner {
 
     public static ShanhaiStructurePlan scan(IMultiController controller, ItemStack terminal,
                                             CandidatePriority priority) {
+        if (controller instanceof HelioliftControllerMachine machine) return scanHeliolift(machine, null);
         Level level = controller.self().getLevel();
         var orientation = controller instanceof OrbitalControllerMachine orbital ? orbital.archiveOrientation() : null;
         boolean mirrored = orientation == null && ShanhaiUltimateTerminalConfig.isMirrored(terminal);
@@ -86,6 +96,72 @@ public final class ShanhaiStructurePlanner {
         return new ShanhaiStructurePlan(
                 GlobalPos.of(level.dimension(), controller.self().getPos()),
                 machineId == null ? "" : machineId.toString(), mirrored, repeatCount, normalized);
+    }
+
+    /** A non-null snapshot comes from the batched builder's successful site checks, before ordering. */
+    public static ShanhaiStructurePlan scanHeliolift(HelioliftControllerMachine machine, BitSet existing) {
+        var level = (ServerLevel) machine.getLevel();
+        var layout = machine.layout();
+        var entries = helioliftEntries(layout, machine.getPos(), existing,
+                (pos, reason) -> readHeliolift(level, pos, reason), index -> HelioliftBlocks.state(layout, index));
+        return new ShanhaiStructurePlan(GlobalPos.of(level.dimension(), machine.getPos()),
+                machine.getDefinition().getId().toString(), false, 1, entries);
+    }
+
+    static List<ShanhaiStructurePlan.Entry> helioliftEntries(HelioliftLayout layout, BlockPos host, BitSet existing,
+                                                            BiFunction<BlockPos, String, BlockState> read,
+                                                            IntFunction<BlockState> expectedState) {
+        var center = host.subtract(layout.controller());
+        var entries = new ArrayList<ShanhaiStructurePlan.Entry>();
+        var materials = new IdentityHashMap<Block, ItemStack>();
+        requireClear(center, layout.walkway(), read, "gt_shanhai.heliolift.command.reason.walkway");
+        for (var beam : layout.beams()) {
+            requireClear(center, beam.path(), read, "gt_shanhai.heliolift.command.reason.path");
+        }
+        // Show the local wall and deck before the report's line limit. Orders retain the builder's indices.
+        int count = layout.buildSize();
+        int first = existing == null ? layout.size() : 0;
+        for (int offset = 0; offset < count; offset++) {
+            int i = (first + offset) % count;
+            var pos = center.offset(layout.x(i), layout.y(i), layout.z(i));
+            var current = read.apply(pos, "gt_shanhai.heliolift.command.reason.occupied");
+            var expected = expectedState.apply(i);
+            if (current == expected) continue;
+            // The normal lens at the pole is promoted in place after structural verification.
+            if (i == layout.anchorIndex() && current == expected.getBlock().defaultBlockState()) continue;
+            var kind = current.isAir() ? ShanhaiStructurePlan.Kind.PLACE : ShanhaiStructurePlan.Kind.BLOCKED;
+            if (existing != null && (existing.get(i) || kind == ShanhaiStructurePlan.Kind.BLOCKED)) {
+                throw new CommandRuntimeException(Component.translatable("gt_shanhai.heliolift.command.reason.changed")
+                        .append(" ").append(pos.toShortString()));
+            }
+            var wanted = materials.computeIfAbsent(expected.getBlock(), ItemStack::new);
+            entries.add(new ShanhaiStructurePlan.Entry(pos, kind, wanted, expected, ItemStack.EMPTY, current,
+                    existing == null ? List.of(wanted) : List.of(), false, false));
+        }
+        return entries;
+    }
+
+    private static void requireClear(BlockPos center, List<BlockPos> offsets,
+                                     BiFunction<BlockPos, String, BlockState> read, String reason) {
+        for (var offset : offsets) {
+            var pos = center.offset(offset);
+            if (!read.apply(pos, reason).isAir())
+                throw new CommandRuntimeException(Component.translatable(reason).append(" ").append(pos.toShortString()));
+        }
+    }
+
+    private static BlockState readHeliolift(ServerLevel level, BlockPos pos, String obstruction) {
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        if (chunk == null)
+            throw new CommandRuntimeException(Component.translatable("gt_shanhai.heliolift.command.reason.unloaded")
+                    .append(" ").append(pos.toShortString()));
+        var state = chunk.getBlockState(pos);
+        if (state.isAir() && (!(state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR))
+                || !state.getFluidState().isEmpty() || chunk.getBlockEntities().containsKey(pos)
+                || chunk.getBlockEntityNbt(pos) != null))
+            throw new CommandRuntimeException(Component.translatable(obstruction)
+                    .append(" ").append(pos.toShortString()));
+        return state;
     }
 
     private static ShanhaiStructurePlan.Entry classify(Level level, BlockPos pos,

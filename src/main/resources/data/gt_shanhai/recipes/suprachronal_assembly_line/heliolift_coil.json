@@ -1,0 +1,31 @@
+{
+  "type": "gtceu:suprachronal_assembly_line",
+  "data": { "euTier": 13 },
+  "duration": 1200,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":32,"ingredient":{"item":"gtlcore:compressed_fusion_coil_mk2"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtlcore:advanced_stellar_containment_casing"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:opv_field_generator"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:uxv_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:gravitation_engine_unit"}}},
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"gtceu:normal_optical_pipe"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":147456,"value":[{"fluid":"gtceu:infinity"}]}},
+      {"content":{"amount":147456,"value":[{"fluid":"gtceu:trinium"}]}},
+      {"content":{"amount":36864,"value":[{"fluid":"gtceu:super_mutated_living_solder"}]}},
+      {"content":{"amount":512000,"value":[{"fluid":"gtceu:liquid_helium"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_coil"}}}]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:suprachronal_assembly_line/heliolift_coil",
+    "defaultEnabled": true
+  }]
+}

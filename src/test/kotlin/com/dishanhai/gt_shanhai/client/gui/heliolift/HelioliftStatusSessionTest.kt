@@ -4,6 +4,8 @@ import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftStatusSession.Stat
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftStatusSession.Time
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineStateTest
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftObservationTest
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.*
@@ -85,6 +87,7 @@ class HelioliftStatusSessionTest {
             val s = open()
             s.check(true)
             assertEquals(State.UNAVAILABLE, s.state)
+            assertFalse(s.canQueryMachine)
             assertNull(pending)
             assertEquals(calls, canceled)
         }
@@ -227,9 +230,61 @@ class HelioliftStatusSessionTest {
         assertNull(s.detail)
         assertNull(updates.last())
         assertEquals(view.name, s.state.name)
+        assertEquals(view == View.UNAVAILABLE, s.canQueryMachine)
         time = Time(100, 5500)
         s.check(true)
         assertEquals(2, calls.size)
+    }
+
+    @Test fun fallbackCannotChangeSiteRenewAFrameOrOutliveTheWindow() = with(Wire()) {
+        val s = open()
+        fun frame(number: Long, server: UUID = data.serverSession(), project: UUID = home.project(),
+                  connection: Long = home.connection()) = HelioliftMachineStateTest.classic(
+            Target(server, project, home.generation(), home.dimension(), home.anchor()), connection,
+            number, 30, home.revision() + 20
+        )
+        s.check(true)
+        reply()
+        assertFalse(s.canQueryMachine)
+        assertFalse(s.acceptMachine(frame(6)))
+        time = Time(14, 700)
+        s.check(true)
+        reply(null, View.UNAVAILABLE)
+        assertTrue(s.canQueryMachine)
+        assertFalse(s.acceptMachine(frame(7, server = UUID.randomUUID())))
+        assertFalse(s.acceptMachine(frame(7, project = UUID.randomUUID())))
+        assertFalse(s.acceptMachine(frame(7, connection = home.connection() + 1)))
+        assertTrue(s.acceptMachine(frame(7)))
+        assertFalse(s.acceptMachine(frame(7)))
+        assertFalse(s.acceptMachine(frame(6)))
+        valid = false
+        assertFalse(s.acceptMachine(frame(8)))
+        valid = true
+        s.close()
+        assertFalse(s.canQueryMachine)
+        assertFalse(s.acceptMachine(frame(8)))
+        val reopened = open()
+        time = Time(29, 1450)
+        reopened.check(true)
+        reply(data.frame(7))
+        assertNull(reopened.detail)
+    }
+
+    @Test fun expiryDoesNotAllowRebindingOnTheNextClassicRead() = with(Wire()) {
+        val s = open()
+        s.check(true)
+        reply()
+        time = Time(41, 2001)
+        s.check(true)
+        assertEquals(State.STALE, s.state)
+        val next = with(home) {
+            Binding(dimension(), tier(), center(), anchor(), system(), star(), spectrum(),
+                UUID.randomUUID(), generation(), connection(), revision() + 1)
+        }
+        reply(data.frame(4, station = next))
+        assertNull(s.detail)
+        assertEquals(State.UNAVAILABLE, s.state)
+        assertFalse(s.canQueryMachine)
     }
 
     @Test fun revokeOnLocalLossBeforeDeliveryOrRender() {
@@ -246,6 +301,7 @@ class HelioliftStatusSessionTest {
             assertNull(updates.last())
             assertNull(pending)
             assertEquals(if (local) State.UNAVAILABLE else State.LOCAL_ONLY, s.state)
+            assertFalse(s.canQueryMachine)
         }
     }
 
@@ -266,6 +322,7 @@ class HelioliftStatusSessionTest {
             reply(data.frame(frame, if (change == 5) UUID.randomUUID() else data.serverSession(), b))
             assertEquals(change == 6, s.detail != null, "identity " + change)
             assertEquals(if (change == 6) State.FRESH else State.UNAVAILABLE, s.state)
+            assertFalse(s.canQueryMachine)
         }
         with(Wire()) {
             val s = open(dim = ResourceLocation.fromNamespaceAndPath("example", "elsewhere"))

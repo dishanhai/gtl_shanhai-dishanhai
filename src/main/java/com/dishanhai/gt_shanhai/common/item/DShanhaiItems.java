@@ -116,6 +116,11 @@ public final class DShanhaiItems {
         KERR_SPACETIME_LAMINATE = registerKerrComponent("kerr_spacetime_laminate");
         KERR_FRACTURED_CORE = registerKerrComponent("kerr_fractured_core");
 
+        registerHelioliftComponent("heliolift_coil");
+        registerHelioliftComponent("heliolift_matrix");
+        registerHelioliftComponent("heliolift_stabilizer");
+        registerHelioliftComponent("heliolift_sync_core");
+
         // GT forbids IngotProperty and GemProperty together. Bind only the three supplied
         // forms, without enabling automatic processing chains or extra derivatives.
         var material = DShanhaiFluids.LUMENWEFT;
@@ -132,6 +137,13 @@ public final class DShanhaiItems {
 
     private static ItemEntry<ComponentItem> registerKerrComponent(String id) {
         return REGISTRATE.item(id, ComponentItem::create).model(NonNullBiConsumer.noop()).register();
+    }
+
+    private static void registerHelioliftComponent(String id) {
+        REGISTRATE.item(id, ComponentItem::create)
+                .onRegister(GTItems.attach((IAddInformation) (stack, level, lines, flag) ->
+                        lines.add(Component.translatable(stack.getDescriptionId() + ".tooltip"))))
+                .model(NonNullBiConsumer.noop()).register();
     }
 
     private DShanhaiItems() {}

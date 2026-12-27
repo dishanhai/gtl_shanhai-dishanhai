@@ -242,6 +242,7 @@ public class DShanhaiMachines {
         MILLENNIUM_RESEARCH_HATCH = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearchHatch.register();
         MILLENNIUM_PORTS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControlPanel.register();
         STAR_LIFTER = com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterControllerMachine.register();
+        com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine.register();
         MILLENNIUM_STARS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine.register();
         ASTERIA = com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaMachine.register();
         com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine.register();

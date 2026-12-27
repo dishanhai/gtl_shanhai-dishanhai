@@ -8,6 +8,9 @@ import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.Section
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftStatusSession.State
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAnchorEntity
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View as MachineView
+import com.dishanhai.gt_shanhai.network.HelioliftPlanNetwork
+import com.dishanhai.gt_shanhai.network.HelioliftStatusNetwork
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Detail
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.PortState
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurvey.Status
@@ -17,6 +20,7 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.gui.tooltip.HelioliftTooltip
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPart
@@ -42,16 +46,35 @@ import kotlin.math.roundToInt
 
 private fun preferences() = UiPreferences.configured().withTheme(ShBetterUiApi.themes().global())
 
-/** A local survey with an optional, strictly read-only observation of the original site. */
+/** Survey, read-only production observation and a separate owner-authorized industrial workbench. */
 internal class HelioliftTerminal private constructor(
-    private val world: ClientLevel, private val origin: BlockPos, material: String
+    private val world: ClientLevel, private val origin: BlockPos, material: String,
+    private val site: HelioliftSurvey.Site?, private val controller: HelioliftControllerMachine? = null
 ) : Screen(label("title")) {
     companion object {
         @JvmStatic fun open(target: BlockPos) {
             val client = Minecraft.getInstance()
             val level = client.level ?: return
             val part = level.getBlockState(target).block as? HelioliftPart ?: return
-            if (client.isRunning && client.screen == null) client.setScreen(HelioliftTerminal(level, target.immutable(), part.material()))
+            if (!client.isRunning || client.screen != null) return
+            val site = HelioliftSurvey.locate(level, target)
+            if (site != null && site.layout().findBuild(target.subtract(site.center())) >= site.layout().size()) {
+                val host = site.center().offset(site.layout().controller())
+                val chunk = level.chunkSource.getChunkNow(host.x shr 4, host.z shr 4)
+                val machine = HelioliftControllerMachine.loaded(chunk, host, site.layout())
+                if (machine != null && openController(host, machine)) return
+            }
+            client.setScreen(HelioliftTerminal(level, target.immutable(), part.material(), site))
+        }
+
+        @JvmStatic fun openController(target: BlockPos, machine: HelioliftControllerMachine): Boolean {
+            val client = Minecraft.getInstance()
+            val level = client.level ?: return false
+            if (!client.isRunning || client.screen != null) return false
+            val site = HelioliftSurvey.controllerSite(level, target, machine) ?: return false
+            client.setScreen(HelioliftTerminal(level, target.immutable(),
+                site.layout().material(site.layout().anchorIndex()), site, machine))
+            return true
         }
     }
 
@@ -77,7 +100,6 @@ internal class HelioliftTerminal private constructor(
     private var viewStarted = Util.getMillis()
     private val opened = viewStarted
     private var letters = TerminalTypography.forChaos()
-    private val site = HelioliftSurvey.locate(world, origin)
     private val installed = site?.layout()?.tier()
     private var reading = site?.let { HelioliftSurvey.read(world, it) }
     private var scan = site?.let { HelioliftSurvey.Scan(it) }
@@ -98,6 +120,7 @@ internal class HelioliftTerminal private constructor(
     private val drawer = InterruptibleAnimation(Spring.PANEL, 1f)
     private var inspecting = true
     private var tickAge = 0
+    private var sampledLocal = 0
     private var scroll = 0
     private var limit = 0
     private var pendingPage = 0
@@ -120,6 +143,9 @@ internal class HelioliftTerminal private constructor(
     private val panel = HelioliftProductionReadout()
     private var serverView = false
     private var session: HelioliftStatusSession? = null
+    private var machineReader: HelioliftPlanSession? = null
+    private var industrial: MachineView? = null
+    private var planner: HelioliftPlanner? = null
     private var firstLine = 0
     private var lineLimit = 0
     private var reveal: Action? = null
@@ -128,39 +154,100 @@ internal class HelioliftTerminal private constructor(
     private var disclosed = false
     private var released = false
     private val rowKeys = mutableListOf<Key>()
-    private val showing get() = serverView && actual && inspecting && !picker.editing && preview == null
-    private val fresh get() = showing && session?.state == HelioliftStatusSession.State.FRESH
+    private val showing get() = planner == null && serverView && actual && inspecting && !picker.editing && preview == null
+    private val fresh get() = showing && (session?.state == State.FRESH || industrial != null)
     private val sourceName get() = production(if (serverView) "source.local" else "source.production")
 
     private fun anchorAt(pos: BlockPos) =
         world.chunkSource.getChunkNow(pos.x shr 4, pos.z shr 4)?.blockEntities?.get(pos) as? HelioliftAnchorEntity
 
     /** Recheck the two clicked/anchoring cells without loading a chunk or rescanning the structure. */
-    private fun eligible(): Boolean {
+    private fun eligible() = showing && attached()
+
+    private fun attached(): Boolean {
         val client = Minecraft.getInstance()
         val player = client.player ?: return false
         val token = anchorToken ?: return false
-        if (released || !client.isRunning || !showing || client.screen !== this || client.level !== world || player !== originPlayer ||
+        if (released || !client.isRunning || client.screen !== this || client.level !== world || player !== originPlayer ||
             client.connection?.connection !== originWire || !player.isAlive || player.isSpectator ||
             origin.distToCenterSqr(player.x, player.y, player.z) > 144.0 || site == null ||
             token.isRemoved || token.level !== world || token.layout() !== site.layout() ||
             token !== anchorAt(site.anchor()) || world.getBlockState(site.anchor()) !== token.blockState) return false
         val chunk = world.chunkSource.getChunkNow(origin.x shr 4, origin.z shr 4) ?: return false
+        if (controller != null) return HelioliftControllerMachine.loaded(chunk, origin, site.layout()) === controller
         val index = site.layout().find(origin.subtract(site.center()))
         return index >= 0 && chunk.getBlockState(origin) === HelioliftBlocks.state(site.layout(), index)
     }
+
+    private fun inControlRange(): Boolean {
+        val player = originPlayer ?: return false
+        val anchor = site?.anchor() ?: return false
+        return anchor.distToCenterSqr(player.x, player.y, player.z) <= 64.0 ||
+            controller != null && origin.distToCenterSqr(player.x, player.y, player.z) <= 64.0
+    }
+
+    private fun controlAttached() = attached() && inControlRange()
 
     private fun startSession() {
         if (!showing || site == null || session != null) return
         session = HelioliftStatusSession(originWire, origin, world.dimension().location(), site,
             ::eligible, ::onSnapshot)
-        session?.check()
+        checkReadings()
         announce = true
+    }
+
+    /** P never submits controls. D1 is authoritative for classic production, including its restrictions. */
+    private fun checkReadings(poll: Boolean = false) {
+        val observer = session ?: return
+        observer.check(poll)
+        if (machineReader == null && poll && observer.canQueryMachine && eligible() && site != null &&
+            inControlRange() && HelioliftPlanNetwork.extended(originWire)) {
+            val reader = HelioliftPlanSession(site.anchor(), site.layout().tier(),
+                { session === observer && showing && controlAttached() && HelioliftStatusNetwork.supported(originWire) },
+                HelioliftPlanSession.Channel(originWire, world.dimension().location())) { _, view ->
+                onMachineSnapshot(observer, view)
+            }
+            machineReader = reader
+            reader.withdrawn = {
+                clearProduction()
+                announce = showing
+            }
+        }
+        machineReader?.check(poll)
+    }
+
+    private fun onMachineSnapshot(observer: HelioliftStatusSession, view: MachineView) {
+        if (session !== observer || !observer.acceptMachine(view)) {
+            machineReader?.close()
+            return
+        }
+        val previous = industrial
+        if (view.selected() < 0 || view.machine()?.industrial() == null) {
+            // A confirmed return to classic needs its own D1 frame. No fallback loop on denial.
+            machineReader?.close()
+            if (previous != null) {
+                endSession()
+                startSession()
+            }
+            return
+        }
+        if (previous == null || previous.revision() != view.revision() || previous.selected() != view.selected() ||
+            previous.machine()?.connection() != view.machine()?.connection()) {
+            clearProduction()
+            announce = true
+        } else if (previous.mode() != view.mode() || previous.limit() != view.limit() ||
+            previous.machine()?.industrial()?.step()?.condition() != view.machine()?.industrial()?.step()?.condition()) {
+            announce = true
+        }
+        industrial = view
+        disclosed = true
     }
 
     private fun endSession() {
         val previous = session
         session = null
+        machineReader?.close()
+        machineReader = null
         previous?.close()
         announce = false
     }
@@ -186,6 +273,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     private fun clearProduction() {
+        industrial = null
         if (disclosed) Minecraft.getInstance().narrator.clear()
         disclosed = false
         held = null
@@ -222,6 +310,29 @@ internal class HelioliftTerminal private constructor(
         refreshKeys(preferences().reducedMotion())
         focusKey(Kind.SOURCE)
         announce = true
+    }
+
+    private fun openPlanner() {
+        if (!actual || picker.editing || preview != null || planner != null || site == null) return
+        cancelDrag()
+        endSession()
+        planner = HelioliftPlanner(site.anchor(), site.layout().tier(), world.dimension().location(),
+            originWire, ::controlAttached, { triggerImmediateNarration(false) }, {
+                Minecraft.getInstance().narrator.clear()
+                letters = TerminalTypography.forChaos()
+                spoken = label("title")
+                frame?.hover = null
+                held = null
+            }) {
+            planner?.close()
+            planner = null
+            reading = HelioliftSurvey.read(world, site)
+            sampledLocal = tickAge
+            rebuildWidgets()
+            startSession()
+            focusKey(Kind.INDUSTRIAL)
+        }
+        rebuildWidgets()
     }
 
     private fun section(next: Section) {
@@ -276,7 +387,8 @@ internal class HelioliftTerminal private constructor(
 
     override fun isPauseScreen() = false
     override fun getNarrationMessage(): Component {
-        session?.check()
+        planner?.let { return it.narration() }
+        checkReadings()
         return spoken
     }
 
@@ -294,6 +406,8 @@ internal class HelioliftTerminal private constructor(
     private fun releaseResources() {
         if (released) return
         released = true
+        planner?.close()
+        planner = null
         endSession()
         serverView = false
         held = null
@@ -322,9 +436,16 @@ internal class HelioliftTerminal private constructor(
             toggleHeld = -1
         }
         tickAge++
-        session?.check(poll = focusedWindow)
+        planner?.let {
+            it.tick(focusedWindow)
+            return
+        }
+        checkReadings(poll = focusedWindow)
         if (site != null) {
-            if (tickAge % 4 == 0) reading = HelioliftSurvey.read(world, site)
+            if (tickAge % 4 == 0) {
+                reading = HelioliftSurvey.read(world, site)
+                sampledLocal = tickAge
+            }
             scan?.advance(world, 2048)
         }
         if (hasModel && orbit && !camera.dragging && !preferences().reducedMotion()) camera.turn(.002f, 0f)
@@ -425,6 +546,11 @@ internal class HelioliftTerminal private constructor(
     }
 
     private fun rescan() {
+        if (showing) {
+            endSession()
+            startSession()
+            return
+        }
         if (site == null || scanning) return
         scan = HelioliftSurvey.Scan(site)
         refreshKeys(preferences().reducedMotion())
@@ -590,7 +716,7 @@ internal class HelioliftTerminal private constructor(
             key.target?.action == target && (preview != null ||
                 key.kind == Kind.PART ||
                 key.kind == Kind.LOCATE && page == PLAN && !picker.editing ||
-                key.kind == Kind.SOURCE && actual && !picker.editing || fresh)
+                (key.kind == Kind.SOURCE || key.kind == Kind.INDUSTRIAL) && actual && !picker.editing || fresh)
     }
 
     private inner class Key(
@@ -599,7 +725,7 @@ internal class HelioliftTerminal private constructor(
         val selected: () -> Boolean, private val action: () -> Unit
     ) : AbstractButton(x, y, w, h, name) {
         private val initialX = x
-        val deferred get() = preview != null || kind == Kind.SOURCE ||
+        val deferred get() = preview != null || kind == Kind.SOURCE || kind == Kind.INDUSTRIAL ||
             kind == Kind.LOCATE || kind == Kind.PART || kind == Kind.SECTION || kind == Kind.ROW
         var target: HelioliftReadout.Target? = null
         private var sampleTier: Tier? = null
@@ -669,7 +795,10 @@ internal class HelioliftTerminal private constructor(
                     }
                     if (message != next) message = next
                 }
-                Kind.PRIMARY -> active = !rescan || !scanning
+                Kind.PRIMARY -> {
+                    if (rescan) message = if (showing) production("source.refresh") else label("rescan")
+                    active = !rescan || showing || !scanning
+                }
                 else -> Unit
             }
             if ((!visible || !active) && this@HelioliftTerminal.focused === this) {
@@ -692,6 +821,7 @@ internal class HelioliftTerminal private constructor(
             kind == Kind.TOOL && (icon == "minus" || icon == "plus") ->
                 message.copy().append(" · ").append(label("preview.fine"))
             kind == Kind.SOURCE -> production("source.switch", "P", sourceName)
+            kind == Kind.INDUSTRIAL -> planText("open")
             kind == Kind.ROW -> message
             !active && kind == Kind.TAB -> label("detached")
             kind == Kind.DIRECTORY -> label(if (active) "toggleNavigation" else "navigation")
@@ -700,7 +830,7 @@ internal class HelioliftTerminal private constructor(
             kind == Kind.MOTION -> if (active) label("sky.motionHint") else message
             kind == Kind.SAVE -> label(if (picker.failed) "sky.failed" else "sky.saveHint")
             turns -> if (!active) label("still") else message.copy().append(" · ").append(label(if (orbit) "orbitOn" else "orbitOff"))
-            rescan && scanning -> label("inProgress")
+            rescan && !showing && scanning -> label("inProgress")
             selected() -> message.copy().append(" · ").append(label("selected"))
             else -> message
         }
@@ -731,8 +861,8 @@ internal class HelioliftTerminal private constructor(
                 if (isHovered) c.hover = help()
                 return
             }
-            if (kind == Kind.SOURCE) {
-                c.sourceKey(x, y, width, height, serverView, isHovered, held?.key === this, isFocused)
+            if (kind == Kind.SOURCE || kind == Kind.INDUSTRIAL) {
+                c.sourceKey(x, y, width, height, serverView, isHovered, held?.key === this, isFocused, kind == Kind.INDUSTRIAL)
                 if (isHovered) c.hover = help()
                 return
             }
@@ -760,7 +890,7 @@ internal class HelioliftTerminal private constructor(
                 kind == Kind.CHECK || kind == Kind.DRAWER ->
                     if (desk.paired) Component.empty() else if (kind == Kind.DRAWER) label("drawer") else message
                 kind == Kind.TOGGLE || kind == Kind.TOOL || kind == Kind.CLOSE || kind == Kind.SKY -> Component.empty()
-                rescan && scanning -> label("inProgress")
+                rescan && !showing && scanning -> label("inProgress")
                 else -> message
             }
             c.control(x, y, width, height, kind, symbol, caption, fallback?.let(::plain),
@@ -786,6 +916,10 @@ internal class HelioliftTerminal private constructor(
         rowKeys.clear()
         val resized = desk.width != width || desk.height != height
         desk = HelioliftDesk(width, height, slim)
+        planner?.let {
+            it.resize(desk, font)
+            return
+        }
         pin = null
         pinnedChannel = -1
         beamHover = -1
@@ -911,7 +1045,8 @@ internal class HelioliftTerminal private constructor(
             }
             val arrowLimit = if (actual || page == PLAN)
                 (width - 2 * (d.margin + d.gap + d.button + d.pad) - 2 * gap) / 3 else width
-            val primary = minOf(buttonWidth(first), arrowLimit)
+            val primary = minOf(if (page == SITE) maxOf(buttonWidth(first), buttonWidth(production("source.refresh")))
+                else buttonWidth(first), arrowLimit)
             val next = second?.let { minOf(buttonWidth(it, page == SITE), arrowLimit) } ?: 0
             val drawerWidth = minOf(buttonWidth(label("drawer"), true), arrowLimit)
             actions = 2 * d.pad + primary + gap + (if (second == null) 0 else next + gap) + drawerWidth
@@ -937,6 +1072,7 @@ internal class HelioliftTerminal private constructor(
             }
             if (actual) {
                 val room = d.sourceWidth(actions)
+                key(Kind.INDUSTRIAL, d.margin, row, room, planText("title"), h = d.actionHeight) { openPlanner() }
                 key(Kind.SOURCE, width - d.margin - room, row, room, sourceName, h = d.actionHeight) { toggleSource() }
             }
         }
@@ -984,15 +1120,17 @@ internal class HelioliftTerminal private constructor(
         if (!actual || site == null || picker.editing) return
         val center = site.center()
         val detail = session?.detail
-        if (fresh && detail != null && page == SITE && panel.section == Section.PORTS) {
+        val machine = industrial?.machine()
+        val ports = machine?.ports() ?: detail?.ports()
+        if (fresh && ports != null && page == SITE && panel.section == Section.PORTS) {
             panel.port?.let { role ->
-                val port = detail.ports().getValue(role.name)
+                val port = ports.getValue(role.name)
                 val state = when (port.state()) {
                     PortState.UNKNOWN -> Status.UNLOADED
                     PortState.LINKED -> Status.CLEAR
                     else -> Status.BLOCKED
                 }
-                val name = HelioliftProductionReadout.portLabel(role).append(" · ")
+                val name = HelioliftProductionReadout.portLabel(role, machine != null).append(" · ")
                     .append(HelioliftProductionReadout.portStatus(port))
                 c.pin(projection.project(port.offset()), name, state)
                 return
@@ -1009,11 +1147,15 @@ internal class HelioliftTerminal private constructor(
             return
         }
         val target = current.channels()[index]
-        if (fresh && detail != null && page == PATHS && target.issue() == null) {
-            detail.sample().issues().firstOrNull { it.beam() == index }?.let {
+        if (fresh && page == PATHS && target.issue() == null) {
+            val step = machine?.industrial()?.step()
+            val issues = step?.issues() ?: detail?.sample()?.issues()
+            issues?.firstOrNull { it.beam() == index }?.let {
                 val name = production("source.server").append(" " + channelId(index) + " · ")
                     .append(production("fault." + it.fault().name))
-                c.pin(projection.path(blueprint, index, it.offset()), name, HelioliftProductionReadout.path(detail.sample(), index))
+                val state = if (detail != null) HelioliftProductionReadout.path(detail.sample(), index)
+                    else HelioliftProductionReadout.path(step, index)
+                c.pin(projection.path(blueprint, index, it.offset()), name, state)
                 return
             }
         }
@@ -1066,8 +1208,20 @@ internal class HelioliftTerminal private constructor(
 
     private fun drawServer(log: HelioliftReadout, current: HelioliftSurvey.Reading) {
         val observation = session
-        val rows = panel.rows(observation?.state ?: State.LOCAL_ONLY, observation?.detail, current, channel,
-            tickAge % 4, observation?.receivedTicks)
+        val machine = industrial
+        val age = tickAge - sampledLocal
+        val rows = if (machine != null) panel.industrialRows(machine, current, channel, age, machineReader?.ageTicks)
+        else {
+            val state = when (machineReader?.state) {
+                HelioliftPlanSession.State.LOADING -> State.PENDING
+                HelioliftPlanSession.State.TIMEOUT -> State.STALE
+                else -> observation?.state ?: State.LOCAL_ONLY
+            }
+            val classic = panel.rows(state, observation?.detail, current, channel, age, observation?.receivedTicks)
+            if (observation?.canQueryMachine == true && !inControlRange() && HelioliftPlanNetwork.extended(originWire))
+                classic + HelioliftProductionReadout.Row(production("control.RANGE"))
+            else classic
+        }
         val view = log.drawProduction(current, channel, panel.section, fresh, rows, firstLine, reveal)
         syncTargets(view)
         spoken = log.spoken
@@ -1200,7 +1354,7 @@ internal class HelioliftTerminal private constructor(
 
     override fun render(g: GuiGraphics, mx: Int, my: Int, dt: Float) {
         if (stopped(Minecraft.getInstance())) return
-        session?.check()
+        checkReadings()
         val now = Util.getMillis()
         preview?.let { return renderPreview(g, mx, my, dt, it, now) }
         val prefs = preferences()
@@ -1220,6 +1374,10 @@ internal class HelioliftTerminal private constructor(
         glass.drawScene(g, width, height, 2_304_000, 0, 100, !quiet, star.ordinal, tier.ordinal,
             now, 0, false, true) {
             art.drawSky(g, d, tier, prefs.highContrast(), skyMotion)
+        }
+        planner?.let {
+            it.render(HelioliftCanvas(g, font, letters, d, mx, my, prefs, 0f, glass), dt)
+            return
         }
         val checked = scan?.checked() ?: 0
         val layer = if (page == SITE && !quiet && checked in 1 until blueprint.size())
@@ -1246,7 +1404,7 @@ internal class HelioliftTerminal private constructor(
             if (page == PLAN && blocks) part else null, layer)
         hasModel = projection != null
         if (!hasModel) cancelDrag()
-        session?.check()
+        checkReadings()
         refreshKeys(quiet)
         val c = HelioliftCanvas(g, font, letters, d, mx, my, prefs, feedback.pageAccent(now, quiet), glass)
         val caption = sceneCaption()
@@ -1298,7 +1456,7 @@ internal class HelioliftTerminal private constructor(
     private fun release(code: Int, x: Double? = null, y: Double? = null): Boolean {
         val down = held ?: return false
         if (down.code != code) return false
-        session?.check()
+        checkReadings()
         val client = Minecraft.getInstance()
         val key = down.key
         val inside = if (x != null && y != null) key.isMouseOver(x, y) else focused === key
@@ -1314,7 +1472,8 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseClicked(x: Double, y: Double, button: Int): Boolean {
-        session?.check()
+        planner?.let { return it.click(x, y, button) }
+        checkReadings()
         held = null
         if (preview != null) keyboardBar = false
         if (!camera.dragging && button == GLFW_MOUSE_BUTTON_LEFT) {
@@ -1372,6 +1531,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseDragged(x: Double, y: Double, button: Int, dx: Double, dy: Double): Boolean {
+        planner?.let { return it.drag(x, y, button, dx, dy) }
         if (button == GLFW_MOUSE_BUTTON_LEFT && held?.code == -1) {
             if (held?.key?.isMouseOver(x, y) != true) held = null
             return true
@@ -1395,6 +1555,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseReleased(x: Double, y: Double, button: Int): Boolean {
+        planner?.let { return it.release(x, y, button) }
         if (button == GLFW_MOUSE_BUTTON_LEFT && release(-1, x, y)) return true
         if (camera.dragging && button == GLFW_MOUSE_BUTTON_LEFT) {
             val client = Minecraft.getInstance()
@@ -1413,7 +1574,8 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseScrolled(x: Double, y: Double, delta: Double): Boolean {
-        session?.check()
+        planner?.let { return it.scroll(delta) }
+        checkReadings()
         if (camera.dragging || !delta.isFinite()) return false
         if (hasModel && cameraArea(x, y)) zoom(if (hasShiftDown()) delta * .25 else delta)
         else if (preview != null) return true
@@ -1428,6 +1590,7 @@ internal class HelioliftTerminal private constructor(
     override fun keyReleased(key: Int, scanCode: Int, mods: Int): Boolean {
         if (key == GLFW_KEY_ESCAPE) cancelHeld = false
         if (key == toggleHeld) toggleHeld = -1
+        planner?.let { return it.keyUp(key) }
         if (key >= 0 && release(key)) return true
         return super.keyReleased(key, scanCode, mods)
     }
@@ -1469,7 +1632,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun resize(client: Minecraft, w: Int, h: Int) {
-        session?.check()
+        checkReadings()
         val prior = focused as? Key
         val row = prior?.target?.action
         super.resize(client, w, h)
@@ -1480,8 +1643,18 @@ internal class HelioliftTerminal private constructor(
         })
     }
 
+    override fun charTyped(codePoint: Char, modifiers: Int): Boolean =
+        planner?.typed(codePoint, modifiers) ?: super.charTyped(codePoint, modifiers)
+
     override fun keyPressed(key: Int, scanCode: Int, mods: Int): Boolean {
-        session?.check()
+        planner?.let {
+            if (key == GLFW_KEY_ESCAPE) {
+                if (cancelHeld) return true
+                cancelHeld = true
+            }
+            return it.keyDown(key, scanCode, mods)
+        }
+        checkReadings()
         if (key == held?.code && key >= 0) return true
         held = null
         // GLFW repeats go through keyPressed too. A single Escape cancels one action.
@@ -1518,6 +1691,11 @@ internal class HelioliftTerminal private constructor(
         if (key == GLFW_KEY_L && page == PLAN && !picker.editing && mods == 0) {
             toggleHeld = key
             toggleLocator()
+            return true
+        }
+        if (key == GLFW_KEY_I && actual && !picker.editing && mods == 0) {
+            toggleHeld = key
+            openPlanner()
             return true
         }
         if (key == GLFW_KEY_P && actual && !picker.editing) {

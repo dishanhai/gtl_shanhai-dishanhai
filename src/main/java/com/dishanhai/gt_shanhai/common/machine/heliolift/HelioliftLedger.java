@@ -51,20 +51,24 @@ final class HelioliftLedger {
         final HelioliftSite site;
         final HelioliftAccount account;
         final HelioliftExchange exchange;
+        final HelioliftIndustry industry;
         long connection;
         boolean export;
         boolean refund;
 
         private Station(UUID id, UUID owner, long generation, HelioliftSite site, HelioliftAccount account,
-                        HelioliftExchange exchange) {
+                        HelioliftExchange exchange, HelioliftIndustry industry) {
             this.id = id;
             this.owner = owner;
             this.generation = generation;
             this.site = site;
             this.account = account;
             this.exchange = exchange;
+            this.industry = industry;
             this.connection = generation;
         }
+
+        Mode mode() { return industry.selected() < 0 ? account.getMode() : industry.mode(); }
 
         private CompoundTag save() {
             var data = new CompoundTag();
@@ -80,6 +84,7 @@ final class HelioliftLedger {
             data.putString("Layout", account.getPrice().getFingerprint());
             data.put("Account", account.save());
             data.put("Exchange", exchange.save());
+            if (!industry.plans.isEmpty()) data.put("Industry", industry.save(account));
             return data;
         }
 
@@ -89,14 +94,17 @@ final class HelioliftLedger {
             var site = new HelioliftSite(dimension, BlockPos.of(data.getLong("Center")), star.price.getTier());
             require(star.price.getFingerprint().equals(data.getString("Layout")));
             require(site.anchor.asLong() == data.getLong("Anchor"));
-            var account = HelioliftAccount.load(star.price, data.getCompound("Account"));
+            var industry = data.contains("Industry") ? HelioliftPlanData.read(star.price, data.getCompound("Industry"))
+                    : new HelioliftIndustry(star.price);
+            var account = HelioliftAccount.load(star.price, data.getCompound("Account"), industry.started());
+            if (!industry.plans.isEmpty()) industry.check(account);
             require(account.getGrant() == star.remaining() && account.getGrant() > 0);
             var station = new Station(data.getUUID("Project"), data.getUUID("Owner"), data.getLong("Generation"),
-                    site, account, HelioliftExchange.load(data.getCompound("Exchange"), account));
+                    site, account, HelioliftExchange.load(data.getCompound("Exchange"), account), industry);
             station.connection = data.getLong("Connection");
             station.export = data.getBoolean("Export");
             station.refund = data.getBoolean("Refund");
-            require(!station.refund || account.getMode() == Mode.PAUSED);
+            require(!station.refund || station.mode() == Mode.PAUSED);
             require(station.generation > 0 && station.generation <= station.connection && station.connection <= star.revision);
             require(!station.id.equals(star.lastProject) && station.generation > star.lastGeneration);
             station.exchange.validate(station);
@@ -117,6 +125,7 @@ final class HelioliftLedger {
         private int discarded;
         private long voidCredit;
         final HelioliftHistory history = new HelioliftHistory();
+        final HelioliftIndustrialTotals industrialHistory = new HelioliftIndustrialTotals();
         private UUID lastProject;
         private long lastGeneration;
 
@@ -127,10 +136,12 @@ final class HelioliftLedger {
             this.price = HelioliftTariff.of(tier(spectrum));
         }
 
-        int remaining() { return price.getQuota() - completed - discarded; }
+        int remaining() { return price.getQuota() - completed - discarded - industrialHistory.used(); }
         int free() { return station == null ? remaining() : station.account.getFree(); }
-        int done() { return completed + (station == null ? 0 : station.account.getDone()); }
-        int lost() { return discarded + (station == null ? 0 : station.account.getLost()); }
+        int done() { return completed + industrialHistory.done +
+                (station == null ? 0 : station.account.getDone() + station.industry.totals.done); }
+        int lost() { return discarded + industrialHistory.lost +
+                (station == null ? 0 : station.account.getLost() + station.industry.totals.lost); }
         long voided() { return voidCredit; }
         boolean vacant() { return station == null && external.isEmpty(); }
         boolean current(long expected) { return revision == expected && revision < LIMIT; }
@@ -138,6 +149,7 @@ final class HelioliftLedger {
         private void archive() {
             var a = station.account;
             history.append(a);
+            industrialHistory.append(station.industry);
             completed += a.getDone();
             discarded += a.getLost();
             voidCredit += a.getCredit();
@@ -158,6 +170,7 @@ final class HelioliftLedger {
             data.putInt("Discarded", discarded);
             data.putLong("VoidCredit", voidCredit);
             data.put("History", history.save());
+            if (industrialHistory.used() > 0) data.put("IndustrialHistory", industrialHistory.save());
             data.putLong("LastGeneration", lastGeneration);
             if (lastProject != null) data.putUUID("LastProject", lastProject);
             if (station != null) data.put("Station", station.save());
@@ -205,7 +218,7 @@ final class HelioliftLedger {
     boolean bind(Star star, long expected, HelioliftSite site, UUID owner) {
         if (owner == null || !available(star, expected, site)) return false;
         var station = new Station(UUID.randomUUID(), owner, expected + 1, site,
-                new HelioliftAccount(star.price, star.remaining()), new HelioliftExchange());
+                new HelioliftAccount(star.price, star.remaining()), new HelioliftExchange(), new HelioliftIndustry(star.price));
         require(!projects.containsKey(station.id));
         star.station = station;
         star.revision++;
@@ -216,18 +229,21 @@ final class HelioliftLedger {
     boolean control(Star star, UUID owner, long expected, Control action, int value) {
         if (!enabled || star == null || star != get(star.system) || !star.current(expected)) return false;
         var s = star.station;
-        if (s == null || !s.owner.equals(owner) || s.exchange.busy()) return false;
+        if (s == null || !s.owner.equals(owner) || s.exchange.busy() || s.industry.settling) return false;
         var a = s.account;
+        var industry = s.industry;
+        boolean industrial = industry.selected() >= 0;
         switch (action) {
-            case UPGRADE -> { if (!a.upgrade(value)) return false; }
-            case RUN, DRAIN -> { if (!a.start(action == Control.DRAIN)) return false; }
-            case PAUSE -> a.pause();
+            case UPGRADE -> { if (industrial || !a.upgrade(value)) return false; }
+            case RUN -> { if (industrial || !a.start(false)) return false; }
+            case DRAIN -> { if (!(industrial ? industry.start(a, true) : a.start(true))) return false; }
+            case PAUSE -> { if (industrial) industry.pause(); else a.pause(); }
             case CAP -> {
                 if (value < 0 || value > star.price.getSlots()) return false;
                 a.limit(value);
             }
             case REFUND -> {
-                if (a.getMode() != Mode.PAUSED || (value != 0 && value != 1)) return false;
+                if (s.mode() != Mode.PAUSED || (value != 0 && value != 1)) return false;
                 s.refund = value == 1;
             }
             case EXPORT -> {
@@ -235,22 +251,22 @@ final class HelioliftLedger {
                 s.export = value == 1;
             }
             case RELINK -> {
-                if (a.getMode() != Mode.PAUSED) return false;
+                if (s.mode() != Mode.PAUSED) return false;
                 s.connection = expected + 1;
                 s.export = false;
                 s.refund = false;
             }
             case RETIRE -> {
-                if (a.getMode() != Mode.PAUSED || a.getActive() == 0) return false;
-                a.retire();
+                if (s.mode() != Mode.PAUSED || a.getActive() + industry.active() == 0) return false;
+                if (industrial) industry.retire(); else a.retire();
             }
             case UNBIND -> {
-                if (a.getMode() != Mode.PAUSED || !a.empty()) return false;
+                if (s.mode() != Mode.PAUSED || !a.empty() || !industry.empty()) return false;
                 projects.remove(s.id);
                 star.archive();
             }
         }
-        if (a.getMode() != Mode.PAUSED) s.refund = false;
+        if (s.mode() != Mode.PAUSED) s.refund = false;
         star.revision++;
         return true;
     }
@@ -297,6 +313,11 @@ final class HelioliftLedger {
             } else require(star.completed == 0 && star.discarded == 0 && star.lastGeneration == 0);
             star.history.read(t.getCompound("History"), star.price, star.revision, star.completed, star.discarded, star.voidCredit);
             require((star.lastProject == null) == (star.history.getClosed() == 0));
+            if (t.contains("IndustrialHistory")) {
+                star.industrialHistory.read(t.getCompound("IndustrialHistory"));
+                star.industrialHistory.check(star.price, star.history.getClosed(), Map.of(), 0, true);
+                require(star.lastProject != null && star.remaining() >= 0);
+            }
             if (t.contains("Station")) {
                 require(star.external.isEmpty() && ledger.projects.size() < MAX_STATIONS);
                 star.station = Station.read(star, t.getCompound("Station"));

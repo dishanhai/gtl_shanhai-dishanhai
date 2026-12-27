@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "gt_shanhai:block/heliolift/side",
+    "north": "gt_shanhai:block/heliolift/side",
+    "south": "gt_shanhai:block/heliolift/side",
+    "east": "gt_shanhai:block/heliolift/standard",
+    "west": "gt_shanhai:block/heliolift/standard",
+    "up": "gt_shanhai:block/heliolift/top",
+    "down": "gt_shanhai:block/heliolift/top"
+  }
+}

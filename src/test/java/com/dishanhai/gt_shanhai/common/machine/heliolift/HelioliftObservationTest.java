@@ -90,6 +90,23 @@ public class HelioliftObservationTest {
         assertNull(HelioliftStatusService.match(ledger, WORLD, pos.east(256), OWNER, false));
         assertTrue(HelioliftStatusService.inRange(pos, pos.getX() + 12.5, pos.getY() + .5, pos.getZ() + .5));
         assertFalse(HelioliftStatusService.inRange(pos, pos.getX() + 12.500001, pos.getY() + .5, pos.getZ() + .5));
+        var console = CENTER.offset(s.site.layout.controller());
+        assertEquals(console, s.site.controller);
+        assertSame(ledger.get("sol"), HelioliftStatusService.match(ledger, WORLD, console, OWNER, false));
+        assertNull(HelioliftStatusService.match(ledger, OTHER, console, OWNER, true));
+        assertNull(HelioliftStatusService.match(ledger, WORLD, console, other, false));
+        assertNull(HelioliftStatusService.match(ledger, WORLD, console.east().below(2), OWNER, true));
+        assertNull(HelioliftStatusService.match(ledger, WORLD, console.east(), OWNER, true));
+        assertNull(HelioliftStatusService.match(ledger, WORLD, pos.offset(0, 1, 6), OWNER, true));
+        for (var point : new BlockPos[]{console, pos}) {
+            double x = point.getX() + .5, y = point.getY() + .5, z = point.getZ() + .5;
+            assertTrue(HelioliftStatusService.inRange(point, x + 12, y, z));
+            assertFalse(HelioliftStatusService.inRange(point, x + 12.0001, y, z));
+            assertTrue(s.site.inControlRange(x + 8, y, z));
+            assertFalse(s.site.inControlRange(x + 8.0001, y, z));
+            assertFalse(s.site.inControlRange(x + 6, y + 6, z));
+        }
+        assertFalse(s.site.inControlRange(CENTER.getX() + .5, CENTER.getY() + .5, CENTER.getZ() + .5));
         assertEquals(original, ledger.save());
     }
 

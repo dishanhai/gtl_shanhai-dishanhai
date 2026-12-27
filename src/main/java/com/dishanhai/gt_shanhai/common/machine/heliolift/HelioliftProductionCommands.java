@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Control;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Star;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Station;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Port;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -21,6 +22,8 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -32,7 +35,7 @@ public final class HelioliftProductionCommands {
 
     private HelioliftProductionCommands() {}
 
-    /** Chat is the only control receipt. Neither a command acknowledgment nor a D1 frame proves pipe delivery. */
+    /** Command acknowledgments describe the control request, not the delivery of its products. */
     enum Outcome {
         PREVIEW("…"), APPLIED("✓"), UNCHANGED("="), DENIED("×"), UNCERTAIN("?");
         final String mark;
@@ -187,6 +190,40 @@ public final class HelioliftProductionCommands {
         return ports(source, star);
     }
 
+    /** Check previews and explicit confirmations alike. Only the industrial terminal can authorize fresh spending. */
+    @Nullable
+    static String restriction(Station station, Control action) {
+        var industry = station.industry;
+        if (industry.selected() >= 0) {
+            if (action == Control.RUN) return "industrial.run";
+            if (action == Control.UPGRADE) return "industrial.upgrade";
+        }
+        if (action != Control.RETIRE && action != Control.UNBIND && action != Control.UPGRADE) return null;
+        if (station.mode() != HelioliftAccount.Mode.PAUSED) return "pause";
+        if (action == Control.RETIRE && station.account.getActive() == 0 && industry.active() == 0)
+            return "industrial.idle";
+        if (action == Control.UNBIND) {
+            if (!industry.empty()) return "industrial.empty";
+            if (!station.account.empty()) return "empty";
+        }
+        return null;
+    }
+
+    static Component loss(Station station, Control action) {
+        var account = station.account;
+        var industry = station.industry;
+        if (action == Control.RETIRE) {
+            return industry.active() > 0
+                    ? text("industrial.retire", industry.active(), industry.atRisk(), industry.started(), account.getFree())
+                    : text("retire", account.getActive(), account.getWorkAtRisk());
+        }
+        if (action != Control.UNBIND) throw new IllegalArgumentException("Not a destructive station control");
+        var line = text("unbind", account.getCredit(), account.getPaidConstruction(), account.getFree());
+        // A classic station can still own saved plans, calibrations and unused stabilizer credits.
+        return line.copy().append(" ").append(text("industrial.unbind", industry.started(), industry.active(),
+                industry.calibrated().size(), industry.credit()));
+    }
+
     private static int control(CommandContext<CommandSourceStack> c, Control action, int value, boolean confirmed) {
         var source = c.getSource();
         var p = player(source);
@@ -202,8 +239,9 @@ public final class HelioliftProductionCommands {
         if (!star.current(revision(c))) return reject(source, "stale", star.revision);
         var a = station.account;
         if (station.exchange.busy()) return reject(source, "recovery");
+        var reason = restriction(station, action);
+        if (reason != null) return receipt(source, id(action), Outcome.DENIED, text(reason));
         if (!confirmed) {
-            if (a.getMode() != HelioliftAccount.Mode.PAUSED) return reject(source, "pause");
             String command = "/" + ROOT + " " + id(action) + " " + star.system + " " + star.revision;
             if (action == Control.UPGRADE) {
                 if (value <= a.getUnlocked() || value > star.price.nextLimit(a.getUnlocked())
@@ -217,21 +255,19 @@ public final class HelioliftProductionCommands {
                     if (cost > 0) say(source, "material", key.getId(), cost, Math.max(0L, cost - a.balance(key)));
                 }
                 command += " " + value;
-            } else if (action == Control.RETIRE) {
-                if (a.getActive() == 0) return reject(source, "order");
-                say(source, "retire", a.getActive(), a.getWorkAtRisk());
             } else {
-                if (!a.empty()) return reject(source, "empty");
-                say(source, "unbind", a.getCredit(), a.getPaidConstruction(), a.getFree());
+                source.sendSuccess(() -> loss(station, action), false);
             }
             String line = command + " confirm";
             return receipt(source, id(action), Outcome.PREVIEW, text("confirm", Component.literal(line).withStyle(style ->
                     style.withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, line)))));
         }
         var outcome = Outcome.after(runtime.control(p, star, revision(c), action, value), runtime.store.healthy());
-        if (outcome != Outcome.APPLIED)
-            return receipt(source, id(action), outcome, text(outcome == Outcome.UNCERTAIN ? "recovery" :
-                    action == Control.UNBIND ? "empty" : "order"));
+        if (outcome != Outcome.APPLIED) {
+            String failure = station.industry.selected() >= 0 ? "industrial.order" :
+                    action == Control.UNBIND ? "empty" : "order";
+            return receipt(source, id(action), outcome, text(outcome == Outcome.UNCERTAIN ? "recovery" : failure));
+        }
         receipt(source, id(action), outcome, summary(runtime, star));
         if (star.station == null) return 1;
         return action == Control.RELINK ? ports(source, star) : details(source, star);
@@ -263,6 +299,9 @@ public final class HelioliftProductionCommands {
 
     private static int ports(CommandSourceStack source, Star star) {
         var s = star.station;
+        boolean industrial = s.industry.selected() >= 0;
+        String prefix = industrial ? "industrial.port." : "port.";
+        if (industrial) say(source, "industrial.ports");
         for (var role : Port.values()) {
             var pos = s.site.ports.get(role);
             String key = switch (HelioliftStatusService.portState(source.getLevel(), s, role)) {
@@ -270,7 +309,7 @@ public final class HelioliftProductionCommands {
                 case LINKED -> "linked";
                 case UNLINKED, ABSENT -> "missing";
             };
-            say(source, "port", text("port." + id(role)), pos.toShortString(), text(key));
+            say(source, "port", text(prefix + id(role)), pos.toShortString(), text(key));
         }
         return 1;
     }
@@ -292,7 +331,24 @@ public final class HelioliftProductionCommands {
         return ports(source, star);
     }
 
+    /** Industrial jobs may span multiple beams and draw more than Long.MAX_VALUE EU/t. Don't project D1 here. */
+    static List<Component> industrialDetails(Star star) {
+        var s = star.station;
+        var i = s.industry;
+        var lines = new ArrayList<Component>(4);
+        lines.add(text("industrial.station", i.selected() + 1, text("mode." + id(s.mode())),
+                s.account.getUnlocked(), star.price.getSlots(), s.account.getCap(), i.active(), i.credit()));
+        lines.add(text("industrial.quota", i.started(), i.atRisk(), i.calibrated().size(), star.done(), star.lost()));
+        lines.add(text("industrial.goods", i.held(), i.pending(), toggle(s.export), toggle(s.refund)));
+        if (!i.limit().isEmpty()) lines.add(text("industrial.limit", Component.translatable(i.limit())));
+        return lines;
+    }
+
     private static int details(CommandSourceStack source, Star star) {
+        if (star.station.industry.selected() >= 0) {
+            for (var line : industrialDetails(star)) source.sendSuccess(() -> line, false);
+            return 1;
+        }
         var snapshot = HelioliftStarRegistry.lookup(source.getServer(), star.system).orElse(null);
         if (snapshot == null || snapshot.operation().isEmpty()) return reject(source, "recovery");
         var op = snapshot.operation().orElseThrow();
