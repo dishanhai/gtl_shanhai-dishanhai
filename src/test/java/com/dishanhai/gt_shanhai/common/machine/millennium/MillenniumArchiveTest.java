@@ -34,6 +34,62 @@ class MillenniumArchiveTest {
         return ledger;
     }
 
+    @Test void finalRevisionRemainsAvailableForCompletionAfterReload() {
+        long last = Long.MAX_VALUE - 1;
+        var a = seeded(new MillenniumTech(0, 12, 0, "off", last - 2, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0)));
+        assertEquals("accepted", a.apply(owner, "write", "research", "g1", last - 2));
+        assertEquals("paused", a.apply(owner, "write", "pause", "g1", last - 1));
+        a.load(save(a));
+        assertEquals("paused", a.work().state());
+        assertEquals("stale", a.apply(owner, "write", "resume", "g1", last - 1));
+        assertEquals("denied", a.apply(visitor, "write", "resume", "g1", last));
+        assertEquals("invalid", a.apply(owner, "write", "resume", "c1", last));
+        assertEquals("accepted", a.apply(owner, "write", "resume", "g1", last));
+        assertEquals("invalid", a.apply(owner, "write", "resume", "g1", last));
+        assertEquals("invalid", a.apply(owner, "write", "pause", "g1", last));
+        assertEquals(last, a.current().revision());
+        assertEquals(12L, a.current().points());
+        for (int i = 0; i < 59; i++) assertFalse(a.advance(0));
+        assertTrue(a.advance(0));
+        assertFalse(a.advance(0));
+        assertEquals(Long.MAX_VALUE, a.current().revision());
+        assertTrue(a.current().has("g1"));
+        assertEquals(0L, a.current().points());
+        assertEquals("stale", a.apply(owner, "write", "resume", "g1", last));
+    }
+
+    @Test void lastAdmissibleOrderCanRetrySupplyAndBlockedStatesWithoutWrapping() {
+        long last = Long.MAX_VALUE - 1;
+        var a = seeded(new MillenniumTech(0, 12, 0, "off", last, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0)));
+        assertEquals("invalid", a.apply(owner, "write", "research", "g1", last));
+        a = seeded(new MillenniumTech(0, 12, 0, "off", last - 1, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0)));
+        assertEquals("accepted", a.apply(owner, "write", "research", "g1", last - 1));
+        assertFalse(a.certifiedCreative(6));
+        a.hold("offline", 0, "", 0);
+        assertEquals("invalid", a.apply(owner, "write", "resume", "g1", last));
+        a.online();
+        a.hold("material", 0, MillenniumWork.materials(2).keySet().iterator().next(), 1);
+        assertEquals("invalid", a.apply(owner, "write", "pause", "g1", last));
+        assertEquals("accepted", a.apply(owner, "write", "resume", "g1", last));
+        a.hold("blocked", 0, "", 0);
+        assertEquals("accepted", a.apply(owner, "write", "resume", "g1", last));
+        assertTrue(a.work().running());
+        assertEquals(last, a.current().revision());
+    }
+
+    @Test void creativeCertificationAtLastRevisionRetainsResumableResearch() {
+        long last = Long.MAX_VALUE - 1;
+        var a = seeded(new MillenniumTech(0, 12, 0, "off", last - 2, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0)));
+        assertEquals("accepted", a.apply(owner, "write", "research", "g1", last - 2));
+        assertTrue(a.certifiedCreative(6));
+        a.load(save(a));
+        assertEquals("paused", a.work().state());
+        assertEquals("accepted", a.apply(owner, "write", "resume", "g1", last));
+        assertEquals(6, a.work().grade());
+        assertEquals(12L, a.current().points());
+        assertFalse(a.current().has("g1"));
+    }
+
     @Test void firstShellWaitsWithoutSpendingAndRetriesOnlyAnAdmittedMaterialOrder() {
         var initial = new MillenniumTech(0, 50, 0, "off", 0, new MillenniumTech.Jobs(1, 0, 0, 0, 0, 0));
         var a = seeded(initial);

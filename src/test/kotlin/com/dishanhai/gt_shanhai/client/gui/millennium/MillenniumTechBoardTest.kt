@@ -106,6 +106,20 @@ class MillenniumTechBoardTest {
     }
 
     @Test
+    fun lastRevisionOffersResumeButNeverAnotherPauseOrNewOrder() {
+        val last = Long.MAX_VALUE - 1
+        val tech = MillenniumTech(before.mask(), before.points(), before.carry(), before.profile(), last, before.jobs())
+        val pause = MillenniumProposal("pause", "c2", last, 19L)
+        assertFalse(pause.valid(sample(tech, work = order()).research()))
+        assertFalse(pause.valid(sample(tech, work = order("material")).research()))
+        assertFalse(proposal.copy(revision = last).valid(sample(tech).research()))
+        for (state in listOf("paused", "material", "blocked")) {
+            val held = sample(tech, work = order(state)).research()
+            assertTrue(pause.copy(action = "resume").valid(held))
+        }
+    }
+
+    @Test
     fun holdCommandsAreScopedToTheOwnerNodeRevisionAndJobAndResumeGetsItsOwnReceipt() {
         val pause = MillenniumProposal("pause", "c2", before.revision(), 19L)
         val resume = pause.copy(action = "resume")

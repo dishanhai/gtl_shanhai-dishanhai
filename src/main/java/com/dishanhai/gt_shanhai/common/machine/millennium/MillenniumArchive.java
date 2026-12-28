@@ -145,9 +145,12 @@ public final class MillenniumArchive {
             if ("pause".equals(action) || "resume".equals(action)) {
                 boolean pause = "pause".equals(action);
                 boolean material = work.state().equals("material");
-                if (!work.busy() || !work.node().equals(target) || current.revision() >= Long.MAX_VALUE - 1
+                if (!work.busy() || !work.node().equals(target) || revision == Long.MAX_VALUE
                         || !material && pause != (work.running() || work.state().equals("offline"))) return "invalid";
-                current = current.revised();
+                // Reserve the last increment for completion. Only retry this order, never pause it again.
+                if (revision == Long.MAX_VALUE - 1) {
+                    if (pause) return "invalid";
+                } else current = current.revised();
                 work = work.at(work.ticks(), pause ? "paused" : "running", "", 0);
                 dirty.run();
                 return pause ? "paused" : "accepted";

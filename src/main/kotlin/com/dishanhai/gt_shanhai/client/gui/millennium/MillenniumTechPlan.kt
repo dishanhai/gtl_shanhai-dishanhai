@@ -30,6 +30,7 @@ internal data class MillenniumProposal(val action: String, val target: String, v
     fun valid(record: Research): Boolean {
         val tech = record.current()
         if (tech.revision() != revision) return false
+        if (revision >= Long.MAX_VALUE - 1 && (action == "pause" || action == "research")) return false
         val work = record.work()
         if (work.busy()) return record.access() == "write" && work.id() == workId &&
             work.node() == target && (work.command() == action || work.state() == "material" && action == "pause")
