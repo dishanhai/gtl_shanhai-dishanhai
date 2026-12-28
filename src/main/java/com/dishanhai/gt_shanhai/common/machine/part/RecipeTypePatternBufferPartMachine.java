@@ -1115,8 +1115,12 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             refundSlot(internal.getItemInventory(), internal.getFluidInventory());
         }
         rebuildingWildcardPatterns = true;
+        // Drain native inputs before the parent clears their patterns. The helper
+        // also handles virtual-only slots and reserves space for overflowing counts.
+        for (var slot : internalInventory) refundWildcardSlot(slot);
         refundWildcardSlots();
-        boolean refunded = !hadCloudData || buffer.isEmpty()
+        // AE may accept only a prefix. Any remainder needs a carrier even without cloud slots.
+        boolean refunded = buffer.isEmpty()
                 || StellarCloudMaterials.deliverRefund(buffer, amounts -> {
                     enqueueStellarRecovery(level, null, amounts);
                     return true;
@@ -4019,21 +4023,32 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
     }
 
     private void restoreCloudSlots() {
+        if (!cloudRestorePending) return;
+        List<CloudSlot> reserved = new ArrayList<>();
         try {
-            restoreCloudSlotsChecked();
+            restoreCloudSlotsChecked(reserved);
         } catch (RuntimeException invalid) {
-            for (CloudSlot slot : cloudSlots.values()) {
-                configuredPatternSlots.clear(slot.slot); extendedSlotIndex.release("cloud/" + slot.key, false);
+            // refundAll scans the entire address range, including holes below a live wildcard.
+            // Only the pending NBT may own material from an aborted restore.
+            for (CloudSlot slot : reserved) {
+                int address = slot.slot - maxPatternCount;
+                extendedSlotIndex.release("cloud/" + slot.key, false);
+                if (address < extendedInternalSlots.size()) {
+                    extendedInternalSlots.set(address, createExtendedSlot(slot.slot));
+                }
+                configuredPatternSlots.clear(slot.slot);
+                cloudBySlot.remove(slot.slot, slot);
+                cloudSlots.remove(slot.key, slot);
             }
-            cloudSlots.clear(); cloudBySlot.clear(); cloudRestorePending = true;
+            cloudPatternToSlot.values().removeIf(index -> !cloudBySlot.containsKey(index));
+            cloudRestorePending = true;
             cloudPublicationDirty = true;
             cloudStatus = "gui.gt_shanhai.stellar_cloud.unavailable";
             com.dishanhai.gt_shanhai.GTDishanhaiMod.LOGGER.warn("Quarantined persisted stellar cloud slots at {}", getPos(), invalid);
         }
     }
 
-    private void restoreCloudSlotsChecked() {
-        if (!cloudRestorePending) return;
+    private void restoreCloudSlotsChecked(List<CloudSlot> reserved) {
         if (pendingCloudState.getInt("schema") > 1) {
             cloudStatus = "gui.gt_shanhai.stellar_cloud.unavailable"; return;
         }
@@ -4050,11 +4065,12 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         }
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.getCompound(i); String key = row.getString("key"); int address = row.getInt("address");
-            if (!row.hasUUID("entry") || key.isEmpty() || !extendedSlotIndex.restore("cloud/" + key, address))
-                throw new IllegalStateException("Invalid persisted stellar cloud slot");
-            ensureExtendedSlot(address);
             CloudSlot slot = new CloudSlot(key, row.getString("source"), row.getUUID("entry"), maxPatternCount + address,
                     ItemStack.of(row.getCompound("pattern")), row.getCompound("configuration"));
+            if (cloudSlots.containsKey(key) || !extendedSlotIndex.restore("cloud/" + key, address))
+                throw new IllegalStateException("Invalid persisted stellar cloud slot");
+            reserved.add(slot);
+            ensureExtendedSlot(address);
             StellarCloudPatternState paid = StellarCloudPatternState.load(row.getCompound("execution"));
             slot.generation = paid.generation();
             GTRecipe recipe = PatternRecipeTypeHelper.resolveRecipeForPattern(getLevel(),
@@ -4065,13 +4081,15 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             if (slot.pattern == null) throw new IllegalStateException("Undecodable persisted cloud execution definition");
             slot.stack = effective; slot.fingerprint = paid.fingerprint();
             getInternalSlot(slot.slot).deserializeNBT(row.getCompound("inventory"));
-            cloudSlots.put(key, slot); cloudBySlot.put(slot.slot, slot); configuredPatternSlots.set(slot.slot);
+        }
+        for (CloudSlot slot : reserved) {
+            cloudSlots.put(slot.key, slot); cloudBySlot.put(slot.slot, slot); configuredPatternSlots.set(slot.slot);
             cloudPublicationDirty = true;
         }
+        updateCloudPublication();
         // 保留來源 binding；若來源暫不可用，仍能再次序列化所有執行材料。
         pendingCloudState.remove("slots");
         cloudRestorePending = false;
-        updateCloudPublication();
     }
 
     private String cloudUnavailableStatus() {
