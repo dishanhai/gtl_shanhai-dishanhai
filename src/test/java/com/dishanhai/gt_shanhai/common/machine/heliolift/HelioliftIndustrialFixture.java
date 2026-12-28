@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRegistryTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Real star, calibration, plan actions and scheduler. Only the external ME, energy and CWU routes are simulated. */
@@ -23,9 +24,36 @@ final class HelioliftIndustrialFixture {
     final FakeLink link = new FakeLink();
 
     HelioliftIndustrialFixture(Tier tier) {
-        s = HelioliftRegistryTest.bind(ledger, tier);
+        this(tier, false);
+    }
+
+    HelioliftIndustrialFixture(Tier tier, boolean unified) {
+        if (unified) {
+            assertEquals(Tier.O, tier);
+            ledger.enabled = true;
+            assertTrue(ledger.issue("sol", "alpha", "O"));
+            assertTrue(ledger.bind(ledger.get("sol"), 0, new HelioliftSite(WORLD, CENTER, tier, true), OWNER));
+            s = ledger.get("sol").station;
+        } else {
+            s = bind(ledger, tier);
+        }
         star = ledger.get("sol");
-        HelioliftRegistryTest.install(s, star.price.getSlots());
+        if (unified) {
+            var account = s.account;
+            for (int target : HelioliftUpgrades.MILESTONES) {
+                assertTrue(ledger.control(star, OWNER, star.revision, HelioliftLedger.Control.UPGRADE, target));
+                while (account.getMode() == HelioliftAccount.Mode.UPGRADE) {
+                    fund(account);
+                    for (int i = 0; i < 20 && account.getMode() == HelioliftAccount.Mode.UPGRADE; i++)
+                        assertTrue(account.tick(account.getLastStep() + 1, s.site.all, 0, n -> false) > 0);
+                }
+                assertEquals(target, account.getUnlocked());
+                assertEquals(account.getPrice().powerBill(target), account.getPaidConstruction());
+            }
+            account.check();
+        } else {
+            install(s, star.price.getSlots());
+        }
         // The last construction packet can leave spare EU. Start each industrial test with empty legacy ports.
         for (var key : LiftSupply.values()) {
             long remaining = s.account.balance(key);

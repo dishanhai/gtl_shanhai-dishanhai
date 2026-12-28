@@ -25,10 +25,19 @@ import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.*;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff.*;
 
-/** Machine v1. Only projected after the server has independently verified the owner and station. */
+/** Machine v3. The 21 completion bits never include draft edits. A mask of -1 denotes a legacy station. */
 public record HelioliftMachineState(Target target, long connection, long frame, long sampledAt,
                                     int calibrationTarget, long paidConstruction, boolean refund,
-                                    Map<String, Long> balances, Map<String, Port> ports, @Nullable Industrial industrial) {
+                                    Map<String, Long> balances, Map<String, Port> ports, @Nullable Industrial industrial,
+                                    int branches) {
+    public HelioliftMachineState(Target target, long connection, long frame, long sampledAt, int calibrationTarget,
+                                 long paidConstruction, boolean refund, Map<String, Long> balances, Map<String, Port> ports,
+                                 @Nullable Industrial industrial) {
+        this(target, connection, frame, sampledAt, calibrationTarget, paidConstruction, refund, balances, ports,
+                industrial, -1);
+    }
+
+    public boolean unified() { return branches >= 0; }
     private static final String LIMIT_PREFIX = "gt_shanhai.heliolift.limit.";
     private static final Set<String> REASONS = Set.of("beam", "cap", "cwu", "energy", "quota", "missing", "input",
             "output", "stock", "water", "stabilizer", "coil", "matrix", "sync", "sample", "held", "site", "budget");
@@ -85,7 +94,8 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
         for (var key : LiftSupply.values()) balances.put(key.getId(), station.account.balance(key));
         return new HelioliftMachineState(target, station.connection, frame, tick, station.account.getTarget(),
                 station.account.getPaidConstruction(), station.refund, balances, ports,
-                station.industry.selected() < 0 ? null : industrial(station, tick, observation));
+                station.industry.selected() < 0 ? null : industrial(station, tick, observation),
+                station.site.unified ? HelioliftUpgrades.completed(station.industry) : -1);
     }
 
     private static Industrial industrial(Station station, long tick, @Nullable HelioliftIndustrialObservation observation) {
@@ -153,6 +163,12 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
         check(view.unlocked() >= 0 && view.unlocked() <= price.getSlots() && view.cap() >= 0
                 && view.cap() <= price.getSlots() && view.free() >= 0 && view.free() <= price.getQuota());
         check(calibrationTarget >= view.unlocked() && calibrationTarget <= price.nextLimit(view.unlocked()));
+        check(branches >= -1);
+        if (unified()) {
+            check(view.tier() == HelioliftLayout.Tier.O && HelioliftUpgrades.consistent(view.unlocked(), branches)
+                    && HelioliftLedger.Station.validUnifiedTarget(view.unlocked(), calibrationTarget));
+            for (var plan : view.plans().values()) check(HelioliftUpgrades.allowed(plan, view.unlocked(), branches));
+        } else for (var plan : view.plans().values()) check(HelioliftUpgrades.original(plan));
         check(paidConstruction >= 0 && (paidConstruction == 0 || calibrationTarget > 0)
                 && paidConstruction <= price.powerBill(calibrationTarget)
                 && view.unlocked() == Math.max(0, paidConstruction - price.getFabrication()) / SLOT_EU);
@@ -187,6 +203,8 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
             var recipe = HelioliftRecipe.find(id);
             check(calibrated.add(id) && recipe != null && recipe.family() != Family.SEPARATION
                     && recipe.minimum().ordinal() <= view.tier().ordinal());
+            check(unified() ? HelioliftUpgrades.nodeOf(recipe).available(view.unlocked(), branches)
+                    : HelioliftUpgrades.original(id));
             if (recipe.family() == Family.RING) ring = true;
         }
         if (industrial == null) {

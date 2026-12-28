@@ -45,6 +45,12 @@ void main() {
         fac *= mix(.19, 1., smoothstep(.0, .8, uLight.b-uLight.r));
         fac *= .19+1.43*pow(info.w, 3.);
     }
+    // A fully hidden beacon adds no radiance but its sprite can span 240 x 240 pixels.
+    if (fac == 0.) {
+        gl_Position = vec4(2., 2., 2., 1.);
+        gl_PointSize = 1.;
+        return;
+    }
     vLight = vec3(info.y, fac*flicker*(.70+.43*info.w), info.w);
     p += v*uScale*.022;
     gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.);

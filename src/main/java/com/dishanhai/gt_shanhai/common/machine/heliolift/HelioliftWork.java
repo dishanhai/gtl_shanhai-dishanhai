@@ -112,10 +112,10 @@ final class HelioliftWork {
         var be = HelioliftInspection.chunk(level, pos).getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
         if (be == null || be.isRemoved() || be instanceof HelioliftCoupler) return;
         var sink = be.getCapability(GTCapability.CAPABILITY_ENERGY_CONTAINER, Direction.WEST).orElse(null);
-        if (sink != null) returnEnergy(store, station, sink);
+        if (sink != null) returnEnergy(store, station, sink, be::setChanged);
     }
 
-    static void returnEnergy(HelioliftStore store, Station station, IEnergyContainer sink) {
+    static void returnEnergy(HelioliftStore store, Station station, IEnergyContainer sink, Runnable markReceiverChanged) {
         if (!HelioliftPorts.classicRefund(station) || !sink.inputsEnergy(Direction.WEST)) return;
         long balance = station.account.balance(EU);
         long volts = Math.min(Math.min(134_217_728L, balance), sink.getInputVoltage());
@@ -125,6 +125,8 @@ final class HelioliftWork {
         var ticket = store.intent(station, Flow.REFUND, EU.ordinal(), amps * volts, 0);
         long accepted = sink.acceptEnergyFromNetwork(Direction.WEST, volts, amps);
         if (accepted < 0 || accepted > amps) throw new IllegalStateException("Invalid GT energy receipt");
+        // The receiver may unload before LDLib next polls the GT energy field.
+        if (accepted > 0) markReceiverChanged.run();
         store.finish(station, ticket, accepted * volts);
     }
 }

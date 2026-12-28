@@ -69,13 +69,11 @@ public final class HelioliftIndustrialSamples {
         return new Receipts(held, refunded, snapshot(f.star, 4, obs));
     }
 
-    public static View largest() {
-        var f = new HelioliftIndustrialFixture(Tier.O);
+    static void runCatalogueBatch(HelioliftIndustrialFixture f, List<HelioliftRecipe> recipes) {
         int unlocked = f.s.account.getUnlocked();
-        // Keep real receipts for every material after replacing the initial mixed plan.
         var catalogue = new ArrayList<Order>();
         int[] used = new int[f.star.price.getRanks()];
-        for (var recipe : HelioliftRecipe.all()) {
+        for (var recipe : recipes) {
             var group = groups(Tier.O, unlocked, recipe.beams()).stream()
                     .filter(g -> (used[g.layer() - 1] & g.mask()) == 0).findFirst().orElseThrow();
             used[group.layer() - 1] |= group.mask();
@@ -83,14 +81,48 @@ public final class HelioliftIndustrialSamples {
         }
         f.start(new Plan("Catalogue", catalogue));
         for (int tick = 0; tick < DURATION; tick++) f.tick(f.s.site.all);
+    }
 
+    static void runUnifiedCatalogue(HelioliftIndustrialFixture f) {
+        assertTrue(f.s.site.unified);
+        assertEquals(64, HelioliftRecipe.all().size());
+        int completed = 0;
+        for (var node : HelioliftUpgrades.Node.values()) {
+            assertTrue(node.available(f.s.account.getUnlocked(), completed), node.name());
+            var recipes = node.recipes();
+            assertFalse(recipes.isEmpty(), node.name());
+            runCatalogueBatch(f, recipes);
+            completed |= node.bit();
+            assertEquals(completed, HelioliftUpgrades.completed(f.s.industry), node.name());
+        }
+        assertEquals(0x1f_ffff, completed);
+        assertEquals(64, f.s.industry.totals.completed.size());
+    }
+
+    public static View largest() {
+        var f = new HelioliftIndustrialFixture(Tier.O);
+        // The original 62 beams and 51 additional beams must run in separate waves on a 96-slot shell.
+        var recipes = HelioliftRecipe.all();
+        runCatalogueBatch(f, recipes.subList(0, 23));
+        runCatalogueBatch(f, recipes.subList(23, 40));
+        return fullBank(f, 2);
+    }
+
+    public static View largestUnified() {
+        var f = new HelioliftIndustrialFixture(Tier.O, true);
+        runUnifiedCatalogue(f);
+        return fullBank(f, HelioliftUpgrades.Node.values().length);
+    }
+
+    private static View fullBank(HelioliftIndustrialFixture f, int waves) {
+        int unlocked = f.s.account.getUnlocked();
         var orders = groups(Tier.O, unlocked, 1).stream()
                 .map(g -> new Order("superheavy_elements", List.of(g), Policy.PRIORITY, 0, Long.MAX_VALUE)).toList();
         for (int i = 0; i < 8; i++) assertTrue(f.act(SAVE, i, new Plan("编".repeat(24), orders)));
         assertTrue(f.act(SELECT, 7, null));
         assertTrue(f.act(RUN, -1, null));
         for (int tick = 1; tick < DURATION - 1; tick++) f.tick(f.s.site.all);
-        var result = measure(f, new HelioliftIndustrialObservation(), 2L * DURATION - 1);
+        var result = measure(f, new HelioliftIndustrialObservation(), (waves + 1L) * DURATION - 1);
         assertEquals(HelioliftIndustry.MEDIA.keySet(), result.machine().industrial().stock().keySet());
         return result;
     }

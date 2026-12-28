@@ -21,11 +21,11 @@ public final class HelioliftPlanService {
 
     public enum Action {
         VIEW, SAVE, SELECT, CLASSIC, RUN, PAUSE, DRAIN, EXPORT_ON, EXPORT_OFF, RESET,
-        CAP, UPGRADE, REFUND_ON, REFUND_OFF, RELINK;
+        CAP, UPGRADE, REFUND_ON, REFUND_OFF, RELINK, COMMISSION;
 
         public boolean extended() {
             return switch (this) {
-                case CAP, UPGRADE, REFUND_ON, REFUND_OFF, RELINK -> true;
+                case CAP, UPGRADE, REFUND_ON, REFUND_OFF, RELINK, COMMISSION -> true;
                 default -> false;
             };
         }
@@ -59,12 +59,24 @@ public final class HelioliftPlanService {
             calibrated = List.copyOf(calibrated);
         }
     }
-    public record Reply(boolean accepted, @Nullable View view, boolean uncertain) {
+    /** A short-lived invitation. Its project UUID is a challenge, never a bound project ID. */
+    public record Offer(Target target, int quota) {
+        public Offer {
+            if (target == null || quota < 1 || quota > HelioliftTariff.of(HelioliftLayout.Tier.O).getQuota())
+                throw new IllegalArgumentException("Invalid Heliolift offer");
+        }
+    }
+
+    public record Reply(boolean accepted, @Nullable View view, boolean uncertain, @Nullable Offer offer) {
         public Reply(boolean accepted, @Nullable View view) {
-            this(accepted, view, false);
+            this(accepted, view, false, null);
+        }
+        public Reply(boolean accepted, @Nullable View view, boolean uncertain) {
+            this(accepted, view, uncertain, null);
         }
         public Reply {
-            if (accepted && view == null || uncertain && (accepted || view != null))
+            if (accepted && view == null || uncertain && (accepted || view != null)
+                    || offer != null && (accepted || view != null || uncertain))
                 throw new IllegalArgumentException("Invalid Heliolift decision");
         }
     }
@@ -85,12 +97,13 @@ public final class HelioliftPlanService {
         var a = s.account;
         var state = s.industry;
         int slot = state.selected();
-        var progress = new ArrayList<Integer>(star.price.getSlots());
-        for (int i = 0; i < star.price.getSlots(); i++) progress.add(slot < 0 ? a.progress(i) : state.progress(i));
+        var price = a.getPrice();
+        var progress = new ArrayList<Integer>(price.getSlots());
+        for (int i = 0; i < price.getSlots(); i++) progress.add(slot < 0 ? a.progress(i) : state.progress(i));
         long pending = state.pending();
         if (slot < 0) for (var product : LiftProduct.values()) pending += a.pending(product);
         String limit = slot < 0 || machine != null && machine.industrial().step() == null ? "" : state.limit();
-        return new View(star.system, revision(session, star), star.price.getTier(), a.getUnlocked(), a.getCap(),
+        return new View(star.system, revision(session, star), price.getTier(), a.getUnlocked(), a.getCap(),
                 star.free(), s.export, s.mode().name(), slot, state.plans,
                 slot < 0 ? List.of() : Arrays.stream(state.counts.get(slot)).boxed().toList(),
                 progress, state.calibrated(), limit, pending, machine);
@@ -105,7 +118,9 @@ public final class HelioliftPlanService {
                                @Nullable Plan plan, boolean extended, @Nullable Target target) {
         var denied = new Reply(false, null);
         if (player == null || anchor == null || action == null || !action.valid(slot, plan)
-                || !extended && action.extended() || (extended && action != Action.VIEW) != (target != null)
+                || !extended && action != Action.VIEW || (action != Action.VIEW) != (target != null)
+                || target != null && !target.anchor().equals(anchor)
+                || action == Action.COMMISSION && revision != 0
                 || (action == Action.VIEW ? revision != -1 : revision < 0)
                 || player.isSpectator() || !player.isAlive() || player.connection == null
                 || !player.connection.isAcceptingMessages()) return denied;
@@ -114,14 +129,31 @@ public final class HelioliftPlanService {
             return denied;
         var runtime = HelioliftProduction.get(server);
         var level = player.serverLevel();
-        if (runtime == null || !runtime.live() || !runtime.ledger.enabled || level.captureBlockSnapshots
+        if (runtime == null || !runtime.live() || level.captureBlockSnapshots
                 || level.restoringBlockSnapshots || !HelioliftInspection.access(player, level, anchor)) return denied;
         var star = HelioliftStatusService.match(runtime.ledger, level.dimension().location(), anchor, player.getUUID(), false);
-        if (star == null) return denied;
+        if (action == Action.COMMISSION) {
+            if (star != null || !target.serverSession().equals(runtime.sessionId)
+                    || !target.dimension().equals(level.dimension().location())) return denied;
+            var bound = runtime.commission(player, target);
+            if (!runtime.live()) return new Reply(false, null, true);
+            if (bound == null) return denied;
+            var station = bound.station;
+            if (!runtime.ledger.online(bound) || !station.site.unified || !station.owner.equals(player.getUUID())
+                    || !station.site.anchor.equals(anchor) || !station.site.dimension.equals(target.dimension())
+                    || station.generation != target.generation() || station.id.equals(target.project()))
+                return new Reply(false, null, true);
+            return new Reply(true, view(runtime.sessionId, bound, HelioliftMachineState.project(runtime, level, bound)));
+        }
+        if (star == null && extended && action == Action.VIEW)
+            return new Reply(false, null, false, runtime.offer(player, anchor));
+        if (!runtime.ledger.online(star)) return denied;
         var s = star.station;
         if (!s.site.anchor.equals(anchor) || !runtime.near(player, s.site) || !HelioliftInspection.anchor(level, s.site)
                 || s.exchange.busy() || s.industry.settling) return denied;
         if (target != null && !target.equals(HelioliftMachineState.target(runtime, s))) return denied;
+        if (s.site.unified && (!extended || action != Action.VIEW && action != Action.PAUSE
+                && !HelioliftInspection.formed(level, player, s.site))) return denied;
         long expected = star.revision;
         boolean ok = action == Action.VIEW;
         if (!ok && revision == revision(runtime.sessionId, star)) {
@@ -159,16 +191,22 @@ public final class HelioliftPlanService {
 
     static boolean apply(HelioliftLedger ledger, Star star, UUID owner, long expected, Action action, int slot,
                          @Nullable Plan plan) {
-        if (!ledger.enabled || star == null || star != ledger.get(star.system) || !star.current(expected)
+        if (!ledger.online(star) || !star.current(expected)
                 || action == null || action == Action.VIEW || action.extended() || !action.valid(slot, plan)) return false;
         var s = star.station;
         if (s == null || !s.owner.equals(owner) || s.exchange.busy() || s.industry.settling) return false;
         var a = s.account;
         var state = s.industry;
         boolean ready = s.mode() == Mode.PAUSED && !a.getUpgrading() && a.getActive() == 0 && state.active() == 0;
+        if (action == Action.SAVE || action == Action.SELECT || action == Action.RUN && state.selected() >= 0) {
+            var proposed = action == Action.SAVE ? plan : state.plans.get(action == Action.SELECT ? slot : state.selected());
+            if (s.site.unified) {
+                if (!HelioliftUpgrades.allowed(proposed, a.getUnlocked(), HelioliftUpgrades.completed(state))) return false;
+            } else if (!HelioliftUpgrades.original(proposed)) return false;
+        }
         switch (action) {
             case SAVE -> {
-                if (!ready || !HelioliftProgram.valid(plan, star.price.getTier(), a.getUnlocked())) return false;
+                if (!ready || !HelioliftProgram.valid(plan, a.getPrice().getTier(), a.getUnlocked())) return false;
                 if (state.savePlan(slot, plan)) {
                     s.export = false;
                     s.refund = false;

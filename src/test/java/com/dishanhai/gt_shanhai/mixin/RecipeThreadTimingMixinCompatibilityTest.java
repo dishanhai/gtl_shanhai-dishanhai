@@ -55,7 +55,7 @@ class RecipeThreadTimingMixinCompatibilityTest {
         }
     }
 
-    private static ClassNode read(String name) throws Exception {
+    static ClassNode read(String name) throws Exception {
         try (var input = RecipeThreadTimingMixinCompatibilityTest.class.getClassLoader()
                 .getResourceAsStream(name + ".class")) {
             assertNotNull(input, name);
@@ -65,14 +65,14 @@ class RecipeThreadTimingMixinCompatibilityTest {
         }
     }
 
-    private static List<AnnotationNode> annotations(List<AnnotationNode> visible, List<AnnotationNode> invisible) {
+    static List<AnnotationNode> annotations(List<AnnotationNode> visible, List<AnnotationNode> invisible) {
         var result = new ArrayList<AnnotationNode>();
         if (visible != null) result.addAll(visible);
         if (invisible != null) result.addAll(invisible);
         return result;
     }
 
-    private static Object value(AnnotationNode annotation, String key) {
+    static Object value(AnnotationNode annotation, String key) {
         for (int i = 0; i < annotation.values.size(); i += 2) {
             if (key.equals(annotation.values.get(i))) return annotation.values.get(i + 1);
         }

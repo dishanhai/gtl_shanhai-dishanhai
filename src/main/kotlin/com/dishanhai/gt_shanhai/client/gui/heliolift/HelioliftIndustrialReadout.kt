@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.client.gui.heliolift
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.*
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.Section.*
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProductionReadout.Tone.*
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftEnergy
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Industrial
@@ -69,7 +70,7 @@ internal class HelioliftIndustrialReadout(
 
     // Industrial energy and computation accrue per paid slot-tick. Water is debited once per start.
     private fun energy(ticks: Long) {
-        pair("step.eu", units(power(view.tier()) * ticks.toBigInteger(), "EU"))
+        pair("step.eu", units(HelioliftEnergy.perSlot(view.tier(), machine.unified()) * ticks.toBigInteger(), "EU"))
         pair("step.cwu", units(CWU * ticks, "CWU"))
     }
 

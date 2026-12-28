@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 
+import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.BAY_PATH;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.BEAM_PATH;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.WALKWAY_PATH;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction.Result.*;
@@ -223,10 +224,106 @@ class HelioliftCommandsTest {
     }
 
     @Test
-    void bothClearancesRequirePureAirWithNoLiveOrPendingEntity() {
+    void reservedBaysAreReadOnlyAndNeverCountedAsMissingMaterials() {
+        var base = HelioliftLayout.unified();
+        var full = HelioliftLayout.expanded();
+        var plan = new HelioliftConstruction(base, CENTER, true);
+        var expected = new HashSet<BlockPos>();
+        for (int i = full.dockStart(); i < full.buildSize(); i++) expected.add(world(full, i));
+        var scanned = new HashSet<BlockPos>();
+        var verified = new HashSet<BlockPos>();
+        run(plan, (pos, index, write) -> {
+            assertFalse(write);
+            if (expected.contains(pos)) {
+                assertEquals(BAY_PATH, index);
+                assertNotEquals(Phase.PLACE, plan.phase());
+                assertTrue((plan.phase() == Phase.SCAN ? scanned : verified).add(pos));
+            }
+            return PRESENT;
+        });
+        assertTrue(plan.complete());
+        assertEquals(expected.size(), scanned.size());
+        assertEquals(expected.size(), verified.size());
+        assertEquals(expected, scanned);
+        assertEquals(expected, verified);
+        assertEquals(base.buildSize() + 1, plan.blocks());
+        assertEquals(plan.blocks(), plan.installed().cardinality());
+        assertEquals(plan.blocks(), plan.existing());
+        assertEquals(0, plan.placed());
+    }
+
+    @Test
+    void anExpansionKeyAllowsOnlyMissingBayPartsToBeBuilt() {
+        var full = HelioliftLayout.expanded();
+        var plan = new HelioliftConstruction(full, CENTER, true);
+        var live = new BitSet();
+        live.set(0, full.dockStart() + 1);
+        live.set(full.buildSize());
+        int port = full.findBuild(new BlockPos(116, 14, -27));
+        assertTrue(full.hatch(port));
+        live.set(port);
+        run(plan, (pos, index, write) -> {
+            assertNotEquals(BAY_PATH, index);
+            if (write) assertTrue(index > full.dockStart() && index < full.buildSize() && index != port);
+            return cell(live, index, write);
+        });
+        assertTrue(plan.complete());
+        assertEquals(full.buildSize() - full.dockStart() - 2, plan.placed());
+        assertEquals(plan.blocks(), live.cardinality());
+    }
+
+    @Test
+    void orphanedBayOrFluidStopsAtTheExactCellBeforeWritesOrAnchorActivation() {
         VanillaTestBootstrap.initialize();
-        for (int path : List.of(BEAM_PATH, WALKWAY_PATH)) {
-            var blocked = path == BEAM_PATH ? PATH : WALKWAY;
+        var base = HelioliftLayout.unified();
+        var full = HelioliftLayout.expanded();
+        var blocked = world(full, full.buildSize() - 1);
+        for (var phase : List.of(Phase.SCAN, Phase.VERIFY)) {
+            for (boolean build : List.of(false, true)) {
+                if (!build && phase == Phase.VERIFY) continue;
+                var plan = new HelioliftConstruction(base, CENTER, build);
+                run(plan, (pos, index, write) -> {
+                    assertFalse(write);
+                    if (pos.equals(blocked) && plan.phase() == phase) {
+                        assertEquals(BAY_PATH, index);
+                        var block = phase == Phase.SCAN ? Blocks.WATER : Blocks.BARREL;
+                        return HelioliftCommands.clearance(index, block.defaultBlockState(), false);
+                    }
+                    return index == base.anchorIndex() ? AVAILABLE : PRESENT;
+                });
+                assertEquals(OCCUPIED, plan.failure());
+                assertEquals(blocked, plan.position());
+                assertEquals(0, plan.placed());
+                assertFalse(plan.complete());
+            }
+        }
+    }
+
+    @Test
+    void anchorCallbackCannotLeaveAnObstructionInEitherReservedBay() {
+        var base = HelioliftLayout.unified();
+        for (int z : List.of(-27, 27)) {
+            var blocked = CENTER.offset(116, 14, z);
+            var plan = new HelioliftConstruction(base, CENTER, true);
+            run(plan, (pos, index, write) -> {
+                if (index != base.anchorIndex()) return PRESENT;
+                if (!write) return AVAILABLE;
+                return plan.recheckClearance((p, i, writable) -> {
+                    assertFalse(writable);
+                    return p.equals(blocked) ? OCCUPIED : PRESENT;
+                });
+            });
+            assertEquals(OCCUPIED, plan.failure());
+            assertEquals(blocked, plan.position());
+            assertEquals(0, plan.placed());
+        }
+    }
+
+    @Test
+    void allClearancesRequirePureAirWithNoLiveOrPendingEntity() {
+        VanillaTestBootstrap.initialize();
+        for (int path : List.of(BEAM_PATH, WALKWAY_PATH, BAY_PATH)) {
+            var blocked = path == BEAM_PATH ? PATH : path == WALKWAY_PATH ? WALKWAY : OCCUPIED;
             for (var air : List.of(Blocks.AIR, Blocks.CAVE_AIR, Blocks.VOID_AIR)) {
                 assertEquals(PRESENT, HelioliftCommands.clearance(path, air.defaultBlockState(), true));
                 assertEquals(blocked, HelioliftCommands.clearance(path, air.defaultBlockState(), false));

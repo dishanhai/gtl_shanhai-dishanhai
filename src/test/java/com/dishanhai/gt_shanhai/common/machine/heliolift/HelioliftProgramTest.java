@@ -5,12 +5,14 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Group;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Order;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Plan;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Policy;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades.Node;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -297,6 +299,184 @@ class HelioliftProgramTest {
         checkBatch(order, "spacetime_torrent", 12, 625);
         assertEquals(53, Math.ceilDiv(order.target(), order.groups().size()));
         assertEquals(1, order.target() % order.groups().size());
+    }
+
+    @Test
+    void unifiedPresetsFollowTheBranchGraphAndKeepStableDisplayKeys() {
+        assertEquals(-1, HelioliftProgram.presetIndex("基础粉料"));
+        assertEquals(-1, HelioliftProgram.presetIndex("My @hl/foundry"));
+        assertEquals(-1, HelioliftProgram.presetIndex(null));
+        assertTrue(HelioliftProgram.presets(Tier.STANDARD, 6, 0).isEmpty());
+        assertTrue(HelioliftProgram.presets(Tier.O, 7, 0).isEmpty());
+        assertEquals(7, Node.MAINS.size());
+        assertEquals(14, Node.SPECIALTIES.size());
+        for (int slots : HelioliftUpgrades.MILESTONES) {
+            // Exhaust the original seven bits at every milestone, not the Cartesian product with 14 side nodes.
+            for (int mask = 0; mask < 128; mask++) checkFrontier(slots, mask);
+            for (int bad : new int[]{-1, Integer.MIN_VALUE, 1 << 21, (1 << 21) | 127})
+                assertTrue(HelioliftProgram.presets(Tier.O, slots, bad).isEmpty());
+        }
+        for (var node : Node.MAINS) assertEquals(4 + node.ordinal(), HelioliftProgram.guideIndex(node));
+        var old = HelioliftProgram.presets(Tier.O, 96, 127).subList(0, 12);
+        var all = HelioliftProgram.presets(Tier.O, 96, (1 << 21) - 1);
+        assertEquals(26, all.size());
+        assertEquals(HelioliftProgram.presets(Tier.O, 96), all.subList(0, 4));
+        assertEquals(old, all.subList(0, 12));
+        assertEquals(List.of("@hl/foundry", "@hl/panels", "@hl/supplies", "@hl/trusses",
+                "@hl/seals", "@hl/cores", "@hl/torrents", "@hl/restock"),
+                old.subList(4, 12).stream().map(Plan::name).toList());
+        assertThrows(UnsupportedOperationException.class, all::clear);
+    }
+
+    private static void checkFrontier(int slots, int mask) {
+        var plans = HelioliftProgram.presets(Tier.O, slots, mask);
+        if (!HelioliftUpgrades.consistent(slots, mask)) {
+            assertTrue(plans.isEmpty());
+            return;
+        }
+        var keys = new ArrayList<Integer>();
+        for (var plan : plans) {
+            assertTrue(valid(plan, Tier.O, slots), plan.name());
+            assertTrue(HelioliftUpgrades.allowed(plan, slots, mask), plan.name());
+            int key = HelioliftProgram.presetIndex(plan.name());
+            assertTrue(key >= 0 && key < 26 && (keys.isEmpty() || keys.getLast() < key), plan.name());
+            keys.add(key);
+        }
+        for (var node : Node.values())
+            assertEquals(node.available(slots, mask), keys.contains(HelioliftProgram.guideIndex(node)), node.name());
+        assertEquals(Node.SPACETIME.finished(mask), keys.contains(11));
+    }
+
+    @Test
+    void specialtyGuidesUseStableNamesAndOneDisjointBatchOfEveryRecipeAtTheFirstLegalCapacity() {
+        int[] beams = {1, 1, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4, 8, 8};
+        int[] slots = {6, 8, 6, 8, 8, 24, 24, 24, 24, 48, 48, 48, 96, 96};
+        int starts = 0;
+        for (int i = 0; i < slots.length; i++) {
+            var node = Node.SPECIALTIES.get(i);
+            var id = node.name().toLowerCase(java.util.Locale.ROOT);
+            assertEquals(12 + i, HelioliftProgram.guideIndex(node));
+            assertEquals(slots[i], node.slots());
+            int before = ancestors(node);
+            int after = before | node.bit();
+            assertTrue(HelioliftUpgrades.consistent(slots[i], after), id);
+            checkFrontier(slots[i], before);
+            checkFrontier(slots[i], after);
+            for (var parent : node.parents()) {
+                int orphan = after ^ parent.bit();
+                assertFalse(HelioliftUpgrades.consistent(slots[i], orphan), id);
+                assertTrue(HelioliftProgram.presets(Tier.O, slots[i], orphan).isEmpty(), id);
+            }
+            var plan = HelioliftProgram.presets(Tier.O, slots[i], before).stream()
+                    .filter(p -> p.name().equals("@hl/" + id)).findFirst().orElseThrow();
+            assertEquals(i < 10 ? 2 : 1, plan.orders().size());
+            for (int j = 0; j < plan.orders().size(); j++) {
+                var order = plan.orders().get(j);
+                checkBatch(order, id + (j == 0 ? "_a" : "_b"), 1, 1);
+                assertEquals(beams[i], Integer.bitCount(order.groups().getFirst().mask()));
+                starts += beams[i];
+            }
+        }
+        assertEquals(52, starts);
+    }
+
+    private static int ancestors(Node node) {
+        int result = 0;
+        for (var parent : node.parents()) result |= parent.bit() | ancestors(parent);
+        return result;
+    }
+
+    @Test
+    void aSingleStabilizerCanCommissionAllSeventeenNewProcessesInOrder() {
+        var f = new HelioliftIndustrialFixture(Tier.O);
+        int mask = 0;
+        var ids = new ArrayList<String>();
+        f.link.inputs.put(HelioliftProgram.STABILIZER, 1L);
+        f.link.inputs.put(HelioliftProgram.MATRIX, 14L);
+        f.link.inputs.put(HelioliftProgram.COIL, 1L);
+        f.link.inputs.put(HelioliftProgram.SYNC, 1L);
+        for (var node : Node.MAINS) {
+            int key = HelioliftProgram.guideIndex(node);
+            var plan = HelioliftProgram.presets(Tier.O, node.slots(), mask).stream()
+                    .filter(p -> HelioliftProgram.presetIndex(p.name()) == key).findFirst().orElseThrow();
+            for (var order : plan.orders()) {
+                assertEquals(node, HelioliftUpgrades.nodeOf(HelioliftRecipe.find(order.recipe())));
+                checkBatch(order, order.recipe(), 1, 1);
+                ids.add(order.recipe());
+            }
+            f.start(plan);
+            for (int tick = 1; tick < HelioliftTariff.DURATION; tick++) f.tick(f.s.site.all);
+            assertEquals(mask, HelioliftUpgrades.completed(f.s.industry));
+            f.tick(f.s.site.all);
+            assertEquals(HelioliftAccount.Mode.PAUSED, f.s.mode());
+            mask |= node.bit();
+            assertEquals(mask, HelioliftUpgrades.completed(f.s.industry));
+        }
+        assertEquals(HelioliftRecipe.all().stream().skip(23).limit(17).sorted(Comparator.comparing(HelioliftUpgrades::nodeOf))
+                .map(HelioliftRecipe::id).toList(), ids);
+        assertEquals(51, f.star.done());
+        assertEquals(9, f.s.industry.credit());
+        assertEquals(51 * HelioliftProgram.water(Tier.O), f.link.taken.get(HelioliftProgram.WATER));
+        assertEquals(51 * HelioliftProgram.CWU * HelioliftTariff.DURATION, f.link.computed);
+        assertTrue(f.link.inputs.values().stream().allMatch(left -> left == 0));
+        assertEquals(f.ledger.save(), HelioliftLedger.load(f.ledger.save()).save());
+    }
+
+    @Test
+    void missingTrussSampleDoesNotBlockArmorOrConsumeTheTrussCalibration() {
+        var f = new HelioliftIndustrialFixture(Tier.O);
+        int mask = HelioliftUpgrades.Node.SEPARATION.bit() | HelioliftUpgrades.Node.SMELTING.bit();
+        var plan = HelioliftProgram.presets(Tier.O, 24, mask).stream()
+                .filter(p -> HelioliftProgram.presetIndex(p.name()) == 7).findFirst().orElseThrow();
+        String sample = "gtceu:astraltitanium_frame";
+        f.link.inputs.put(sample, 0L);
+        f.link.cwu = HelioliftProgram.CWU;
+        f.start(plan);
+        for (int tick = 0; tick <= HelioliftTariff.DURATION; tick++) f.tick(f.s.site.all);
+        assertEquals(1, f.star.done());
+        assertEquals(List.of("dwarf_armor"), f.s.industry.calibrated());
+        assertEquals(1L, f.link.taken.get(HelioliftProgram.MATRIX));
+        assertFalse(f.link.taken.containsKey(sample));
+        f.link.inputs.put(sample, 64L);
+        for (int tick = 0; tick < HelioliftTariff.DURATION; tick++) f.tick(f.s.site.all);
+        assertEquals(2, f.star.done());
+        assertEquals(64L, f.link.taken.get(sample));
+        assertEquals(2L, f.link.taken.get(HelioliftProgram.MATRIX));
+        assertEquals(HelioliftAccount.Mode.PAUSED, f.s.mode());
+    }
+
+    @Test
+    void restockingUsesIndependentProductsAndWaitsWhenTheNetworkIsUnavailable() {
+        var f = new HelioliftIndustrialFixture(Tier.O);
+        var plan = HelioliftProgram.presets(Tier.O, 96, 127).get(11);
+        assertEquals(11, HelioliftProgram.presetIndex(plan.name()));
+        var products = new ArrayList<String>();
+        for (var order : plan.orders()) {
+            assertEquals(Policy.PRIORITY, order.policy());
+            var output = HelioliftRecipe.find(order.recipe()).outputs().get(order.product());
+            assertEquals(output.amount(), order.target());
+            products.add(output.id());
+            f.link.sent.put(output.id(), order.target());
+        }
+        assertEquals(List.of("gtceu:sodium_potassium", "gtceu:mutated_living_solder", "gtceu:infinity"), products);
+        f.start(plan);
+        f.tick(f.s.site.all);
+        f.link.sent.remove(products.get(1));
+        f.link.offlineStock = true;
+        f.tick(f.s.site.all);
+        assertEquals(0, f.link.debits);
+        assertTrue(f.link.taken.isEmpty());
+        f.link.offlineStock = false;
+        for (int tick = 0; tick <= HelioliftTariff.DURATION; tick++) f.tick(f.s.site.all);
+        assertEquals(2, f.star.done());
+        assertEquals(HelioliftTariff.DURATION, f.link.debits);
+        assertEquals(plan.orders().get(1).target(), f.link.sent.get(products.get(1)));
+        assertEquals(Set.of("matrix_feed"), f.s.industry.totals.completed.keySet());
+        f.link.sent.remove(products.get(1));
+        for (int tick = 0; tick <= HelioliftTariff.DURATION; tick++) f.tick(f.s.site.all);
+        assertEquals(4, f.star.done());
+        assertEquals(1L, f.link.taken.get(HelioliftProgram.MATRIX));
+        assertEquals(1_000L, f.link.taken.get(products.get(1)));
     }
 
     private static Plan preset(Tier tier, int unlocked, String name) {

@@ -17,9 +17,22 @@ final class HelioliftIndustrialTotals {
     final Map<String, Long> calibrations = new LinkedHashMap<>();
     int done, lost, coils, rings, packs;
     long lostTicks, ticks;
+    // An O star can archive both legacy and unified stations under the same physical tariff.
+    private long unifiedTicks;
 
     int used() { return done + lost; }
-    BigInteger energy(HelioliftTariff price) { return power(price.getTier()).multiply(BigInteger.valueOf(ticks)); }
+    void pay(int slots, boolean unified) {
+        ticks += slots;
+        if (unified) unifiedTicks += slots;
+    }
+
+    boolean compatible(boolean unified) { return unifiedTicks == (unified ? ticks : 0); }
+
+    BigInteger energy(HelioliftTariff price) {
+        return power(price.getTier()).multiply(BigInteger.valueOf(ticks - unifiedTicks))
+                .add(HelioliftEnergy.UNIFIED_PER_SLOT.multiply(BigInteger.valueOf(unifiedTicks)));
+    }
+
     long computation() { return ticks * CWU; }
 
     void append(HelioliftIndustry source) {
@@ -32,6 +45,7 @@ final class HelioliftIndustrialTotals {
         lost += other.lost;
         lostTicks += other.lostTicks;
         ticks += other.ticks;
+        unifiedTicks += other.unifiedTicks;
         coils += other.coils;
         rings += other.rings;
         packs += other.packs;
@@ -88,6 +102,9 @@ final class HelioliftIndustrialTotals {
         require(coils >= 0 && coils <= Math.min(stations, installed) && rings >= 0 && rings <= Math.min(coils, full));
         require(lostTicks >= lost && lostTicks <= (DURATION - 1L) * lost);
         require(ticks == (long) done * DURATION + lostTicks + atRisk);
+        require(unifiedTicks >= 0 && unifiedTicks <= ticks);
+        require(unifiedTicks == 0 || price.getTier() == HelioliftLayout.Tier.O);
+        require(closed && stations > 1 || compatible(true) || compatible(false));
         long starts = finished + retired + working;
         long credit = (long) packs * PACK - starts;
         require(credit >= 0 && credit <= (PACK - 1L) * Math.min(stations, starts));
@@ -106,6 +123,7 @@ final class HelioliftIndustrialTotals {
         tag.putInt("Packs", packs);
         tag.putLong("LostTicks", lostTicks);
         tag.putLong("Paid", ticks);
+        if (unifiedTicks > 0) tag.putLong("UnifiedPaid", unifiedTicks);
         return tag;
     }
 
@@ -120,6 +138,7 @@ final class HelioliftIndustrialTotals {
         packs = tag.getInt("Packs");
         lostTicks = tag.getLong("LostTicks");
         ticks = tag.getLong("Paid");
+        unifiedTicks = tag.getLong("UnifiedPaid");
     }
 
     static void require(boolean valid) {

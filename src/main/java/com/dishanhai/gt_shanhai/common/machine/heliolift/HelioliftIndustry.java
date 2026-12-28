@@ -146,7 +146,6 @@ final class HelioliftIndustry {
     void advance(Job job) {
         var r = job.recipe;
         int step = work[job.first] + 1;
-        totals.ticks += r.beams();
         if (step == 1 && r.family() != Family.SEPARATION) {
             totals.coils = 1;
             if (r.family() == Family.RING) totals.rings = 1;

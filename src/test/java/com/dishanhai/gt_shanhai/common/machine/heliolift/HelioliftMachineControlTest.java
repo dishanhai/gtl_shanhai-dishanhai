@@ -88,7 +88,7 @@ class HelioliftMachineControlTest {
     @Test void onlyFiveSettingsAreExposedAndTheStationStillEnforcesPhysicalLimits() {
         var settings = EnumSet.of(CAP, UPGRADE, REFUND_ON, REFUND_OFF, RELINK);
         for (var action : Action.values()) {
-            assertEquals(settings.contains(action), action.extended());
+            assertEquals(settings.contains(action) || action == COMMISSION, action.extended());
             if (!settings.contains(action)) assertThrows(IllegalArgumentException.class, () -> machineControl(action));
         }
         var before = ledger.save().copy();

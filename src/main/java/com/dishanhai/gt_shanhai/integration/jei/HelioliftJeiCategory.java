@@ -3,11 +3,9 @@ package com.dishanhai.gt_shanhai.integration.jei;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.EngineeringMarks;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
-import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe.Family;
-import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumFuel;
 import com.dishanhai.gt_shanhai.config.MultiblockRegistryConfig;
 import com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.Label;
 import com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.Slot;
@@ -24,20 +22,24 @@ import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ItemLike;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Predicate;
 
-import static com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.description;
-import static com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.format;
+import static com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.HEADER_HEIGHT;
 import static com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.text;
-import static com.dishanhai.gt_shanhai.integration.jei.HelioliftJeiPage.tier;
 
 /** JEI-only pages. The server's Heliolift account is the sole execution path. */
 final class HelioliftJeiCategory implements IRecipeCategory<HelioliftJeiPage> {
@@ -74,34 +76,37 @@ final class HelioliftJeiCategory implements IRecipeCategory<HelioliftJeiPage> {
     }
 
     static void registerCatalysts(IRecipeCatalystRegistration registration) {
+        var machine = HelioliftControllerMachine.universal();
+        var coupler = BuiltInRegistries.ITEM.get(COUPLER);
+        var lens = BuiltInRegistries.ITEM.get(LENS);
+        ItemLike[] catalysts = MultiblockRegistryConfig.isDisabled(machine.getId())
+                ? new ItemLike[]{coupler, lens} : new ItemLike[]{machine.getBlock(), coupler, lens};
         for (var family : Family.values()) {
-            for (var tier : Tier.values()) {
-                var machine = HelioliftControllerMachine.definition(tier);
-                if (supports(tier, family) && !MultiblockRegistryConfig.isDisabled(machine.getId())) {
-                    registration.addRecipeCatalysts(type(family), machine.getBlock());
-                }
-            }
-            registration.addRecipeCatalysts(type(family), BuiltInRegistries.ITEM.get(COUPLER),
-                    BuiltInRegistries.ITEM.get(LENS));
+            registration.addRecipeCatalysts(type(family), catalysts);
         }
     }
 
-    static boolean supports(Tier tier, Family family) {
-        return HelioliftRecipe.all().stream()
-                .anyMatch(recipe -> recipe.family() == family && tier.compareTo(recipe.minimum()) >= 0);
-    }
-
     static void registerRecipes(IRecipeRegistration registration) {
+        var catalogue = pages(slot -> slot.fluid()
+                ? BuiltInRegistries.FLUID.containsKey(slot.id()) : BuiltInRegistries.ITEM.containsKey(slot.id()));
         for (var family : Family.values()) {
-            registration.addRecipes(type(family), pages(family, slot -> slot.fluid()
-                    ? BuiltInRegistries.FLUID.containsKey(slot.id()) : BuiltInRegistries.ITEM.containsKey(slot.id())));
+            registration.addRecipes(type(family), catalogue.get(family));
         }
     }
 
     static List<HelioliftJeiPage> pages(Family family, Predicate<Slot> registered) {
-        return HelioliftRecipe.all().stream().filter(recipe -> recipe.family() == family)
-                .map(HelioliftJeiPage::of)
+        return pages(registered).get(family);
+    }
+
+    static Map<Family, List<HelioliftJeiPage>> pages(Predicate<Slot> registered) {
+        var visible = HelioliftRecipe.all().stream().map(HelioliftJeiPage::of)
                 .filter(page -> page.slots().stream().allMatch(registered)).toList();
+        var linked = HelioliftJeiPage.linkSamples(visible);
+        var catalogue = new EnumMap<Family, List<HelioliftJeiPage>>(Family.class);
+        for (var family : Family.values()) {
+            catalogue.put(family, linked.stream().filter(page -> page.recipe().family() == family).toList());
+        }
+        return catalogue;
     }
 
     @Override public RecipeType<HelioliftJeiPage> getRecipeType() { return type; }
@@ -124,29 +129,39 @@ final class HelioliftJeiCategory implements IRecipeCategory<HelioliftJeiPage> {
                 int count = entry.use() == Use.OUTPUT ? 1 : Math.toIntExact(entry.amount());
                 slot.addItemStack(new ItemStack(BuiltInRegistries.ITEM.get(entry.id()), count));
             }
-            slot.addRichTooltipCallback((view, tooltip) -> tooltip.add(description(entry)));
+            var lines = page.tooltip(entry);
+            slot.addRichTooltipCallback((view, tooltip) -> lines.forEach(tooltip::add));
         }
     }
 
     @Override
     public void getTooltip(ITooltipBuilder tooltip, HelioliftJeiPage page, IRecipeSlotsView slots,
                            double mouseX, double mouseY) {
-        if (mouseX < 0 || mouseX >= getWidth() || mouseY < 0 || mouseY >= 38) return;
-        tooltip.add(Component.translatable(page.recipe().translationKey()));
-        tooltip.add(text("costs"));
-        for (var quote : page.quotes()) {
-            tooltip.add(text("quote", tier(quote.tier()), MillenniumFuel.format(quote.power()), format(quote.water())));
-        }
+        if (mouseX < 0 || mouseX >= getWidth() || mouseY < 0 || mouseY >= HEADER_HEIGHT) return;
+        page.details().forEach(tooltip::add);
+    }
+
+    // The distinguishing material can be at either end. Keep both ends legible at 75% or larger.
+    // The header tooltip always carries the original names and the full prerequisite list.
+    static Component fitLabel(Label label, StringSplitter font) {
+        int limit = label.width() * 4 / 3;
+        if (!label.abbreviate() || font.stringWidth(label.text()) <= limit) return label.text();
+        String name = label.text().getString();
+        int room = limit - (int) Math.ceil(font.stringWidth(CommonComponents.ELLIPSIS));
+        String head = font.plainHeadByWidth(name, room * 2 / 3, Style.EMPTY);
+        String tail = font.plainTailByWidth(name, room - (int) Math.ceil(font.stringWidth(head)), Style.EMPTY);
+        return Component.literal(head).append(CommonComponents.ELLIPSIS).append(tail);
     }
 
     private static void drawLabel(GuiGraphics graphics, Label label, int color) {
         var font = Minecraft.getInstance().font;
-        float scale = Math.min(1f, label.width() / (float) Math.max(1, font.width(label.text())));
+        var value = fitLabel(label, font.getSplitter());
+        float scale = Math.min(1f, label.width() / (float) Math.max(1, font.width(value)));
         var pose = graphics.pose();
         pose.pushPose();
         pose.translate(label.x(), label.y() + (1 - scale) * font.lineHeight * .5f, 0);
         pose.scale(scale, scale, 1);
-        graphics.drawString(font, label.text(), 0, 0, color, false);
+        graphics.drawString(font, value, 0, 0, color, false);
         pose.popPose();
     }
 
@@ -155,8 +170,8 @@ final class HelioliftJeiCategory implements IRecipeCategory<HelioliftJeiPage> {
         boolean contrast = UiPreferences.configured().highContrast();
         int edge = contrast ? EngineeringMarks.SILVER : 0xff7188aa;
         graphics.fill(0, 0, getWidth(), getHeight(), contrast ? 0xff000000 : EngineeringMarks.SPACE);
-        graphics.fill(0, 0, getWidth(), 38, contrast ? 0xff11172a : EngineeringMarks.TITANIUM);
-        graphics.fill(0, 0, 2, 38, 0xffbab5ef);
+        graphics.fill(0, 0, getWidth(), HEADER_HEIGHT, contrast ? 0xff11172a : EngineeringMarks.TITANIUM);
+        graphics.fill(0, 0, 2, HEADER_HEIGHT, 0xffbab5ef);
         for (var slot : page.slots()) {
             int x = slot.x(), y = slot.y();
             boolean hover = mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16;

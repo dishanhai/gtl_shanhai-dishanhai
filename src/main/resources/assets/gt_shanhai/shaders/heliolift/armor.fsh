@@ -37,7 +37,9 @@ void shadeSurface() {
     float r = length(vLocal);
     bool skin = uKind>.5&&uKind<1.5;
     float cut = sectionPlane(R);
+#ifndef HELIOLIFT_INTACT
     if (skin&&cut>0.) discard;
+#endif
     float icy = cold();
     float rr = length(cross(vP, V))/(1.115*uScale);
     float outer = smoothstep(.4, .93, rr);

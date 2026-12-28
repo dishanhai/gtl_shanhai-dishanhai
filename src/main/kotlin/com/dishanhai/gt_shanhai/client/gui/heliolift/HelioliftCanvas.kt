@@ -65,6 +65,7 @@ internal class HelioliftCanvas(
     private val glass: StellarSceneGlass
 ) {
     val palette = HelioliftPalette(prefs.highContrast())
+    val reducedMotion = prefs.reducedMotion()
     val skyInk get() = palette.text
     val skyDim get() = palette.dim
     val skyAccent get() = palette.accent
@@ -184,7 +185,7 @@ internal class HelioliftCanvas(
 
     fun frame(page: StationPage, tier: Tier, anchor: BlockPos?, status: Component?, warning: Boolean,
               paths: Component?, zoom: Float?, saved: Component?, actions: Int, editing: Boolean,
-              showEmblem: Boolean = true) = with(d) {
+              unified: Boolean = false, showEmblem: Boolean = true) = with(d) {
         val p = palette
         pane(margin, margin, width - 2 * margin, headerHeight)
         pane(margin, railTop, navWidth, navHeight)
@@ -199,15 +200,17 @@ internal class HelioliftCanvas(
         if (showEmblem) glyph("ring", emblemX, top, mark, p.accent)
         val heading = label("head." + page.key)
         text(heading, tx, top, end - tx, size, p.text)
-        val subtitle = saved ?: if (narrow) HelioliftArt.tier(tier) else label("terminal")
+        val identity = if (unified) label("tier.unified") else HelioliftArt.tier(tier)
+        val subtitle = saved ?: if (narrow) identity else label("terminal")
         val splitAt = tx + width(heading, size) + u(6)
         if (splitAt + u(6) + width(subtitle, small) <= end) {
             g.fill(splitAt, top + u(1), splitAt + u(1), top + u(size - 1), p.edge)
             text(subtitle, splitAt + u(6), top + u(2), end - splitAt - u(6), small,
                 if (saved == null) p.dim else p.accent)
         }
-        val line = HelioliftArt.tier(tier).copy().append("   /   ").append(label("instrument"))
-        if (!narrow) text(line, tx, top + u(size + 1), end - tx, small, p.dim)
+        val line = identity.copy().append("   /   ").append(label("instrument"))
+        if (!narrow) text(if (width(line, small) <= end - tx) line else identity, tx,
+            top + u(size + 1), end - tx, small, p.dim)
         if (!paired && anchor != null) {
             text(label("anchor").append("   ").append(anchor.toShortString()), tx,
                 indexLine - u(11), end - tx, 8, p.accent)

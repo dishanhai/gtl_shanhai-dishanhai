@@ -88,6 +88,13 @@ final class HelioliftInspection {
                 && chunk(level, pos) != null && MachineEditAccess.allowed(owner, level, pos);
     }
 
+    static boolean formed(ServerLevel level, ServerPlayer owner, HelioliftSite site) {
+        if (!access(owner, level, site.controller)) return false;
+        var machine = HelioliftControllerMachine.loaded(chunk(level, site.controller), site.controller, site.layout);
+        return machine != null && machine.unified() == site.unified && machine.isFormed()
+                && !machine.getMultiblockState().hasError();
+    }
+
     static boolean anchor(ServerLevel level, HelioliftSite site) {
         return anchor(level, site.anchor, site.layout);
     }
@@ -127,7 +134,8 @@ final class HelioliftInspection {
                 || level.captureBlockSnapshots || level.restoringBlockSnapshots) return fail(Condition.UNLOADED);
         if (player == null) return fail(Condition.OWNER);
         var border = level.getWorldBorder();
-        int dx = site.layout.tier().width() / 2, dz = site.layout.tier().depth() / 2;
+        int dx = site.unified ? HelioliftLayout.expanded().buildWidth() / 2 : site.layout.tier().width() / 2;
+        int dz = site.unified ? HelioliftLayout.expanded().buildDepth() / 2 : site.layout.tier().depth() / 2;
         if (!site.fits(level.getMinBuildHeight(), level.getMaxBuildHeight())
                 || site.center.getX() - dx < border.getMinX() || site.center.getX() + dx + 1 > border.getMaxX()
                 || site.center.getZ() - dz < border.getMinZ() || site.center.getZ() + dz + 1 > border.getMaxZ())
@@ -145,7 +153,7 @@ final class HelioliftInspection {
                 }
             }
         }
-        if (!anchor(level, site)) return fail(Condition.SHELL);
+        if (!anchor(level, site) || site.unified && !formed(level, player, site)) return fail(Condition.SHELL);
         if (!access(player, level, site.anchor)) return fail(Condition.OWNER);
         inspecting = level;
         try {

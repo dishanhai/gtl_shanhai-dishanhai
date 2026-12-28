@@ -82,6 +82,23 @@ public final class HelioliftTooltip {
         return counts == null ? 0 : counts[tier.ordinal()];
     }
 
+    private static final class Stations {
+        static final Map<String, Integer> BASE = index(HelioliftLayout.unified());
+        static final Map<String, Integer> EXPANDED = index(HelioliftLayout.expanded());
+
+        private static Map<String, Integer> index(HelioliftLayout layout) {
+            var counts = new HashMap<String, Integer>();
+            for (int i = 0; i < layout.buildSize(); i++) counts.merge(layout.material(i), 1, Integer::sum);
+            return Map.copyOf(counts);
+        }
+    }
+
+    /** Nominal panel quantities, before the builder replaces service panels with GT parts. */
+    public static int count(String material, HelioliftLayout layout) {
+        if (!layout.universal()) return count(material, layout.tier());
+        return (layout == HelioliftLayout.expanded() ? Stations.EXPANDED : Stations.BASE).getOrDefault(material, 0);
+    }
+
     @Nullable
     static Tier specificTier(String material) {
         Tier only = null;
@@ -184,7 +201,8 @@ public final class HelioliftTooltip {
         boolean themed = options.themed() && limit >= 64;
         if (options.themed()) event.setMaxWidth(limit);
         boolean contrast = UiPreferences.configured().highContrast();
-        var fit = tier == null ? Component.translatable(TEXT + "all")
+        boolean current = count(material, HelioliftLayout.unified()) > 0;
+        var fit = current ? Component.translatable(TEXT + "station")
                 : Component.translatable(TEXT + "only", HelioliftArt.tier(tier));
         var purpose = description(material);
         var use = client.options.keyUse;
@@ -224,7 +242,15 @@ public final class HelioliftTooltip {
         if (header == null) additions.add(Either.left(fit));
         additions.add(Either.left(purpose));
         if (compare != null) additions.add(Either.left(compare));
-        if (table != null) table.appendTo(additions, font, width, themed, contrast, theme);
+        if (table != null) {
+            if (current) {
+                additions.add(Either.left(Component.translatable(TEXT + "panels",
+                        String.format(Locale.ROOT, "%,d", count(material, HelioliftLayout.unified())),
+                        String.format(Locale.ROOT, "%,d", count(material, HelioliftLayout.expanded())))
+                        .withStyle(style -> style.withColor(theme.title() & 0xffffff))));
+            }
+            table.appendTo(additions, font, width, themed, contrast, theme);
+        }
         additions.add(Either.left(open));
         insert(rows, header, additions);
     }

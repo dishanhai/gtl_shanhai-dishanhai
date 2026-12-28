@@ -10,11 +10,63 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftLens.*;
+import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftObservatory.Frame;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HelioliftLensTest {
     private final HelioliftLens lens = new HelioliftLens();
     private final HelioliftCamera camera = new HelioliftCamera();
+
+    @ParameterizedTest @EnumSource(Tier.class)
+    void worldCameraMatchesEastControllerAndOpticalNorthWithoutMovingLevelMatrices(Tier tier) {
+        var layout = HelioliftLayout.of(tier);
+        float radius = HelioliftWorldArt.radius(layout);
+        var view = new Matrix4f().translation(-2, -5, -360);
+        var projection = new Matrix4f().setPerspective(1.2f, 1.6f, .05f, 900);
+        lens.world(view, projection, radius);
+        assertEquals(new Matrix4f().translation(-2, -5, -360), view);
+        assertEquals(projection, new Matrix4f().set(lens.projectionMatrix));
+        var modelView = new Matrix4f().set(lens.viewMatrix).mul(new Matrix4f().set(lens.modelMatrix));
+        var east = modelView.transform(new Vector4f(0, 1.931344f, 0, 1));
+        assertEquals(layout.controller().getX() - .5f, east.x + 2, .0001f);
+        assertEquals(-5, east.y, .0001f);
+        assertEquals(radius - 5, modelView.transform(new Vector4f(-1, 0, 0, 1)).y, .0001f);
+        assertEquals(-5, lens.eye.x, .0001f);
+        assertEquals(2, lens.eye.y, .0001f);
+        assertEquals(360, lens.eye.z, .0001f);
+        int[] viewport = {12, 17, 2048, 1280}, bounds = new int[4];
+        lens.compositeBounds(viewport, bounds, 256);
+        assertTrue(bounds[0] > viewport[0] && bounds[2] < viewport[2]);
+        assertTrue(bounds[0] < 1024 && bounds[0] + bounds[2] > 1024);
+        lens.world(new Matrix4f(), projection, radius);
+        lens.compositeBounds(viewport, bounds, 256);
+        assertArrayEquals(viewport, bounds);
+    }
+
+    @Test void shellReuseTracksTheLastDrawNotThePreviousDisplayTime() {
+        var previous = new Frame(View.OVERVIEW, Spectrum.G, 6.015f, true, false, 255, -1, -128);
+        var focus = new Frame(View.OVERVIEW, Spectrum.G, 6.025f, true, false, 243, 4, -128);
+        assertTrue(focus.retainsShell(previous, 6));
+        assertFalse(focus.retainsShell(null, 6));
+        assertFalse(focus.retainsShell(previous, 5.99f));
+        assertFalse(previous.retainsShell(focus, 6));
+        assertFalse(new Frame(View.OVERVIEW, Spectrum.G, 6.025f, true, false, 243, 4, 0)
+                .retainsShell(previous, 6));
+        assertFalse(new Frame(View.OVERVIEW, Spectrum.O, 6.025f, true, false, 243, 4, -128)
+                .retainsShell(previous, 6));
+        assertFalse(new Frame(View.MATCH, Spectrum.G, 6.025f, true, false, 243, 4, -128)
+                .retainsShell(previous, 6));
+        assertFalse(new Frame(View.OVERVIEW, Spectrum.G, 6.025f, false, false, 243, 4, -128)
+                .retainsShell(previous, 6));
+    }
+
+    @Test void onlyAnEnabledOutletChangesTheOpticalFocus() {
+        var unselected = new Frame(View.OVERVIEW, Spectrum.G, 6, true, false, 1, -1, -128);
+        for (int focus : new int[]{-1, 1, 7, 8, 32}) {
+            assertEquals(unselected, new Frame(View.OVERVIEW, Spectrum.G, 6, true, false, 1, focus, -128));
+        }
+        assertNotEquals(unselected, new Frame(View.OVERVIEW, Spectrum.G, 6, true, false, 1, 0, -128));
+    }
 
     @Test void referenceLensHasTheAuthoredAsymmetricPrincipalPoint() {
         lens.update(1131, 833, View.MATCH, Spectrum.O, camera);

@@ -58,12 +58,19 @@ public final class HelioliftStarRegistry {
         var project = star.station;
         var operation = project == null ? Optional.<Operation>empty() : Optional.of(observe(project, classicSample));
         var archived = new EnumMap<LiftSupply, BigInteger>(LiftSupply.class);
-        var h = star.history;
-        for (var keyName : LiftSupply.values()) archived.put(keyName, h.spent(keyName));
-        var history = new History(h.getClosed(), star.voided(), h.getPaidTicks(), h.getLostTicks(),
-                h.getComputation(), h.getConstruction(), Map.copyOf(archived));
+        long closed = 0, ticks = 0, retired = 0, computation = 0;
+        var construction = BigInteger.ZERO;
+        for (var h : star.histories()) {
+            closed += h.getClosed();
+            ticks += h.getPaidTicks();
+            retired += h.getLostTicks();
+            computation += h.getComputation();
+            construction = construction.add(h.getConstruction());
+            for (var material : LiftSupply.values()) archived.merge(material, h.spent(material), BigInteger::add);
+        }
+        var history = new History(closed, star.voided(), ticks, retired, computation, construction, Map.copyOf(archived));
         int active = project == null ? 0 : project.account.getActive() + project.industry.active();
-        return new Star(key, ledger.enabled, star.spectrum, star.price.getQuota(), star.free(), active,
+        return new Star(key, ledger.enabled(star), star.spectrum, star.price.getQuota(), star.free(), active,
                 star.done(), star.lost(), star.external, operation, history, sequence);
     }
 

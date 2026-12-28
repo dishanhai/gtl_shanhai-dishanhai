@@ -40,6 +40,7 @@ final class HelioliftSite {
     final ResourceLocation dimension;
     final BlockPos center;
     final HelioliftLayout layout;
+    final boolean unified;
     final BlockPos anchor;
     final BlockPos controller;
     final Map<Port, BlockPos> ports;
@@ -55,9 +56,16 @@ final class HelioliftSite {
     }
 
     HelioliftSite(ResourceLocation dimension, BlockPos center, Tier tier) {
+        this(dimension, center, tier, false);
+    }
+
+    HelioliftSite(ResourceLocation dimension, BlockPos center, Tier tier, boolean unified) {
+        if (unified && tier != Tier.O) throw new IllegalArgumentException("Invalid universal shell");
+        this.unified = unified;
         this.dimension = dimension;
         this.center = center.immutable();
-        if (!packable(center, tier)) throw new IllegalArgumentException("Site outside world");
+        if (!packable(center, tier) || unified && !HelioliftLayout.expanded().inWorld(center))
+            throw new IllegalArgumentException("Site outside world");
         layout = HelioliftLayout.of(tier);
         anchor = center.offset(layout.anchor());
         controller = center.offset(layout.controller());
@@ -78,6 +86,16 @@ final class HelioliftSite {
                     || layout.find(relative) != -1 || !extra.add(relative)) throw new IllegalStateException("Invalid port");
             contacts.put(port, center.offset(relative));
         }
+        if (unified) {
+            // Reserve both service bays, even before their installation. No other site may claim a socket.
+            var shape = HelioliftLayout.expanded();
+            extra.add(shape.controller());
+            extra.addAll(shape.walkway());
+            for (int i = shape.size(); i < shape.buildSize(); i++) {
+                if (!extra.add(new BlockPos(shape.x(i), shape.y(i), shape.z(i))))
+                    throw new IllegalStateException("Conflicting universal shell cell");
+            }
+        }
         ports = Map.copyOf(contacts);
         lenses = Set.copyOf(tips);
         reserved = Set.copyOf(extra);
@@ -89,6 +107,13 @@ final class HelioliftSite {
         for (var beam : layout.beams()) {
             for (var path : beam.path()) {
                 var pos = center.offset(path);
+                required.putIfAbsent(ChunkPos.asLong(pos), pos);
+            }
+        }
+        if (unified) {
+            var grid = HelioliftLayout.expanded();
+            for (int i = grid.size(); i < grid.buildSize(); i++) {
+                var pos = center.offset(grid.x(i), grid.y(i), grid.z(i));
                 required.putIfAbsent(ChunkPos.asLong(pos), pos);
             }
         }
@@ -115,8 +140,10 @@ final class HelioliftSite {
     boolean intersects(HelioliftSite other) {
         if (!dimension.equals(other.dimension)) return false;
         var delta = center.subtract(other.center);
-        if (Math.abs(delta.getX()) > (layout.tier().width() + other.layout.tier().width()) / 2
-                || Math.abs(delta.getZ()) > (layout.tier().depth() + other.layout.tier().depth()) / 2
+        var mine = unified ? HelioliftLayout.expanded() : layout;
+        var theirs = other.unified ? HelioliftLayout.expanded() : other.layout;
+        if (Math.abs(delta.getX()) > (mine.buildWidth() + theirs.buildWidth() + 1) / 2
+                || Math.abs(delta.getZ()) > (mine.buildDepth() + theirs.buildDepth()) / 2
                 || Math.abs(delta.getY()) > (layout.tier().height() + other.layout.tier().height()) / 2) return false;
         if (delta.equals(BlockPos.ZERO)) return true;
         var probe = new BlockPos.MutableBlockPos();

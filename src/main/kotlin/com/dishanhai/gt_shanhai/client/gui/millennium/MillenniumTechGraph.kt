@@ -4,8 +4,10 @@ import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ResearchInk
 import com.dishanhai.gt_shanhai.client.renderer.preview.MillenniumSky
+import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.resources.ResourceLocation
 import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.cos
@@ -155,6 +157,23 @@ internal class MillenniumChartLight private constructor(private val now: Long) {
         if (!met || !hot || dim || busy) return null
         val period = if (extended) 7_600L else 4_800L
         return ((now + period - linkDepth(rank) * 1_400L) % period / 1_400.0).takeIf { it in 0.0..1.0 }
+    }
+}
+
+private val atlasSky = ResourceLocation.fromNamespaceAndPath("gt_shanhai", "textures/gui/millennium/research_sky.png")
+
+/** One texture layer shared by both views. The active terminal owns the surrounding sky and opacity. */
+internal fun drawResearchDust(g: GuiGraphics, opacity: Float) {
+    if (opacity <= 0f) return
+    g.flush()
+    RenderSystem.enableBlend()
+    RenderSystem.defaultBlendFunc()
+    RenderSystem.setShaderColor(1f, 1f, 1f, opacity)
+    try {
+        g.blit(atlasSky, 0, 0, g.guiWidth(), g.guiHeight(), 0f, 0f, 1440, 900, 1440, 900)
+    } finally {
+        RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+        RenderSystem.disableBlend()
     }
 }
 

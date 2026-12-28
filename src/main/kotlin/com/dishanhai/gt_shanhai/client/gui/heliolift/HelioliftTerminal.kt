@@ -15,6 +15,7 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Detail
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.PortState
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurvey.Status
 import com.dishanhai.gt_shanhai.client.gui.heliolift.StationPage.*
+import com.dishanhai.gt_shanhai.client.gui.millennium.drawResearchDust
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalFeedback
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
@@ -58,12 +59,13 @@ internal class HelioliftTerminal private constructor(
             val level = client.level ?: return
             val part = level.getBlockState(target).block as? HelioliftPart ?: return
             if (!client.isRunning || client.screen != null) return
-            val site = HelioliftSurvey.locate(level, target)
-            if (site != null && site.layout().findBuild(target.subtract(site.center())) >= site.layout().size()) {
+            val site = HelioliftSurvey.locateForTerminal(level, target)
+            if (site != null && site.structure().findBuild(target.subtract(site.center())) >= site.layout().size()) {
                 val host = site.center().offset(site.layout().controller())
                 val chunk = level.chunkSource.getChunkNow(host.x shr 4, host.z shr 4)
                 val machine = HelioliftControllerMachine.loaded(chunk, host, site.layout())
-                if (machine != null && openController(host, machine)) return
+                if (machine != null && client.player?.let { host.distToCenterSqr(it.x, it.y, it.z) <= 64.0 } == true
+                    && openController(host, machine)) return
             }
             client.setScreen(HelioliftTerminal(level, target.immutable(), part.material(), site))
         }
@@ -106,7 +108,9 @@ internal class HelioliftTerminal private constructor(
     private var reading = site?.let { HelioliftSurvey.read(world, it) }
     private var scan = site?.let { HelioliftSurvey.Scan(it) }
     private var page = if (site == null) PLAN else SITE
-    private var plan = installed ?: Tier.entries.first { HelioliftTooltip.count(material, it) > 0 }
+    private val stationPlan = site?.structure()?.universal() ?: (HelioliftTooltip.count(material, Tier.O) > 0)
+    private var bays = site?.structure()?.let { it.universal() && it == HelioliftLayout.expanded() } == true
+    private var plan = installed ?: if (stationPlan) Tier.O else Tier.entries.first { HelioliftTooltip.count(material, it) > 0 }
     private var star = ReferenceStar.representative(plan)
     private var part = material
     private var locating = false
@@ -115,6 +119,9 @@ internal class HelioliftTerminal private constructor(
     private var desk = HelioliftDesk(480, 270)
     private val picker = HelioliftSkyPicker(HelioliftSkyPreferences.load())
     private val skyMotion = HelioliftSkyMotion()
+    private var lastTree: HelioliftTreeSky? = null
+    private var lastTreeStill = false
+    private var lastTreeContrast = false
     private var skyLayout = SkyPickerLayout(desk)
     private var skySavedUntil = 0
     private var pendingStyleFocus = false
@@ -133,15 +140,19 @@ internal class HelioliftTerminal private constructor(
     private var hasModel = true
     private var frame: HelioliftCanvas? = null
     private var spoken: Component = label("title")
-    private val materials = mutableMapOf<Tier, List<String>>()
+    private val materials = mutableMapOf<HelioliftLayout, List<String>>()
     private val samples = mutableMapOf<String, ItemStack>()
     private val actual get() = page == SITE || page == PATHS
     private val tier get() = if (actual) installed ?: plan else if (page == STARS) star.tier else plan
-    private val blueprint get() = HelioliftLayout.of(tier)
-    private val scanning get() = scan?.let { it.checked() < site!!.layout().size() } == true
+    private val blueprint: HelioliftLayout get() = when {
+        actual -> scan?.structure() ?: site?.structure() ?: HelioliftLayout.of(tier)
+        page == PLAN && stationPlan -> if (bays) HelioliftLayout.expanded() else HelioliftLayout.unified()
+        else -> HelioliftLayout.of(tier)
+    }
+    private val scanning get() = scan?.complete() == false
     private val originPlayer = Minecraft.getInstance().player
     private val originWire = Minecraft.getInstance().connection?.connection
-    private val anchorToken = site?.anchor()?.let(::anchorAt)
+    private var anchorToken = site?.anchor()?.let(::anchorAt)
     private val panel = HelioliftProductionReadout()
     private var serverView = false
     private var session: HelioliftStatusSession? = null
@@ -169,16 +180,24 @@ internal class HelioliftTerminal private constructor(
     private fun attached(): Boolean {
         val client = Minecraft.getInstance()
         val player = client.player ?: return false
-        val token = anchorToken ?: return false
         if (released || !client.isRunning || client.screen !== this || client.level !== world || player !== originPlayer ||
             client.connection?.connection !== originWire || !player.isAlive || player.isSpectator ||
-            origin.distToCenterSqr(player.x, player.y, player.z) > 144.0 || site == null ||
-            token.isRemoved || token.level !== world || token.layout() !== site.layout() ||
+            origin.distToCenterSqr(player.x, player.y, player.z) > 144.0 || site == null) return false
+        val token = anchorToken
+        if (token == null) {
+            // A short client view can reach the east host before it can see the pole. controllerSite
+            // verifies the exact holder and server formation, then defers to a loaded pole permanently.
+            if (controller?.unified() != true || HelioliftSurvey.controllerSite(world, origin, controller) != site)
+                return false
+            anchorToken = anchorAt(site.anchor())
+            return true
+        }
+        if (token.isRemoved || token.level !== world || token.layout() !== site.layout() ||
             token !== anchorAt(site.anchor()) || world.getBlockState(site.anchor()) !== token.blockState) return false
         val chunk = world.chunkSource.getChunkNow(origin.x shr 4, origin.z shr 4) ?: return false
         if (controller != null) return HelioliftControllerMachine.loaded(chunk, origin, site.layout()) === controller
-        val index = site.layout().find(origin.subtract(site.center()))
-        return index >= 0 && chunk.getBlockState(origin) === HelioliftBlocks.state(site.layout(), index)
+        val index = site.structure().findBuild(origin.subtract(site.center()))
+        return index >= 0 && chunk.getBlockState(origin) === HelioliftBlocks.state(site.structure(), index)
     }
 
     private fun inControlRange(): Boolean {
@@ -319,7 +338,7 @@ internal class HelioliftTerminal private constructor(
         cancelDrag()
         endSession()
         planner = HelioliftPlanner(site.anchor(), site.layout().tier(), world.dimension().location(),
-            originWire, ::controlAttached, { triggerImmediateNarration(false) }, {
+            originWire, ::controlAttached, site.structure().universal(), { triggerImmediateNarration(false) }, {
                 Minecraft.getInstance().narrator.clear()
                 letters = TerminalTypography.forChaos()
                 spoken = label("title")
@@ -363,10 +382,10 @@ internal class HelioliftTerminal private constructor(
         announce = true
     }
 
-    private fun parts() = materials.getOrPut(tier) {
+    private fun parts() = materials.getOrPut(blueprint) {
         val layout = blueprint
         val ids = linkedSetOf<String>()
-        repeat(layout.size()) { ids += layout.material(it) }
+        repeat(if (layout.universal()) layout.buildSize() else layout.size()) { ids += layout.material(it) }
         ids.sortedBy(HelioliftMesh::id)
     }
 
@@ -496,7 +515,13 @@ internal class HelioliftTerminal private constructor(
         page = next
         if (serverView) section(if (page == SITE) Section.WORK else Section.PATH)
         if (serverView && !fresh) panel.select(if (page == SITE) Section.WORK else Section.PATH)
-        if (page == PLAN && HelioliftTooltip.count(part, plan) == 0) part = parts().first()
+        if (page == PLAN) {
+            if (stationPlan) {
+                plan = Tier.O
+                scan?.takeIf { it.bayKnown() }?.let { bays = it.structure() == HelioliftLayout.expanded() }
+            }
+            if (HelioliftTooltip.count(part, blueprint) == 0) part = parts().first()
+        }
         if (page == PATHS && !channelChosen) channel = firstDiagnostic(reading!!.channels())
         scroll = if (page == STARS) desk.reveal(star) else 0
         limit = 0
@@ -732,7 +757,7 @@ internal class HelioliftTerminal private constructor(
         val deferred get() = preview != null || kind == Kind.SOURCE || kind == Kind.INDUSTRIAL ||
             kind == Kind.LOCATE || kind == Kind.PART || kind == Kind.SECTION || kind == Kind.ROW
         var target: HelioliftReadout.Target? = null
-        private var sampleTier: Tier? = null
+        private var sampleLayout: HelioliftLayout? = null
 
         // The rack is one Tab stop. Arrows traverse the live catalog, including after a tier change.
         override fun nextFocusPath(event: FocusNavigationEvent): ComponentPath? {
@@ -757,9 +782,9 @@ internal class HelioliftTerminal private constructor(
                     val id = if (showRack) parts().getOrNull(shortcut) else null
                     visible = id != null
                     active = visible
-                    if (id != null && sampleTier != tier) {
-                        sampleTier = tier
-                        message = label("sample", materialName(id), number(HelioliftTooltip.count(id, tier)))
+                    if (id != null && sampleLayout !== blueprint) {
+                        sampleLayout = blueprint
+                        message = label("sample", materialName(id), number(HelioliftTooltip.count(id, blueprint)))
                     }
                 }
                 Kind.LOCATE -> {
@@ -974,7 +999,26 @@ internal class HelioliftTerminal private constructor(
                 p.symbol, (i + 1).toString(), h = d.modeHeight, shortcut = i + 1, selected = { p == page }) { visit(p) }
             tab.active = site != null || (p != SITE && p != PATHS)
         }
-        if (!actual) {
+        if (page == PLAN && stationPlan) {
+            val start = d.tierStart(0)
+            val span = d.tierStart(Tier.entries.size) - start
+            for (i in 0..1) {
+                val extended = i == 1
+                key(Kind.TIER, start + i * span / 2, d.tierY, span / 2 - d.u(2),
+                    label(if (extended) "plan.expanded" else "plan.core"), selected = { bays == extended }) {
+                    if (bays != extended) {
+                        cancelDrag()
+                        held = null
+                        bays = extended
+                        scroll = 0
+                        pendingPage = 0
+                        if (!inspecting) expand(true)
+                        refreshKeys(preferences().reducedMotion())
+                        announce = true
+                    }
+                }
+            }
+        } else if (!actual) {
             for (t in Tier.entries) {
                 val x = d.tierStart(t.ordinal)
                 key(Kind.TIER, x, d.tierY, d.tierStart(t.ordinal + 1) - x - d.u(2), HelioliftArt.tier(t),
@@ -1265,8 +1309,9 @@ internal class HelioliftTerminal private constructor(
     }
 
     private fun readout(c: HelioliftCanvas, caption: Component, status: Component?, quiet: Boolean, saved: Component?) {
+        val identity = if (blueprint.universal()) label("tier.unified") else HelioliftArt.tier(tier)
         val intro = title.copy().append(". ").append(label("tab." + page.key)).append(". ")
-            .append(if (actual) label("local", HelioliftArt.tier(tier)) else HelioliftArt.tier(tier))
+            .append(if (actual) label("local", identity) else identity)
             .append(". ").append(caption).append(". ")
         if (saved != null) intro.append(saved).append(". ")
         val current = reading
@@ -1377,13 +1422,31 @@ internal class HelioliftTerminal private constructor(
         val mask = if (actual) reading?.channels()?.foldIndexed(0) { index, sum, ch ->
             if (ch.status() == Status.CLEAR) sum or (1 shl index) else sum
         } ?: 0 else 255
-        skyMotion.sample(now, picker.draft.style(page).resolve(page), page.illustration(tier, star), picker.quiet(quiet))
+        val tree = planner?.treeSky()
+        val contrast = prefs.highContrast()
+        val stillSky = if (tree == null) picker.quiet(quiet) else quiet || contrast
+        val refresh = tree != lastTree || tree != null && (lastTreeStill != stillSky || lastTreeContrast != contrast)
+        lastTree = tree
+        lastTreeStill = stillSky
+        lastTreeContrast = contrast
+        val rate = if (tree == null) {
+            skyMotion.sample(now, picker.draft.style(page).resolve(page), page.illustration(tier, star), stillSky)
+            skyMotion.captureRate(d, stillSky, contrast)
+        } else if (stillSky) -1 else 24
         glass.appearance(mx.toFloat() / width, my.toFloat() / height,
-            !quiet && mx in 0 until width && my in 0 until height, prefs.highContrast(), now, quiet)
-        // The glass receives the sky alone. Compose the assembly at framebuffer resolution afterwards.
+            !quiet && mx in 0 until width && my in 0 until height, contrast, now, quiet)
+        // Retain the same target between pages. The graph and its controls are composed at native resolution.
         glass.drawScene(g, width, height, 2_304_000, 0, 100, !quiet, star.ordinal, tier.ordinal,
-            now, 0, false, true) {
-            art.drawSky(g, d, tier, prefs.highContrast(), skyMotion)
+            now, rate, refresh, true) {
+            if (tree == null) art.drawSky(g, d, tier, contrast, skyMotion)
+            else if (contrast) g.fill(0, 0, width, height, 0xff030814.toInt())
+            else {
+                val phase = if (stillSky) 0f else (now % 54_000L * (2 * Math.PI / 54_000L)).toFloat()
+                if (!HelioliftArt.drawTreeSky(g, d, tree.x, tree.y, tree.engineering, tree.group, tree.progress, phase)) {
+                    g.fill(0, 0, width, height, 0xff070e21.toInt())
+                    drawResearchDust(g, if (tree.engineering) .24f else .72f)
+                }
+            }
         }
         planner?.let {
             it.render(HelioliftCanvas(g, font, letters, d, mx, my, prefs, 0f, glass), dt)
@@ -1434,7 +1497,7 @@ internal class HelioliftTerminal private constructor(
             val summary = if (actual) reading?.summary() else null
             c.frame(page, tier, if (actual) site?.anchor() else null, status, warning,
                 summary, camera.zoom.takeIf { hasModel }, saved, actions, picker.editing,
-                showEmblem = !opening.active)
+                unified = blueprint.universal(), showEmblem = !opening.active)
             if (showRack) c.parts(parts().indexOf(part), parts().size)
             if (hasModel && mx in d.toolStart(3) - d.percentWidth until d.toolStart(3) &&
                 my in d.toolY until d.toolY + d.toolSize) {
@@ -1593,7 +1656,7 @@ internal class HelioliftTerminal private constructor(
 
     override fun mouseScrolled(x: Double, y: Double, delta: Double): Boolean {
         if (opening.active) return true
-        planner?.let { return it.scroll(delta) }
+        planner?.let { return it.scroll(x, y, delta) }
         checkReadings()
         if (camera.dragging || !delta.isFinite()) return false
         if (hasModel && cameraArea(x, y)) zoom(if (hasShiftDown()) delta * .25 else delta)

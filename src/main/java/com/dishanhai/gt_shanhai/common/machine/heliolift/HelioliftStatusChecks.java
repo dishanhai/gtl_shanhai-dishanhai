@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAccount.Mode;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftInspection.Condition;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.*;
 
 import java.util.HashSet;
@@ -24,8 +25,9 @@ final class HelioliftStatusChecks {
         check(d.frame() > 0 && d.sampledAt() >= 0 && valid(d.serverSession()) && valid(b.project()));
         check(b.generation() > 0 && b.generation() <= b.connection() && b.connection() <= b.revision()
                 && b.revision() <= HelioliftLedger.LIMIT);
+        var source = HelioliftLedger.tier(b.spectrum());
         check(HelioliftLedger.key(b.system()) && HelioliftLedger.key(b.star())
-                && HelioliftLedger.tier(b.spectrum()) == b.tier());
+                && source != null && (source == b.tier() || b.tier() == Tier.O));
         var layout = p.getLayout();
         check(b.dimension().toString().length() <= 256 && !b.dimension().getPath().isEmpty()
                 && HelioliftSite.packable(b.center(), b.tier())
@@ -33,14 +35,20 @@ final class HelioliftStatusChecks {
         // Only the controller can originate D1 outside the original HLL1 parts.
         var offset = query.origin().subtract(b.center());
         check(offset.equals(layout.controller()) || layout.find(offset) >= 0);
-        check(t.issued() == p.getQuota() && t.free() >= 0 && t.active() >= 0 && t.completed() >= 0 && t.lost() >= 0
+        check(t.issued() == HelioliftTariff.of(source).getQuota()
+                && t.free() >= 0 && t.active() >= 0 && t.completed() >= 0 && t.lost() >= 0
                 && t.issued() == (long) t.free() + t.active() + t.completed() + t.lost());
         check(t.doneHere() >= 0 && t.doneHere() <= t.completed() && t.lostHere() >= 0 && t.lostHere() <= t.lost()
                 && t.startedHere() == t.active() + t.doneHere() + t.lostHere()
                 && t.credit() >= 0 && t.credit() < 60 && 60L * t.packs() == t.startedHere() + t.credit());
         check(c.slots() == p.getSlots() && c.beams() == p.getBeams() && c.ranks() == p.getRanks()
                 && c.cap() >= 0 && c.cap() <= c.slots() && c.unlocked() >= 0 && c.unlocked() <= c.slots()
-                && c.nextLimit() == p.nextLimit(c.unlocked()) && c.target() >= c.unlocked() && c.target() <= c.nextLimit());
+                && c.target() >= c.unlocked() && c.target() <= c.nextLimit());
+        // D1 predates the unified station flag. An O source with an O shell can use either progression.
+        boolean legacy = source == b.tier() && c.nextLimit() == p.nextLimit(c.unlocked());
+        check(legacy || b.tier() == Tier.O && HelioliftLayout.expanded().inWorld(b.center())
+                && c.nextLimit() == HelioliftUpgrades.next(c.unlocked())
+                && HelioliftLedger.Station.validUnifiedTarget(c.unlocked(), c.target()));
         check(c.paidConstruction() >= 0 && c.paidConstruction() <= p.powerBill(c.target())
                 && c.built() == (c.paidConstruction() >= p.getFabrication())
                 && c.unlocked() == Math.max(0, c.paidConstruction() - p.getFabrication()) / HelioliftTariff.SLOT_EU);
@@ -160,7 +168,7 @@ final class HelioliftStatusChecks {
                     && r.state() != ReceiptState.CONFIRMED && transit == r.quantity());
         }
         if (r == null) return;
-        check(r.number() > 0 && r.number() <= HelioliftLedger.LIMIT && r.quantity() > 0 && r.quantity() <= Integer.MAX_VALUE);
+        check(r.number() > 0 && r.number() <= HelioliftLedger.LIMIT && r.quantity() > 0);
         check((r.state() == ReceiptState.CONFIRMED) == (r.accepted() != null));
         if (r.accepted() != null) check(r.accepted() >= 0 && r.accepted() <= r.quantity());
         switch (HelioliftExchange.Flow.valueOf(r.flow())) {
@@ -172,7 +180,7 @@ final class HelioliftStatusChecks {
             case REFUND, SUPPLY -> {
                 check(d.supply().containsKey(r.key()));
                 for (var k : LiftSupply.values()) if (k.getId().equals(r.key()))
-                    check(r.quantity() <= HelioliftExchange.batch(k));
+                    check(r.quantity() <= HelioliftExchange.batch(k, d.binding().tier() == HelioliftLayout.Tier.O));
             }
         }
     }

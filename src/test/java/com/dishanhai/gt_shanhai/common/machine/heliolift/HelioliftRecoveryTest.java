@@ -427,21 +427,43 @@ class HelioliftRecoveryTest {
             var star = store.ledger.get("sol");
             assertTrue(store.ledger.control(star, OWNER, star.revision, Control.REFUND, 1));
             var sink = new IEnergyContainer() {
+                long received;
+                int attempts, changes;
                 @Override public boolean inputsEnergy(Direction side) { return side == Direction.WEST; }
                 @Override public long getInputAmperage() { return 4; }
                 @Override public long getInputVoltage() { return 2048; }
                 @Override public long changeEnergy(long amount) { return 0; }
                 @Override public long getEnergyCapacity() { return 4096; }
-                @Override public long getEnergyStored() { return 0; }
+                @Override public long getEnergyStored() { return received; }
                 @Override public long acceptEnergyFromNetwork(Direction side, long volts, long amps) {
+                    attempts++;
+                    assertEquals(Direction.WEST, side);
                     assertEquals(2048, volts);
                     assertEquals(4, amps);
-                    return 2;
+                    long accepted = Math.min(amps, (getEnergyCapacity() - received) / volts);
+                    received += accepted * volts;
+                    return accepted;
+                }
+                void setChanged() {
+                    assertEquals(4096, received);
+                    assertNotNull(s.exchange.outstanding());
+                    assertEquals(Flow.REFUND, s.exchange.outstanding().flow());
+                    assertEquals(0, s.account.refunded(EU));
+                    changes++;
                 }
             };
-            HelioliftWork.returnEnergy(store, s, sink);
+            HelioliftWork.returnEnergy(store, s, sink, sink::setChanged);
+            assertEquals(1, sink.changes);
             assertEquals(4096, s.account.refunded(EU));
             assertEquals(67_108_864 - 4096, h.getEnergyStored());
+
+            // A full receiver still advertises its amperage but accepts no further packets.
+            HelioliftWork.returnEnergy(store, s, sink, sink::setChanged);
+            assertEquals(2, sink.attempts);
+            assertEquals(1, sink.changes);
+            assertEquals(4096, sink.getEnergyStored());
+            assertEquals(4096, s.account.refunded(EU));
+            assertFalse(s.exchange.busy());
             store.checkpoint();
             store.seal();
         }

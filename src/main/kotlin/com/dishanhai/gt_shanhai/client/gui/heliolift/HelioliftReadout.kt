@@ -293,8 +293,8 @@ internal class HelioliftReadout(
     }
 
     private fun meter(pass: Scan) {
-        val total = layout.size()
-        val done = pass.checked() == total
+        val total = pass.total()
+        val done = pass.complete()
         val n = if (done) pass.matched() else pass.checked()
         val tone = when {
             pass.mismatched() > 0 -> p.warning
@@ -421,7 +421,12 @@ internal class HelioliftReadout(
         notePanel(issues)
         positions(listOf(Point("center", site.center(), p.text),
             Point("anchor", site.anchor(), if (reading.mounted()) p.text else p.warning)), true)
-        notePanel(listOf(label("observation") to p.dim), label("tab.site").append(" · ").append(label("render")))
+        if (pass.structure().universal()) {
+            val sockets = if (pass.complete() && pass.bayKnown() && pass.unloaded() == 0)
+                label("hatches.count", pass.hatches(), pass.structure().hatchCount())
+            else label("hatches.partial", pass.hatches())
+            notePanel(listOf(sockets to p.accent, label("hatches.hint") to p.dim), label("hatches"), "archive")
+        } else notePanel(listOf(label("observation") to p.dim), label("tab.site").append(" · ").append(label("render")))
         y -= d.paneGap
     }
 
@@ -511,7 +516,7 @@ internal class HelioliftReadout(
             }
             y += side + u(4)
         } else line(name, p.text, 11)
-        pair("amount", plain(number(HelioliftTooltip.count(part, layout.tier()))), p.accent, true)
+        pair("amount", plain(number(HelioliftTooltip.count(part, layout))), p.accent, true)
         val partLabel = when {
             !model -> "partCount"
             locating -> "part"
@@ -520,8 +525,11 @@ internal class HelioliftReadout(
         line(label(partLabel, parts.indexOf(part) + 1, parts.size), p.dim, 9, 2)
         rule()
         val tier = layout.tier()
-        pair("size", plain(tier.width().toString() + " × " + tier.height() + " × " + tier.depth()))
-        pair("blocks", plain(number(layout.size())))
+        val width = HelioliftMesh.width(layout)
+        val depth = if (layout.universal()) layout.buildDepth() else tier.depth()
+        pair("size", plain("$width × ${tier.height()} × $depth"))
+        pair("blocks", plain(number(if (layout.universal()) layout.buildSize() + 1 else layout.size())))
+        if (layout.universal()) line(label("plan.sockets", layout.hatchCount()), p.dim, 9)
         pair("beams", plain(layout.beams().size))
         rule()
         if (detached) line(label("detached"), p.warning, 9)
@@ -537,7 +545,7 @@ internal class HelioliftReadout(
         if (side < u(44)) return
         val start = x + (w - pitch - side) / 2
         val top = y + u(16)
-        if (!HelioliftOrthography.draw(g, start, top, side, pitch, layout.tier(), part, p.contrast)) return
+        if (!HelioliftOrthography.draw(g, start, top, side, pitch, layout, part, p.contrast)) return
         c.rule(x, y, w)
         c.center(label("front"), start, y + u(3), side, u(11), 8, p.dim)
         c.center(label("top"), start + pitch, y + u(3), side, u(11), 8, p.dim)

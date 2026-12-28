@@ -11,22 +11,30 @@ import org.lwjgl.glfw.GLFW.*
 internal fun planText(key: String, vararg args: Any) = label("industrial.$key", *args)
 
 /** A modal page in the existing terminal. Drawing, focus, press/release and hit testing use the same cells. */
-internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
-    protected class Cell(
+internal abstract class HelioliftPlanPanel(
+    private val announce: () -> Unit,
+    private val canActivate: () -> Boolean = { Minecraft.getInstance().let { it.isWindowActive && it.overlay == null } }
+) {
+    internal class Cell(
         val label: Component, val weight: Int = 1, val enabled: Boolean = true, val selected: Boolean = false,
         val primary: Boolean = false, val warning: Boolean = false, val hint: Component? = null,
-        val action: (() -> Unit)? = null
+        val confirmation: Boolean = false, val action: (() -> Unit)? = null
     )
 
     private data class Target(val area: Area, val cell: Cell) {
         fun matches(key: Key?) = key != null && key.area == area && key.name == cell.label.string
     }
     private data class Key(val area: Area, val name: String)
-    private data class Down(val key: Key, val code: Int)
+    private data class Down(val key: Key, val code: Int, val confirmation: Boolean)
     private lateinit var grid: HelioliftPlanGrid
     private lateinit var font: Font
     private val targets = mutableListOf<Target>()
     private val rows = mutableListOf<List<Cell>>()
+    private class Diagram(val first: Int, val branches: HelioliftBranches)
+    private val board = HelioliftTreeBoard()
+    protected fun projection(group: Int, completed: Int) = board.sky(group, completed)
+    private var sheet: HelioliftTreeSheet? = null
+    private var diagram: Diagram? = null
     private var down: Down? = null
     private var focus: Key? = null
     private var offset = 0
@@ -46,6 +54,8 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
     fun resize(desk: HelioliftDesk, font: Font) {
         this.font = font
         grid = HelioliftPlanGrid(desk)
+        board.resize(desk)
+        sheet = null
         field?.width = grid.cell(0).w - desk.u(6)
         resetInput()
     }
@@ -75,20 +85,40 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         fieldRow = -1
         enter = null
         title = planText("title")
+        diagram = null
+        sheet = null
         rows.clear()
         offset = 0
         resetInput()
     }
 
-    protected fun resetInput() {
+    protected fun resetInput(keepFocus: Boolean = false) {
+        board.cancel()
         down = null
         targets.clear()
-        focus = null
+        if (!keepFocus) focus = null
         needsNarration = true
+    }
+
+    /** A poll may temporarily disable an already focused confirmation. It cannot arm a new press. */
+    protected fun register(area: Area, cell: Cell): Boolean {
+        val target = Target(area, cell)
+        val focused = (cell.enabled || cell.confirmation) && target.matches(focus)
+        if (cell.enabled || focused) targets.add(target)
+        return focused
     }
 
     protected fun row(vararg cells: Cell) {
         rows.add(cells.toList())
+    }
+
+    protected fun branches(model: HelioliftBranches) {
+        diagram = Diagram(rows.size, model)
+        repeat(6) { rows.add(emptyList()) }
+    }
+
+    protected fun treeSheet(value: HelioliftTreeSheet) {
+        sheet = value
     }
 
     protected fun fieldRow() {
@@ -122,6 +152,13 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         val spoken = title.copy().append(" · ").append(status())
         if (!::grid.isInitialized) return spoken
         val current = targets.firstOrNull { it.matches(focus) }?.cell
+        sheet?.let { data ->
+            val selected = data.branches.cells.getValue(data.branches.selected)
+            spoken.append(" · ").append(data.limits).append(" · ").append(selected.hint ?: selected.label)
+                .append(" · ").append(data.reason)
+            data.charge?.let { spoken.append(" · ").append(it) }
+            data.branches.routeHint?.let { spoken.append(" · ").append(it) }
+        }
         visibleField?.takeIf { it.isFocused }?.let { return spoken.append(" · ").append(it.message).append(" ").append(value) }
         for (i in offset until minOf(rows.size, offset + grid.capacity))
             rows[i].filter { it.action == null }.forEach { spoken.append(" · ").append(it.label) }
@@ -137,15 +174,39 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         targets.clear()
         rows.clear()
         fieldRow = -1
+        diagram = null
+        sheet = null
         content(c)
         offset = grid.offset(offset, rows.size)
         val controls = header()
         title = controls.firstOrNull { it.selected }?.label ?: planText("title")
+        val bind: BranchTarget = { area, cell ->
+            val focused = register(area, cell)
+            HelioliftTouch(area.contains(c.mx.toDouble(), c.my.toDouble()), focused, focused && down?.key == focus)
+        }
+        val tree = sheet
+        if (tree != null) board.draw(c, tree, controls, bind, { node ->
+            val cell = tree.branches.cells.getValue(node)
+            val target = board.reveal(node)
+            tree.inspect(node)
+            focus = Key(target, cell.label.string)
+        }) { resetInput() }
+        else renderRows(c, dt, controls, bind)
+        if (focus != null && targets.none { it.matches(focus) }) focus = null
+        c.hover?.let { c.g.renderTooltip(c.font, c.font.split(it, minOf(280, grid.width - 16)), c.mx, c.my) }
+        if (needsNarration) {
+            needsNarration = false
+            announce()
+        }
+    }
+
+    private fun renderRows(c: HelioliftCanvas, dt: Float, controls: List<Cell>, bind: BranchTarget) {
         c.pane(grid.x, grid.y, grid.width, grid.height)
         drawRow(c, 0, controls)
         drawRow(c, 1, listOf(Cell(status())))
         for (i in 0 until minOf(grid.capacity, rows.size - offset)) {
             val index = offset + i
+            diagram?.let { if (index == maxOf(it.first, offset) && index < it.first + 6) drawBranches(c, it, bind) }
             if (index != fieldRow) drawRow(c, i + 2, rows[index])
             else field?.let {
                 val area = grid.cell(i + 2)
@@ -161,12 +222,17 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
             Cell(page, weight = 3),
             Cell(planText("after"), enabled = end < rows.size) { move(grid.capacity) }
         ))
-        if (focus != null && targets.none { it.matches(focus) }) focus = null
-        c.hover?.let { c.g.renderTooltip(c.font, c.font.split(it, minOf(280, grid.width - 16)), c.mx, c.my) }
-        if (needsNarration) {
-            needsNarration = false
-            announce()
-        }
+    }
+
+    private fun drawBranches(c: HelioliftCanvas, tree: Diagram, bind: BranchTarget) {
+        val start = tree.first - offset + 2
+        val top = grid.cell(start)
+        val area = top.copy(h = grid.cell(start + 5).bottom - top.y)
+        val first = grid.cell(2)
+        val window = first.copy(h = grid.cell(1 + grid.capacity).bottom - first.y)
+        val clip = area.clip(window) ?: return
+        val chart = HelioliftBranchLayout.Chart(area, c.d, true, mini = true)
+        HelioliftBranchChart.draw(c, chart, clip, tree.branches, bind, mini = true)
     }
 
     private fun drawRow(c: HelioliftCanvas, line: Int, cells: List<Cell>) {
@@ -182,10 +248,8 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
                 c.text(cell.label, x + c.d.u(3), y + (h - c.d.u(size)) / 2 + 1,
                     w - c.d.u(6), size, if (cell.warning) c.palette.warning else c.palette.dim)
             } else {
-                val target = Target(area, cell)
-                val focused = cell.enabled && target.matches(focus)
-                if (cell.enabled) targets.add(target)
-                val pressed = cell.enabled && target.matches(down?.key)
+                val focused = register(area, cell)
+                val pressed = cell.enabled && focused && down?.key == focus
                 c.control(x, y, w, h, if (cell.primary) Kind.PRIMARY else Kind.TIER,
                     null, cell.label, null, cell.enabled, cell.enabled && (over || focused), cell.selected, pressed, focused)
             }
@@ -193,9 +257,14 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         }
     }
 
-    fun tickInput(active: Boolean) {
-        if (!active) down = null
+    /** Keep checking expiry and attachment, but do not start a read between confirmation press and release. */
+    protected fun tickInput(active: Boolean): Boolean {
+        if (!active) {
+            down = null
+            if (board.cancel()) resetInput()
+        }
         field?.tick()
+        return active && down?.confirmation != true
     }
 
     private fun move(by: Int) {
@@ -206,20 +275,24 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         resetInput()
     }
 
-    fun scroll(delta: Double): Boolean {
+    fun scroll(x: Double, y: Double, delta: Double): Boolean {
         beforeInput()
+        if (sheet != null) {
+            if (board.zoom(x, y, delta)) resetInput()
+            return true
+        }
         if (delta.isFinite() && delta != 0.0) move(if (delta > 0) -1 else 1)
         return true
     }
 
     private fun press(index: Int, code: Int) {
         down = null
-        focus = null
-        val target = targets.getOrNull(index) ?: return
+        val target = targets.getOrNull(index) ?: run { focus = null; return }
+        if (!target.cell.enabled) return
         field?.isFocused = false
         val key = Key(target.area, target.cell.label.string)
         focus = key
-        down = Down(key, code)
+        down = Down(key, code, target.cell.confirmation)
     }
 
     private fun activate(code: Int, index: Int) {
@@ -228,14 +301,16 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         if (initial.code != code) return
         down = null
         val target = targets.getOrNull(index) ?: return
-        val client = Minecraft.getInstance()
-        if (client.isWindowActive && client.overlay == null && target.matches(initial.key) &&
-            target.cell.enabled) target.cell.action?.invoke()
+        if (target.cell.enabled && target.matches(initial.key) && canActivate()) target.cell.action?.invoke()
     }
 
     fun click(x: Double, y: Double, button: Int): Boolean {
         beforeInput()
         down = null
+        if (sheet != null && board.press(x, y, button, targets.none { it.area.contains(x, y) })) {
+            focus = null
+            return true
+        }
         if (button != GLFW_MOUSE_BUTTON_LEFT) return true
         if (visibleField?.mouseClicked(x, y, button) == true) {
             focus = null
@@ -247,12 +322,20 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
 
     fun drag(x: Double, y: Double, button: Int, dx: Double, dy: Double): Boolean {
         beforeInput()
+        if (sheet != null && board.drag(button, dx, dy)) {
+            targets.clear()
+            return true
+        }
         if (down?.key?.area?.contains(x, y) == false) down = null
         visibleField?.mouseDragged(x, y, button, dx, dy)
         return true
     }
 
     fun release(x: Double, y: Double, button: Int): Boolean {
+        if (sheet != null && board.release(button)) {
+            resetInput()
+            return true
+        }
         if (button == GLFW_MOUSE_BUTTON_LEFT) activate(-1, targets.indexOfFirst { it.area.contains(x, y) })
         else beforeInput()
         visibleField?.mouseReleased(x, y, button)
@@ -272,7 +355,8 @@ internal abstract class HelioliftPlanPanel(private val announce: () -> Unit) {
         val box = visibleField
         val index = targets.indexOfFirst { it.matches(focus) }
         when {
-            key == GLFW_KEY_ESCAPE -> back()
+            key == GLFW_KEY_ESCAPE -> if (board.cancel()) resetInput() else back()
+            sheet != null && board.shortcut(key) -> resetInput()
             key == GLFW_KEY_TAB || box?.isFocused != true && key in GLFW_KEY_RIGHT..GLFW_KEY_UP -> {
                 val step = if (mods and GLFW_MOD_SHIFT != 0 || key == GLFW_KEY_LEFT || key == GLFW_KEY_UP) -1 else 1
                 val stops = targets.size + if (box != null) 1 else 0

@@ -17,13 +17,13 @@ public interface HelioliftIndustrialLink {
 
     boolean registered(String id, boolean fluid);
 
-    /** Output grid inventory, or -1 if unavailable. */
+    /** Output grid plus distinct physical outputs. An unreadable connected output makes stock unknown (-1). */
     long stock(String id, boolean fluid);
 
-    /** Powered extraction quote on the input grid, or -1 if unavailable. */
+    /** Extraction quote across physical inputs and the powered input grid, or -1 if neither is observable. */
     long available(String id, boolean fluid);
 
-    /** True if the powered output grid can currently accept any part of this batch. Reserves nothing. */
+    /** True if a powered grid or an attached output can accept any part of this batch. Reserves nothing. */
     boolean accepts(String id, boolean fluid, long amount);
 
     long extract(String id, boolean fluid, long amount);

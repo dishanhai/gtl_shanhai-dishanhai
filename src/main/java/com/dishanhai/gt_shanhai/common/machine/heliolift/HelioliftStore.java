@@ -83,8 +83,7 @@ final class HelioliftStore extends SavedData implements AutoCloseable {
     long sequence() { return sequence; }
 
     boolean authorizes(Station station) {
-        var star = ledger.project(station.id);
-        return healthy() && ledger.enabled && star != null && star.station == station && ReplaySaveGuard.allowsMutation();
+        return healthy() && ledger.online(station) && ReplaySaveGuard.allowsMutation();
     }
 
     void quarantine(Exception error) {

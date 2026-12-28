@@ -1,7 +1,10 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift
 
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftPlanSession.State
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftEnergy
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades.Node
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Industrial
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Stock
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action
@@ -26,14 +29,15 @@ import net.minecraft.resources.ResourceLocation
 import java.math.BigInteger
 import java.util.Locale
 
-private val PRESET_NAMES = listOf("超并行仓", "递归逆转", "日相地脉", "星门基座")
-
 internal fun industrialPlanName(name: String): Component {
-    val index = PRESET_NAMES.indexOf(name)
+    val index = HelioliftProgram.presetIndex(name)
     return if (index < 0) plain(name) else planText("preset.$index")
 }
 
 internal object HelioliftPlannerControls {
+    /** The physical shell is a preview hint. A saved contract, including a read-only v1 view, sets its own tariff. */
+    fun unified(view: View?, preview: Boolean) = if (view == null) preview else view.machine()?.unified() == true
+
     fun calibrating(v: View) = v.mode() == "UPGRADE" || (v.machine()?.calibrationTarget() ?: 0) > v.unlocked()
     fun idle(v: View) = v.mode() == "PAUSED" && !calibrating(v) && v.progress().none { it > 0 }
     fun canDrain(v: View) = !calibrating(v) && (v.mode() == "PAUSED" || v.mode() == "RUN") &&
@@ -50,7 +54,11 @@ internal object HelioliftPlannerControls {
         if (v.mode() != "PAUSED" || v.selected() >= 0 || v.free() <= 0 || v.pending() != 0L ||
             v.progress().any { it > 0 }) return IntRange.EMPTY
         val target = machine.calibrationTarget()
-        val bounds = v.unlocked() + 1..HelioliftTariff.of(v.tier()).nextLimit(v.unlocked())
+        val bounds = if (machine.unified()) {
+            val next = HelioliftUpgrades.next(v.unlocked())
+            if (next <= v.unlocked()) return IntRange.EMPTY
+            next..next
+        } else v.unlocked() + 1..HelioliftTariff.of(v.tier()).nextLimit(v.unlocked())
         return when {
             target == v.unlocked() -> bounds
             target in bounds -> target..target
@@ -90,11 +98,13 @@ internal object HelioliftPlannerControls {
     }
 
     fun sameStation(a: View, b: View) = a.system() == b.system() && a.tier() == b.tier() &&
-        a.machine()?.target() == b.machine()?.target() && a.machine()?.connection() == b.machine()?.connection()
+        a.machine()?.target() == b.machine()?.target() && a.machine()?.connection() == b.machine()?.connection() &&
+        a.machine()?.unified() == b.machine()?.unified()
 
     /** Server ticks can change an order or quote without changing the control revision. */
     fun validAction(v: View, action: Action, slot: Int = -1): Boolean {
-        if (action.extended() && v.machine() == null) return false
+        // Legacy snapshots are readable, but no write may be sent without a bound machine target.
+        if (v.machine() == null) return false
         if (action != Action.SAVE && !action.valid(slot, null)) return false
         return when (action) {
             Action.CAP -> slot in 0..HelioliftTariff.of(v.tier()).slots && slot != v.cap()
@@ -109,7 +119,7 @@ internal object HelioliftPlannerControls {
             Action.SELECT -> canSelect(v) && slot != v.selected() && v.plans().containsKey(slot)
             Action.CLASSIC -> canReturn(v)
             Action.RESET -> idle(v) && v.selected() >= 0
-            Action.VIEW -> false
+            Action.VIEW, Action.COMMISSION -> false
         }
     }
 
@@ -122,9 +132,15 @@ internal object HelioliftPlannerControls {
             Action.UPGRADE -> previous.unlocked() == current.unlocked() && quote(previous, slot) == quote(current, slot)
             Action.CAP -> previous.cap() == current.cap()
             Action.RELINK -> previous.machine()?.ports() == current.machine()?.ports()
-            Action.RUN -> previous.calibrated() == current.calibrated()
+            Action.RUN -> previous.calibrated() == current.calibrated() &&
+                firstSupply(previous) == firstSupply(current)
             else -> true
         }
+    }
+
+    fun firstSupply(v: View): List<HelioliftFirstSupply.Line>? {
+        val orders = v.plans()[v.selected()]?.orders() ?: return null
+        return HelioliftFirstSupply.quote(v, orders.mapNotNull { HelioliftRecipe.find(it.recipe()) })
     }
 
     /** Completion refers to production. Goods may still be waiting for the export grid. */
@@ -156,20 +172,29 @@ internal object HelioliftPlannerControls {
     fun saveHint(previous: Plan, next: Plan) =
         if (previous.orders() == next.orders()) "renameOnly" else "overwrite"
 
+    private fun grew(draft: HelioliftPlanDraft, previous: View, current: View) =
+        sameStation(previous, current) && draft.tier == current.tier() &&
+            draft.unlocked == previous.unlocked() && current.unlocked() > draft.unlocked
+
     fun extend(draft: HelioliftPlanDraft, previous: View, current: View): Boolean {
-        if (!sameStation(previous, current) || previous.revision() != current.revision() || draft.tier != current.tier() ||
-            draft.unlocked != previous.unlocked() || current.unlocked() <= draft.unlocked) return false
+        if (previous.revision() != current.revision() || !grew(draft, previous, current)) return false
         draft.extend(current.unlocked())
         return true
+    }
+
+    fun keepEdits(draft: HelioliftPlanDraft, previous: View, current: View): HelioliftPlanDraft? {
+        if (!draft.dirty || previous.revision() >= current.revision() || !grew(draft, previous, current)) return null
+        // Keep the original base. A concurrent slot edit must still block Save until a confirmed reload.
+        return draft.copyAfterExpansion(current.unlocked(), current.machine()?.branches() ?: -1)
     }
 }
 
 /** All station changes go through an explicit, revision-bound confirmation. Editing affects only the local draft. */
 internal class HelioliftPlanner(
     anchor: BlockPos, tier: Tier, dimension: ResourceLocation, wire: Connection?, attached: () -> Boolean,
-    announce: () -> Unit, private val purged: () -> Unit, private val leave: () -> Unit
+    private val initialUnified: Boolean, announce: () -> Unit, private val purged: () -> Unit, private val leave: () -> Unit
 ) : HelioliftPlanPanel(announce), AutoCloseable {
-    private enum class Page { WORK, PLAN, RECIPES, PRESETS, RECIPE, ORDER, GROUP, FIELD, CONFIRM }
+    private enum class Page { WORK, TREE, PLAN, RECIPES, PRESETS, RECIPE, ORDER, GROUP, FIELD, CONFIRM }
     private class Confirmation(
         val from: Page, val title: Component, val lines: List<Component>,
         val basis: View?, val action: Action? = null, val slot: Int = -1, val commit: () -> Unit
@@ -177,6 +202,8 @@ internal class HelioliftPlanner(
 
     private val session = HelioliftPlanSession(anchor, tier, attached, HelioliftPlanSession.Channel(wire, dimension),
         received = ::received).also { it.withdrawn = ::withdraw }
+    private val unified get() = HelioliftPlannerControls.unified(session.view, initialUnified || session.offer != null)
+    private val stationName = planText("commission.station", anchor.toShortString())
     private var lastView: View? = null
     private var page = Page.WORK
     private var previous = Page.WORK
@@ -191,13 +218,26 @@ internal class HelioliftPlanner(
     private var setting: Pair<View, Action>? = null
     private var seen = State.LOADING
     private val productNames = mutableMapOf<String, Component>()
-    private val presets = mutableMapOf<Pair<Tier, Int>, List<Plan>>()
+    private val presets = mutableMapOf<Triple<Tier, Int, Int>, List<Plan>>()
+    private var branch = Node.SEPARATION
+    private var destination: Node? = null
+    private var branchModel: HelioliftBranches? = null
+
+    fun treeSky(): HelioliftTreeSky? = if (page == Page.TREE && unified)
+        projection(branch.main().ordinal, (session.view?.machine()?.branches() ?: 0).coerceAtLeast(0).countOneBits())
+    else null
+    private var filter: Node? = null
     private var inventory = emptyList<Component>()
 
     private fun received(request: Request, view: View) {
         refresh(view, if (request.action() == Action.SAVE) request.slot() else null)
         if (request.action() != Action.VIEW) {
-            visit(if (request.action() == Action.SAVE) Page.PLAN else Page.WORK)
+            visit(when (request.action()) {
+                Action.SAVE -> Page.PLAN
+                Action.COMMISSION -> Page.TREE
+                Action.UPGRADE -> if (unified) Page.TREE else Page.WORK
+                else -> Page.WORK
+            })
             notice = planText("accepted", actionName(request.action()))
         }
     }
@@ -205,6 +245,10 @@ internal class HelioliftPlanner(
     private fun refresh(view: View, saved: Int? = null) {
         val prior = lastView
         if (prior != null && !HelioliftPlannerControls.sameStation(prior, view)) withdraw()
+        if (!unified && (page == Page.TREE || filter != null)) {
+            filter = null
+            visit(Page.WORK)
+        }
         val old = draft
         val switched = prior != null && old != null && old.unlocked != view.unlocked() &&
             !HelioliftPlannerControls.extend(old, prior, view)
@@ -216,12 +260,19 @@ internal class HelioliftPlanner(
             }
             listOf(line("held", Stock::balance), line("waiting", Stock::waiting), line("delivered", Stock::delivered))
         }.orEmpty()
-        if (prior == null || prior.revision() != view.revision() || prior.mode() != view.mode()) {
+        if (prior == null || prior.revision() != view.revision() || prior.mode() != view.mode() ||
+            prior.machine()?.branches() != view.machine()?.branches()) {
             notice = null
             resetInput()
         }
         val replaced = old != null && !old.dirty && old.base != view.plans()[old.slot]
-        if (old == null || switched || saved != null || replaced) {
+        val retained = if (switched && saved == null)
+            HelioliftPlannerControls.keepEdits(old, prior, view) else null
+        if (retained != null) {
+            draft = retained
+            visit(Page.PLAN)
+            notice = planText("tree.kept")
+        } else if (old == null || switched || saved != null || replaced) {
             val slot = when {
                 saved != null -> saved
                 old == null || switched -> view.selected().coerceAtLeast(0)
@@ -230,15 +281,22 @@ internal class HelioliftPlanner(
             load(view, slot)
             if (switched || replaced && saved == null) visit(Page.WORK)
         }
+        draft?.progress(view.machine()?.branches() ?: -1)
         recheck(view)
     }
 
     private fun load(view: View, slot: Int) {
-        draft = HelioliftPlanDraft(view.tier(), view.unlocked(), slot, view.plans()[slot])
+        draft = HelioliftPlanDraft(view.tier(), view.unlocked(), slot, view.plans()[slot], view.machine()?.branches() ?: -1)
     }
 
     /** Drop callbacks as well as visible rows: a field or an uncommitted prompt may capture a whole plan. */
     private fun withdraw() {
+        // An expired invitation must never be reused. The public catalogue can stay open.
+        if (lastView == null && session.state == State.TIMEOUT && initialUnified &&
+            (page == Page.TREE || page == Page.RECIPES || page == Page.RECIPE)) {
+            resetInput()
+            return
+        }
         lastView = null
         draft = null
         previous = Page.WORK
@@ -248,6 +306,10 @@ internal class HelioliftPlanner(
         groupIndex = 0
         productNames.clear()
         presets.clear()
+        branchModel = null
+        branch = Node.SEPARATION
+        destination = null
+        filter = null
         inventory = emptyList()
         visit(Page.WORK)
         purged()
@@ -256,8 +318,7 @@ internal class HelioliftPlanner(
     override fun close() = session.close()
 
     fun tick(active: Boolean) {
-        tickInput(active)
-        session.check(poll = active)
+        session.check(poll = tickInput(active))
         beforeInput()
     }
 
@@ -307,7 +368,9 @@ internal class HelioliftPlanner(
             Page.FIELD -> visit(previous)
             Page.CONFIRM -> visit(confirm?.from ?: Page.WORK)
             Page.GROUP -> visit(Page.ORDER)
-            Page.ORDER, Page.PRESETS, Page.RECIPES -> visit(Page.PLAN)
+            Page.ORDER, Page.PRESETS -> visit(Page.PLAN)
+            Page.RECIPES -> visit(if (filter != null || session.view == null) Page.TREE else Page.PLAN)
+            Page.TREE -> visit(Page.WORK)
             Page.RECIPE -> visit(Page.RECIPES)
             Page.PLAN -> visit(Page.WORK)
             Page.WORK -> if (draft?.dirty == true && session.view != null)
@@ -322,25 +385,41 @@ internal class HelioliftPlanner(
     }
 
     override fun header(): List<Cell> {
-        if (page == Page.CONFIRM || page == Page.FIELD || session.view == null || session.state == State.WAITING)
+        if (page == Page.CONFIRM || page == Page.FIELD || session.state == State.WAITING)
             return listOf(Cell(planText("title"), weight = 3), Cell(planText("back"), action = ::back))
-        return listOf(
-            Cell(planText("work"), selected = page == Page.WORK) { visit(Page.WORK) },
-            Cell(planText("plans"), selected = page == Page.PLAN || page == Page.ORDER || page == Page.GROUP ||
-                page == Page.PRESETS) { visit(Page.PLAN) },
-            Cell(planText("recipes"), selected = page == Page.RECIPES || page == Page.RECIPE) { visit(Page.RECIPES) },
-            Cell(planText("back"), action = ::back)
-        )
+        return buildList {
+            add(Cell(planText("work"), selected = page == Page.WORK) { visit(Page.WORK) })
+            if (unified) add(Cell(planText("tree"), selected = page == Page.TREE) { visit(Page.TREE) })
+            if (session.view != null) {
+                add(Cell(planText("plans"), selected = page == Page.PLAN || page == Page.ORDER || page == Page.GROUP ||
+                    page == Page.PRESETS) { visit(Page.PLAN) })
+                add(Cell(planText("recipes"), selected = page == Page.RECIPES || page == Page.RECIPE) {
+                    filter = null
+                    visit(Page.RECIPES)
+                })
+            }
+            add(Cell(planText("back"), action = ::back))
+        }
     }
 
     override fun status(): Component {
         val view = session.view
-        if (view == null || session.state == State.WAITING) return planText("state.${session.state.name}")
+        if (session.state == State.WAITING) return planText("state.WAITING")
+        if (page == Page.CONFIRM && confirm?.basis != null && !session.ready) return planText("state.LOADING")
+        if (view == null) return when {
+            page == Page.TREE -> planText("tree.preview")
+            session.offer != null -> planText("commission.title")
+            else -> planText("state.${session.state.name}")
+        }
         if (page == Page.WORK && (session.state == State.UNCERTAIN || session.state == State.REJECTED))
             return planText("state.${session.state.name}")
         notice?.let { return it }
-        if (page == Page.WORK) return planText("current", view.system(), HelioliftArt.tier(view.tier()))
-        return planText("summary", view.system(), HelioliftArt.tier(view.tier()), production("mode.${view.mode()}"),
+        if (page == Page.TREE) return planText("tree.title", activePlan(view), view.unlocked(),
+            (view.machine()?.branches() ?: 0).coerceAtLeast(0).countOneBits())
+        val name = if (unified) label("tier.unified") else HelioliftArt.tier(view.tier())
+        val station = if (unified) stationName else plain(view.system())
+        if (page == Page.WORK) return planText("current", station, name)
+        return planText("summary", station, name, production("mode.${view.mode()}"),
             activePlan(view))
     }
 
@@ -383,18 +462,57 @@ internal class HelioliftPlanner(
         val v = session.view
         val d = draft
         if (v == null || d == null) {
+            if (unified) when (page) {
+                Page.TREE -> return tree(null, null)
+                Page.RECIPES -> return catalog()
+                Page.RECIPE -> return recipe(canvas, null, null)
+                else -> Unit
+            }
+            val offer = session.offer
+            if (offer != null && unified) {
+                if (page == Page.CONFIRM) {
+                    val q = confirm ?: return
+                    row(Cell(q.title, warning = true))
+                    q.lines.forEach { paragraph(canvas, it) }
+                    row(Cell(planText("cancel"), action = ::back),
+                        Cell(planText("confirm"), primary = true, action = q.commit))
+                } else {
+                    paragraph(canvas, planText("commission.ready", offer.target().anchor().toShortString(), amount(offer.quota())))
+                    row(Cell(actionName(Action.COMMISSION), primary = true) {
+                        confirm = Confirmation(page, actionName(Action.COMMISSION), listOf(
+                            planText("commission.ready", offer.target().anchor().toShortString(), amount(offer.quota())),
+                            planText("commission.notice")), null) {
+                            visit(Page.WORK)
+                            if (!session.commission(offer)) notice = planText("changed")
+                        }
+                        page = Page.CONFIRM
+                        pageChanged()
+                    }, Cell(planText("tree.research")) {
+                        filter = branch
+                        visit(Page.RECIPES)
+                    })
+                    paragraph(canvas, planText("commission.how"))
+                    branches(drawTree(0, 0, preview = true))
+                    paragraph(canvas, planText("commission.prepare"))
+                    paragraph(canvas, planText("tree.stock"))
+                }
+                return
+            }
+            if (session.state == State.WAITING || session.state == State.LOADING) return
             if (session.state == State.UNCERTAIN || session.state == State.REJECTED)
                 paragraph(canvas, planText("state.${session.state.name}"), true)
             paragraph(canvas, planText("access"))
-            if (session.state == State.UNAVAILABLE) paragraph(canvas, planText("serverHint"))
+            if (session.state == State.UNAVAILABLE) paragraph(canvas,
+                planText(if (unified) "commission.unavailable" else "serverHint"))
             if (session.state != State.LOADING && session.state != State.WAITING && session.state != State.UNSUPPORTED)
                 row(Cell(planText("control.retry"), primary = true) { session.retry() })
             return
         }
         when (page) {
             Page.WORK -> work(canvas, v)
+            Page.TREE -> tree(v, d)
             Page.PLAN -> plans(canvas, v, d)
-            Page.RECIPES -> catalog(v)
+            Page.RECIPES -> catalog()
             Page.PRESETS -> presetPage(canvas, d)
             Page.RECIPE -> recipe(canvas, v, d)
             Page.ORDER -> order(canvas, d)
@@ -409,7 +527,8 @@ internal class HelioliftPlanner(
                 row(Cell(q.title, warning = true))
                 for (line in q.lines) paragraph(canvas, line)
                 row(Cell(planText("cancel"), action = ::back),
-                    Cell(planText("confirm"), enabled = q.basis == null || session.ready, primary = true, action = q.commit))
+                    Cell(planText("confirm"), enabled = q.basis == null || session.ready, primary = true,
+                        confirmation = q.basis != null, action = q.commit))
             }
         }
     }
@@ -440,14 +559,16 @@ internal class HelioliftPlanner(
                 else -> actionName(Action.UPGRADE)
             }
             row(Cell(actionName(Action.CAP), enabled = writable) { editSetting(v, Action.CAP) },
-                Cell(calibration, enabled = writable && !targets.isEmpty(),
+                Cell(if (machine.unified()) planText("tree") else calibration,
+                    enabled = writable && (machine.unified() || !targets.isEmpty()),
                     primary = writable && !targets.isEmpty() && (v.unlocked() == 0 || unfinished)) {
-                    if (unfinished) ask(v, Action.UPGRADE, machine.calibrationTarget()) else editSetting(v, Action.UPGRADE)
+                    if (machine.unified()) visit(Page.TREE)
+                    else if (unfinished) ask(v, Action.UPGRADE, machine.calibrationTarget()) else editSetting(v, Action.UPGRADE)
                 }, control(if (machine.refund()) Action.REFUND_OFF else Action.REFUND_ON), control(Action.RELINK))
         } else paragraph(c, planText("control.legacy"), true)
         if (session.state == State.UNCERTAIN || session.state == State.REJECTED)
             paragraph(c, planText("state.${session.state.name}"), true)
-        paragraph(c, planText("control.limits", v.unlocked(), v.cap(), number(v.free())))
+        paragraph(c, limits(v))
         val export = production(if (v.export()) "yes" else "no")
         if (machine != null) {
             val ports = machine.ports().values
@@ -522,9 +643,12 @@ internal class HelioliftPlanner(
             }
         }.toTypedArray())
         row(Cell(planText("draft", slotLabel(d.slot, d.name), d.slots, if (d.dirty) "*" else ""), weight = 3),
-            Cell(planText("rename")) { field("rename", d.name, 24, false) {
-                if (it.isBlank()) false else { d.rename(it); true }
-            } })
+            Cell(planText("rename")) {
+                val displayed = industrialPlanName(d.name).string
+                field("rename", displayed, 24, false) {
+                    if (it.isBlank()) false else { if (it != displayed) d.rename(it); true }
+                }
+            })
         row(Cell(actionName(Action.SAVE), enabled = writable && same && d.valid && d.dirty &&
             HelioliftPlannerControls.validAction(v, Action.SAVE, d.slot), primary = true) {
             ask(v, Action.SAVE, d.slot, d.plan)
@@ -535,34 +659,177 @@ internal class HelioliftPlanner(
             Cell(planText("reload"), enabled = d.dirty || !same) {
                 discard { session.view?.let { load(it, d.slot) }; visit(Page.PLAN) }
             })
-        row(Cell(planText("add")) { visit(Page.RECIPES) }, Cell(planText("presets")) { visit(Page.PRESETS) })
+        row(Cell(planText("add")) { filter = null; visit(Page.RECIPES) }, Cell(planText("presets")) { visit(Page.PRESETS) })
         if (!same) paragraph(c, planText("conflict"), true)
-        if (v.machine() != null && HelioliftPlannerControls.calibrating(v))
-            paragraph(c, planText("control.unfinished", requireNotNull(v.machine()).calibrationTarget()), true)
+        val machine = v.machine()
+        if (machine == null) paragraph(c, planText("control.legacy"), true)
+        else if (HelioliftPlannerControls.calibrating(v))
+            paragraph(c, planText("control.unfinished", machine.calibrationTarget()), true)
         else if (!idle) paragraph(c, planText("pauseHint"), true)
-        else if (v.unlocked() == 0) paragraph(c, planText(if (v.machine() == null) "control.legacy" else "control.buildFirst"), true)
+        else if (v.unlocked() == 0) paragraph(c, planText("control.buildFirst"), true)
         if (v.selected() < 0 && v.pending() > 0) paragraph(c, planText("control.collectFirst"), true)
         if (d.orders.isEmpty()) paragraph(c, planText("emptyHint"))
         d.orders.forEachIndexed { i, order ->
             row(Cell(orderLine(i, order), weight = 4, hint = planText("editOrder")) { d.focus(i); visit(Page.ORDER) },
                 Cell(planText("remove")) { d.focus(i); d.remove(); resetInput() })
         }
-        paragraph(c, planText("saveHint"))
+        if (machine != null) paragraph(c, planText("saveHint"))
     }
 
-    private fun catalog(v: View) {
+    private fun nodeName(node: Node) = Component.translatable(node.key())
+
+    private fun requirement(node: Node, unlocked: Int, mask: Int): Component? {
+        val missing = node.parents().filterNot { it.finished(mask) }
+        val need = planText("tree.needs", node.slots(), unlocked).takeIf { unlocked < node.slots() }
+        if (missing.isEmpty()) return need
+        val names = Component.empty()
+        for ((i, parent) in missing.withIndex()) {
+            if (i > 0) names.append(" + ")
+            names.append(nodeName(parent))
+        }
+        val parents = planText("tree.parent", names)
+        return need?.append("  ")?.append(parents) ?: parents
+    }
+
+    private fun programs(d: HelioliftPlanDraft): List<Plan> =
+        presets.getOrPut(Triple(d.tier, d.unlocked, d.branches)) {
+            if (d.branches >= 0) HelioliftProgram.presets(d.tier, d.unlocked, d.branches)
+            else HelioliftProgram.presets(d.tier, d.unlocked)
+        }
+
+    private fun limits(v: View) = if (unified)
+        planText("tree.limits", v.unlocked(), minOf(v.unlocked(), v.cap()), number(v.free()))
+    else planText("control.limits", v.unlocked(), v.cap(), number(v.free()))
+
+    private fun drawTree(capacity: Int, mask: Int, preview: Boolean = false): HelioliftBranches {
+        val nodes = if (preview) Node.MAINS else Node.entries
+        val selected = if (preview) branch.main() else branch
+        val goal = if (preview) null else destination
+        // Keep the translated components and click targets while only the background is moving.
+        branchModel?.let {
+            if (it.capacity == capacity && it.completed == mask && it.selected == selected &&
+                it.cells.size == nodes.size && it.destination == goal) return it
+        }
+        return HelioliftBranches(capacity, mask, nodes.associateWith { node ->
+            val requirement = requirement(node, capacity, mask)
+            val state = if (node.finished(mask)) "done" else if (requirement == null) "open" else "locked"
+            val name = nodeName(node)
+            val hint = planText("tree.select", name, planText("tree.$state"),
+                node.slots(), HelioliftBranches.recipes.getValue(node).size)
+            if (requirement != null) hint.append("  ").append(requirement)
+            Cell(name, selected = selected == node, hint = hint) {
+                branch = node
+                destination = null
+                if (preview) visit(Page.TREE) else {
+                    notice = null
+                    resetInput(keepFocus = true)
+                }
+            }
+        }, goal).also { branchModel = it }
+    }
+
+    private fun tree(v: View?, d: HelioliftPlanDraft?) {
+        val capacity = v?.unlocked() ?: 0
+        val mask = (v?.machine()?.branches() ?: 0).coerceAtLeast(0)
+        val next = HelioliftUpgrades.next(capacity)
+        val ready = v != null && v.machine()?.unified() == true && next in HelioliftPlannerControls.targets(v)
+        val busy = v != null && HelioliftPlannerControls.calibrating(v)
+        val target = v?.machine()?.calibrationTarget() ?: 0
+        val classic = v != null && capacity < 96 && v.free() > 0 && HelioliftPlannerControls.validAction(v, Action.CLASSIC)
+        val writable = session.state != State.WAITING
+        val reason = when {
+            v == null && session.state == State.TIMEOUT -> planText("tree.expired")
+            v == null -> planText("tree.preview")
+            Node.COSMOGENESIS.finished(mask) -> planText("tree.complete", HelioliftRecipe.all().size)
+            Node.COSMOGENESIS.available(capacity, mask) -> planText("tree.openAll", HelioliftRecipe.all().size)
+            capacity >= 96 -> planText("tree.full", HelioliftBranches.recipes.entries.sumOf { (node, recipes) ->
+                if (node.available(capacity, mask)) recipes.size else 0
+            }, HelioliftRecipe.all().size)
+            busy -> planText("control.unfinished", target)
+            v.free() <= 0 -> planText("tree.quota")
+            classic -> planText("tree.return", next)
+            !ready -> planText("tree.wait")
+            else -> planText("tree.cost", capacity, next)
+        }
+        val quote = if (v != null && ready) HelioliftPlannerControls.quote(v, next) else emptyList()
+        val cost = quote.firstOrNull { it.supply == LiftSupply.EU }?.let { plain("${amount(it.required)} EU") }
+        val stage = when {
+            v == null && session.state == State.TIMEOUT -> Cell(planText("control.retry"), hint = reason) {
+                visit(Page.WORK)
+                session.retry()
+            }
+            v == null -> Cell(planText("tree.all"), hint = reason) {
+                filter = null
+                visit(Page.RECIPES)
+            }
+            classic -> Cell(actionName(Action.CLASSIC), enabled = writable, hint = reason) { ask(v, Action.CLASSIC) }
+            else -> Cell(when {
+                capacity == 96 -> planText("tree.fullShort")
+                v.mode() == "UPGRADE" -> planText("tree.inProgress", capacity, target)
+                busy -> planText("control.resume")
+                else -> planText("tree.upgrade", next)
+            }, enabled = ready && writable, primary = ready, hint = reason) {
+                ask(v, Action.UPGRADE, if (busy) target else next)
+            }
+        }
+        val research = Cell(planText("tree.research"), hint = planText("tree.hint")) {
+            filter = branch
+            visit(Page.RECIPES)
+        }
+        val guide = if (d != null && branch.available(capacity, mask))
+            programs(d).firstOrNull { HelioliftProgram.presetIndex(it.name()) == HelioliftProgram.guideIndex(branch) } else null
+        val load = if (guide != null && d != null) Cell(planText("tree.guide"), enabled = writable, primary = true,
+            hint = industrialPlanName(guide.name()).copy().append(" · ").append(planText("presetHint"))) {
+            val apply = {
+                d.preset(guide)
+                visit(Page.PLAN)
+            }
+            if (d.dirty) {
+                confirm = Confirmation(page, planText("tree.replace", industrialPlanName(guide.name())),
+                    listOf(planText("presetHint")), null, commit = apply)
+                page = Page.CONFIRM
+                pageChanged()
+            } else apply()
+        } else null
+        val feedback = when (session.state) {
+            State.WAITING, State.REJECTED, State.UNCERTAIN -> planText("state.${session.state.name}")
+            else -> notice
+        }
+        treeSheet(HelioliftTreeSheet(drawTree(capacity, mask), v == null, v?.let(::limits) ?: reason, stage,
+            reason, cost, research, load, guide?.let { industrialPlanName(it.name()) },
+            v?.let(::activePlan) ?: planText("tree.stages"), feedback) { node ->
+            // Inspector links preserve the original goal. Picking a node on the map starts a new route.
+            val goal = destination ?: branch
+            destination = goal.takeUnless { it == node }
+            branch = node
+            notice = null
+            resetInput()
+        })
+    }
+
+    private fun catalog() {
+        if (filter != null) {
+            row(Cell(nodeName(requireNotNull(filter)), weight = 2), Cell(planText("tree")) { visit(Page.TREE) },
+                Cell(planText("tree.all")) { filter = null; visit(Page.RECIPES) })
+        }
         for ((index, entry) in HelioliftRecipe.all().withIndex()) {
+            val node = HelioliftUpgrades.nodeOf(entry)
+            if (!unified && node.specialty()) continue
+            if (filter != null && filter != node) continue
             val family = Component.translatable("gt_shanhai.heliolift.jei.family.${entry.family().name.lowercase()}")
+            val label = if (unified) planText("tree.branch", nodeName(node), node.slots(), entry.beams())
+                else planText("family", family, HelioliftArt.tier(entry.minimum()), entry.beams())
+            val locked = draft?.unlocked(entry) != true
             row(Cell(plain("${channelId(index)}   ").append(recipeName(entry.id())), weight = 3) {
                 detail = entry
                 visit(Page.RECIPE)
-            }, Cell(planText("family", family, HelioliftArt.tier(entry.minimum()), entry.beams()), weight = 2,
-                warning = v.tier() < entry.minimum()))
+            }, Cell(if (locked && unified) planText("tree.locked").append(" · ").append(label) else label,
+                weight = if (unified) 3 else 2, warning = locked))
         }
     }
 
     private fun presetPage(c: HelioliftCanvas, d: HelioliftPlanDraft) {
-        val programs = presets.getOrPut(d.tier to d.unlocked) { HelioliftProgram.presets(d.tier, d.unlocked) }
+        val programs = programs(d)
         paragraph(c, planText(if (programs.isEmpty()) "noPreset" else "presetHint"))
         programs.forEach { plan ->
             row(Cell(industrialPlanName(plan.name()), primary = true) {
@@ -573,20 +840,71 @@ internal class HelioliftPlanner(
         }
     }
 
-    private fun recipe(c: HelioliftCanvas, v: View, d: HelioliftPlanDraft) {
-        val available = d.available(detail)
-        val ready = detail.family() == Family.SEPARATION || detail.id() in v.calibrated()
-        row(Cell(recipeName(detail.id()), weight = 2), Cell(planText(if (ready) "calibrated" else "first"), warning = !ready))
-        fun add(fill: Boolean) {
-            if (d.add(detail, fill)) visit(Page.ORDER)
+    /** Start an isolated local draft. Never overwrite a stored slot or silently drop an edit. */
+    private fun single(v: View, d: HelioliftPlanDraft, recipe: HelioliftRecipe, slot: Int) {
+        val create = {
+            val latest = session.view
+            val next = latest?.takeIf { HelioliftPlannerControls.sameStation(v, it) &&
+                slot !in it.plans() && draft === d && it.revision() == v.revision() }?.let {
+                HelioliftPlanDraft(it.tier(), it.unlocked(), slot, null, it.machine()?.branches() ?: -1)
+            }
+            if (next != null && next.add(recipe, once = true)) {
+                draft = next
+                visit(Page.ORDER)
+            } else {
+                visit(Page.RECIPE)
+                notice = planText("changed")
+            }
         }
-        row(Cell(planText("one"), enabled = available.isNotEmpty()) { add(false) },
-            Cell(planText("fillN", available.size), enabled = available.isNotEmpty(), primary = true) { add(true) })
-        if (available.isEmpty()) paragraph(c, planText(if (detail.minimum() > v.tier()) "locked" else "occupied"), true)
-        row(Cell(planText("cost", detail.beams(), HelioliftArt.tier(detail.minimum()))))
+        if (d.dirty) discard(create) else create()
+    }
+
+    private fun recipe(c: HelioliftCanvas, v: View?, d: HelioliftPlanDraft?) {
+        val ready = detail.family() == Family.SEPARATION || v?.calibrated()?.contains(detail.id()) == true
+        row(Cell(recipeName(detail.id()), weight = 2), Cell(planText(if (ready) "calibrated" else "first"), warning = !ready))
+        val node = HelioliftUpgrades.nodeOf(detail)
+        if (d != null && v != null) {
+            val available = d.available(detail)
+            fun add(fill: Boolean = false, once: Boolean = false) {
+                if (d.add(detail, fill, once)) visit(Page.ORDER)
+            }
+            val free = available.isNotEmpty()
+            val occupied = unified && (d.orders.isNotEmpty() || d.base != null)
+            if (occupied && d.unlocked(detail)) {
+                val slot = (0..7).firstOrNull { it != d.slot && it !in v.plans() }
+                if (slot != null) {
+                    val recipe = detail
+                    row(Cell(planText("once.new", slot + 1), primary = true, hint = planText("once.newHint")) {
+                        single(v, d, recipe, slot)
+                    }, Cell(planText("once.current", d.slot + 1, d.orders.size), weight = 2))
+                } else paragraph(c, planText("once.full"), true)
+            }
+            row(Cell(planText(if (occupied) "once.append" else "once"), enabled = free, primary = free && !occupied,
+                hint = planText(if (occupied) "once.appendHint" else "onceHint")) { add(once = true) },
+                Cell(planText("one"), enabled = free) { add() },
+                Cell(planText("fillN", available.size), enabled = free, weight = 2) { add(fill = true) })
+            val locked = if (d.branches >= 0) requirement(node, d.unlocked, d.branches) else null
+            if (available.isEmpty()) paragraph(c, locked ?: planText(if (detail.minimum() > v.tier()) "locked" else "occupied"), true)
+        } else {
+            requirement(node, 0, 0)?.let { paragraph(c, it, true) }
+        }
+        if (unified) {
+            val beams = detail.beams()
+            val rate = planText("tree.rate", beams, if (beams >= 4) beams / 4 else beams, if (beams >= 4) "MAX" else "OpV")
+            val energy = HelioliftEnergy.UNIFIED_PER_SLOT * beams.toBigInteger()
+            row(Cell(planText("tree.group", rate, amount(energy)), weight = 3),
+                Cell(nodeName(node)) {
+                    if (branch != node) destination = null
+                    branch = node
+                    visit(Page.TREE)
+                })
+        } else row(Cell(planText("cost", detail.beams(), HelioliftArt.tier(detail.minimum()))))
         if (!ready) paragraph(c, planText("sampleHint"))
         detail.outputs().forEachIndexed { index, p ->
-            row(Cell(planText("product", index + 1, productName(p), amount(p, p.amount())), hint = plain(p.id())))
+            val output = planText("product", index + 1, productName(p), amount(p, p.amount()))
+            if (ready) row(Cell(output, hint = plain(p.id())))
+            else row(Cell(output, weight = 3, hint = plain(p.id())),
+                Cell(planText("once.sample", amount(p, HelioliftProgram.sample(p))), warning = true))
         }
     }
 
@@ -794,24 +1112,44 @@ internal class HelioliftPlanner(
                 lines.add(planText("run", activePlan(v)))
                 if (active == null) lines.add(planText("control.classicRun"))
                 else {
-                    lines.add(planText("fees", amount(HelioliftProgram.power(v.tier())),
+                    lines.add(planText("tree.stock"))
+                    lines.add(planText("tree.meter", amount(HelioliftEnergy.perSlot(v.tier(), v.machine()?.unified() == true)),
                         amount(HelioliftProgram.water(v.tier()))))
-                    val recipes = active.orders().mapNotNull { HelioliftRecipe.find(it.recipe()) }.distinct()
-                    val first = recipes.filter { it.family() != Family.SEPARATION && it.id() !in v.calibrated() }
-                    if (first.isNotEmpty()) {
-                        lines.add(planText("sampleHint"))
-                        first.forEach { recipe ->
-                            val inputs = recipe.outputs().map { productName(it).string }.joinToString(" / ")
-                            lines.add(planText("samples", recipeName(recipe.id()), inputs))
+                    var items = BigInteger.ZERO
+                    var fluid = BigInteger.ZERO
+                    for (order in active.orders()) {
+                        val recipe = HelioliftRecipe.find(order.recipe()) ?: continue
+                        for (product in recipe.outputs()) {
+                            val qty = product.amount().toBigInteger() * order.groups().size.toBigInteger()
+                            if (product.fluid()) fluid += qty else items += qty
                         }
                     }
-                    val industry = v.machine()?.industrial()
-                    if (industry?.coil() != true && recipes.any { it.family() != Family.SEPARATION }) lines.add(planText("coil"))
-                    if (industry?.sync() != true && recipes.any { it.family() == Family.RING }) lines.add(planText("sync"))
+                    lines.add(planText("tree.output", amount(items), amount(fluid)))
+                    val supply = HelioliftPlannerControls.firstSupply(v)
+                    if (supply != null) {
+                        if (supply.isNotEmpty()) lines.add(planText("once.bill"))
+                        for (line in supply) {
+                            fun fmt(n: Long) = if (line.fluid) planText("mb", amount(n)) else items(n)
+                            lines.add(planText("control.bill", industrialResource(line.id, line.fluid),
+                                fmt(line.required), fmt(line.stored), fmt(line.missing)))
+                        }
+                    } else {
+                        // A legacy reader may lack input balances. Keep the per-process requirements.
+                        val recipes = active.orders().mapNotNull { HelioliftRecipe.find(it.recipe()) }.distinct()
+                        val first = recipes.filter { it.family() != Family.SEPARATION && it.id() !in v.calibrated() }
+                        if (first.isNotEmpty()) lines.add(planText("sampleHint"))
+                        for (recipe in first) {
+                            val inputs = recipe.outputs().joinToString(" / ") { productName(it).string }
+                            lines.add(planText("samples", recipeName(recipe.id()), inputs))
+                        }
+                        val industry = v.machine()?.industrial()
+                        if (industry?.coil() != true && recipes.any { it.family() != Family.SEPARATION }) lines.add(planText("coil"))
+                        if (industry?.sync() != true && recipes.any { it.family() == Family.RING }) lines.add(planText("sync"))
+                    }
                     lines.add(planText("refund"))
                 }
             }
-            Action.VIEW -> return
+            Action.VIEW, Action.COMMISSION -> return
         }
         if (action == Action.DRAIN || action == Action.RUN || action == Action.UPGRADE) {
             if (v.machine()?.refund() == true) lines.add(planText("control.stopRefund"))

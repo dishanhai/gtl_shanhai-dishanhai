@@ -19,9 +19,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 
+import java.util.List;
+
 import static org.lwjgl.opengl.GL32C.*;
 
-/** Two local construction drawings per tier. A ray contains every part on it, including hidden ones. */
+/** Two local construction drawings per layout. A ray contains every part on it, including hidden ones. */
 final class HelioliftOrthography {
     private static final String NAME = "heliolift_section";
     private static final ResourceLocation MAP = ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, NAME);
@@ -42,6 +44,11 @@ final class HelioliftOrthography {
     }
 
     record Sheet(int side, int rows, float[] cells) {
+        // Resolve layouts only when the atlas is needed. All three O layouts share a tier.
+        private static final List<HelioliftLayout> LAYOUTS = List.of(
+                HelioliftLayout.of(Tier.STANDARD), HelioliftLayout.of(Tier.AB), HelioliftLayout.of(Tier.O),
+                HelioliftLayout.unified(), HelioliftLayout.expanded());
+
         private void include(int index, int depth, int material) {
             // R stores every material on the ray. G/B store the nearest face. A counts occupied cells.
             int offset = index * 4;
@@ -54,15 +61,21 @@ final class HelioliftOrthography {
         }
     }
 
+    static int row(HelioliftLayout layout) {
+        return Sheet.LAYOUTS.indexOf(layout);
+    }
+
     static Sheet sheet() {
-        Tier[] tiers = Tier.values();
         int side = 0;
-        for (Tier tier : tiers) side = Math.max(side, Math.max(tier.width(), Math.max(tier.depth(), tier.height())));
-        var sheet = new Sheet(side, tiers.length, new float[2 * side * side * tiers.length * 4]);
-        for (Tier tier : tiers) {
-            var layout = HelioliftLayout.of(tier);
-            int middle = side * tier.ordinal() + side / 2;
-            for (int i = 0; i < layout.size(); i++) {
+        for (var layout : Sheet.LAYOUTS) {
+            side = Math.max(side, Math.max(HelioliftMesh.width(layout), Math.max(layout.buildDepth(), layout.tier().height())));
+        }
+        int rows = Sheet.LAYOUTS.size();
+        var sheet = new Sheet(side, rows, new float[2 * side * side * rows * 4]);
+        for (var layout : Sheet.LAYOUTS) {
+            int middle = side * row(layout) + side / 2;
+            int size = HelioliftMesh.size(layout);
+            for (int i = 0; i < size; i++) {
                 int x = side / 2 + layout.x(i);
                 int front = (middle - layout.y(i)) * 2 * side + x;
                 int plan = (middle + layout.z(i)) * 2 * side + side + x;
@@ -113,7 +126,7 @@ final class HelioliftOrthography {
         ready = true;
     }
 
-    static boolean draw(GuiGraphics g, int x, int y, int side, int pitch, Tier tier, String part, boolean high) {
+    static boolean draw(GuiGraphics g, int x, int y, int side, int pitch, HelioliftLayout layout, String part, boolean high) {
         if (shader == null) return false;
         if (!ready) {
             try {
@@ -124,10 +137,12 @@ final class HelioliftOrthography {
                 return false;
             }
         }
+        int row = row(layout);
+        if (row < 0) return false;
         int material = HelioliftMesh.id(part);
         for (int view = 0; view < 2; view++) {
             HelioliftInstrument.quad(g, Layer.TYPE, x + view * pitch, y, side, side, 1,
-                    tier.ordinal(), tier.width(), material, view | (high ? 2 : 0));
+                    row, HelioliftMesh.width(layout), material, view | (high ? 2 : 0));
         }
         return true;
     }

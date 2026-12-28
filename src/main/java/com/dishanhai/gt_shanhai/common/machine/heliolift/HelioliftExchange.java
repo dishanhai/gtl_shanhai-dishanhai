@@ -14,7 +14,7 @@ final class HelioliftExchange {
     record Ticket(UUID project, long connection, long number, Flow flow, int key, long quantity) {
         Ticket {
             if (number <= 0 || number > HelioliftLedger.LIMIT || connection <= 0 || connection > HelioliftLedger.LIMIT
-                    || quantity <= 0 || quantity > Integer.MAX_VALUE || key < 0) throw new IllegalArgumentException();
+                    || quantity <= 0 || key < 0) throw new IllegalArgumentException();
             switch (flow) {
                 case COMPUTE -> {
                     if (key != 0 || quantity % 4 != 0 || quantity > 352) throw new IllegalArgumentException();
@@ -23,7 +23,7 @@ final class HelioliftExchange {
                     if (key >= LiftProduct.values().length || quantity > 64) throw new IllegalArgumentException();
                 }
                 case SUPPLY, REFUND -> {
-                    if (key >= LiftSupply.values().length || quantity > batch(LiftSupply.values()[key]))
+                    if (key >= LiftSupply.values().length || quantity > batch(LiftSupply.values()[key], true))
                         throw new IllegalArgumentException();
                 }
             }
@@ -68,6 +68,16 @@ final class HelioliftExchange {
         };
     }
 
+    /** One whole GTCEu 1.4.4 MAX packet is one EU larger than the legacy transfer ceiling. */
+    static long batch(LiftSupply key, boolean unified) {
+        return unified && key == LiftSupply.EU ? 1L << 31 : batch(key);
+    }
+
+    private static boolean withinLimit(Station station, Ticket ticket) {
+        return ticket.flow != Flow.SUPPLY && ticket.flow != Flow.REFUND
+                || ticket.quantity <= batch(LiftSupply.values()[ticket.key], station.site.unified);
+    }
+
     private static boolean permitted(Station station, Flow flow) {
         return switch (flow) {
             case PRODUCT -> station.export;
@@ -99,7 +109,7 @@ final class HelioliftExchange {
     Ticket begin(Station station, Flow flow, int key, long quantity) {
         if (busy() || station.exchange != this) throw new IllegalStateException("Transfer in progress");
         var t = new Ticket(station.id, station.connection, watermark() + 1, flow, key, quantity);
-        if (!permitted(station, flow) || !t.canReserve(station.account))
+        if (!permitted(station, flow) || !withinLimit(station, t) || !t.canReserve(station.account))
             throw new IllegalArgumentException("Transfer not permitted or exceeds balance");
         return pending = t;
     }
@@ -144,7 +154,7 @@ final class HelioliftExchange {
 
     void validate(Station station) {
         for (var t : new Ticket[] {pending, confirmed}) {
-            if (t != null && (!t.project.equals(station.id) || t.connection > station.connection
+            if (t != null && (!t.project.equals(station.id) || !withinLimit(station, t) || t.connection > station.connection
                     || t.connection < station.generation)) throw new IllegalArgumentException("Stale endpoint");
         }
         if (pending != null && (pending.connection != station.connection || !permitted(station, pending.flow)))

@@ -160,6 +160,17 @@ class HelioliftTooltipTest {
     }
 
     @Test
+    void stationQuantitiesIncludeEveryDeckAndBayPanelWithoutCountingTheControllerTwice() {
+        for (var layout : List.of(HelioliftLayout.unified(), HelioliftLayout.expanded())) {
+            var counts = new HashMap<String, Integer>();
+            for (int i = 0; i < layout.buildSize(); i++) counts.merge(layout.material(i), 1, Integer::sum);
+            for (String part : parts())
+                assertEquals(counts.getOrDefault(part, 0), HelioliftTooltip.count(part, layout), part);
+            assertEquals(layout.buildSize(), parts().stream().mapToInt(part -> HelioliftTooltip.count(part, layout)).sum());
+        }
+    }
+
+    @Test
     void onlyTheThreeLightStripsAreModelSpecific() {
         int shared = 0;
         for (String part : parts()) {

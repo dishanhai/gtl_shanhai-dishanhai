@@ -16,6 +16,33 @@ internal class HelioliftSkyMotion {
     var phase = 0f
         private set
 
+    // Only the slow sky uses the glass texture's clock. Redraw transitions, layout changes and
+    // pointer-driven selections immediately, including the first settled frame after a crossfade.
+    private var previousDesk: HelioliftDesk? = null
+    private var previousSplit = -1
+    private var previousTarget = -1
+    private var previousTone = -1f
+    private var previousContrast = false
+    private var previousQuiet = false
+    private var wasMoving = false
+
+    fun captureRate(desk: HelioliftDesk, quiet: Boolean, contrast: Boolean): Int {
+        val redraw = moving || wasMoving || previousDesk !== desk || previousSplit != desk.split ||
+            previousTarget != target || previousTone != reference || previousQuiet != quiet || previousContrast != contrast
+        previousDesk = desk
+        previousSplit = desk.split
+        previousTarget = target
+        previousTone = reference
+        previousQuiet = quiet
+        previousContrast = contrast
+        wasMoving = moving
+        return when {
+            redraw -> 0
+            quiet -> -1
+            else -> 40
+        }
+    }
+
     fun sample(millis: Long, style: SkyStyle, star: ReferenceStar, quiet: Boolean) {
         val next = style.id
         require(next in weights.indices) { "Resolve automatic sky before sampling" }

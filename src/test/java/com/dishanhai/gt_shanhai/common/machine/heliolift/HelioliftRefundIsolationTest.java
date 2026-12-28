@@ -51,6 +51,8 @@ class HelioliftRefundIsolationTest {
 
     private static final class Sink implements IEnergyContainer {
         long received;
+        int changes;
+        void setChanged() { changes++; }
         @Override public boolean inputsEnergy(Direction side) { return side == Direction.WEST; }
         @Override public long getInputAmperage() { return 4; }
         @Override public long getInputVoltage() { return 16; }
@@ -70,8 +72,9 @@ class HelioliftRefundIsolationTest {
             assertEquals(0, line.refund(key, Long.MAX_VALUE, false));
         }
         assertEquals(0, new HelioliftPorts.Energy(() -> line).changeEnergy(-16));
-        HelioliftWork.returnEnergy(store, s, sink);
+        HelioliftWork.returnEnergy(store, s, sink, sink::setChanged);
         assertEquals(0, sink.received);
+        assertEquals(0, sink.changes);
         assertEquals(receipt, s.exchange.watermark());
         assertEquals(1, s.account.balance(PLATINUM));
         assertEquals(5, s.account.balance(WATER));
@@ -93,8 +96,9 @@ class HelioliftRefundIsolationTest {
             assertEquals(1, line.refund(PLATINUM, 1, false));
             assertEquals(5, line.refund(WATER, 5, false));
             var sink = new Sink();
-            HelioliftWork.returnEnergy(store, s, sink);
+            HelioliftWork.returnEnergy(store, s, sink, sink::setChanged);
             assertEquals(64, sink.received);
+            assertEquals(1, sink.changes);
             assertTrue(s.account.empty());
             store.checkpoint();
             store.seal();
@@ -141,8 +145,9 @@ class HelioliftRefundIsolationTest {
             assertEquals(1, fresh.refund(PLATINUM, 1, false));
             assertEquals(5, fresh.refund(WATER, 5, false));
             assertEquals(-16, new HelioliftPorts.Energy(() -> fresh).changeEnergy(-16));
-            HelioliftWork.returnEnergy(store, s, sink);
+            HelioliftWork.returnEnergy(store, s, sink, sink::setChanged);
             assertEquals(48, sink.received);
+            assertEquals(1, sink.changes);
             assertTrue(s.account.empty());
             store.industrial(s, s.site.all, me, null);
             assertEquals(me.taken, me.sent);

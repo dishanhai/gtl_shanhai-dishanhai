@@ -1,46 +1,51 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift;
 
 import com.dishanhai.gt_shanhai.client.renderer.heliolift.HelioliftOptics;
+import com.dishanhai.gt_shanhai.client.renderer.heliolift.HelioliftRenderer;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAnchorEntity;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftHatches;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPart;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
+import com.gregtechceu.gtceu.api.machine.multiblock.part.TieredIOPartMachine;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
-/** Client-thread observations of existing chunks. No renderer, block entity creation or chunk tickets. */
+/** Client-thread observations of existing chunks. No block entity creation or chunk tickets. */
 public final class HelioliftSurvey {
-    private static final int REACH = Arrays.stream(HelioliftLayout.Tier.values())
-            .mapToInt(t -> Math.ceilDiv(Math.max(t.width(), t.depth()) / 2, 16)).max().orElseThrow();
-    private static final Map<ClientLevel, Nearby> CACHE = new WeakHashMap<>();
-
     private HelioliftSurvey() {}
 
-    public record Site(BlockPos anchor, BlockPos center, HelioliftLayout layout) {
+    /** The polar lens always identifies the original optics, even on a larger universal structure. */
+    public record Site(BlockPos anchor, BlockPos center, HelioliftLayout layout, HelioliftLayout structure) {
         public Site {
             anchor = anchor.immutable();
             center = center.immutable();
+            if (layout != HelioliftLayout.of(structure.tier())) throw new IllegalArgumentException("Wrong optics");
             if (!center.offset(layout.anchor()).equals(anchor)) throw new IllegalArgumentException("Misplaced anchor");
+        }
+
+        public Site(BlockPos anchor, BlockPos center, HelioliftLayout structure) {
+            this(anchor, center, HelioliftLayout.of(structure.tier()), structure);
         }
 
         Site(BlockPos anchor, HelioliftLayout layout) {
             this(anchor, anchor.subtract(layout.anchor()), layout);
         }
 
-        boolean includes(BlockPos target, String material) {
-            int index = layout.findBuild(target.subtract(center));
-            return index >= 0 && layout.material(index).equals(material);
+        boolean includes(BlockPos target, @Nullable String material) {
+            int index = structure.findBuild(target.subtract(center));
+            return material == null ? structure.hatch(index) : index >= 0 && structure.material(index).equals(material);
         }
     }
 
@@ -66,6 +71,26 @@ public final class HelioliftSurvey {
         return entity;
     }
 
+    /** Only inspect existing GT holders. A registered hatch block alone does not prove a machine exists. */
+    private static boolean hatch(LevelChunk chunk, BlockPos pos, BlockState state) {
+        if (!HelioliftHatches.accepts(state) || chunk.getBlockEntityNbt(pos) != null) return false;
+        var entity = chunk.getBlockEntities().get(pos);
+        return entity instanceof IMachineBlockEntity holder && !entity.isRemoved()
+                && entity.getLevel() == chunk.getLevel() && pos.equals(entity.getBlockPos())
+                && entity.getBlockState().is(state.getBlock())
+                && holder.getMetaMachine() instanceof TieredIOPartMachine part && part.getHolder() == holder
+                && part.getDefinition().getBlock() == state.getBlock()
+                && entity.getType() == part.getDefinition().getBlockEntityType();
+    }
+
+    private static HelioliftLayout universal(ClientLevel level, BlockPos center) {
+        var core = HelioliftLayout.unified();
+        var key = center.offset(core.dockKey());
+        var chunk = loaded(level, key);
+        return chunk != null && chunk.getBlockState(key).is(HelioliftBlocks.get("port"))
+                ? HelioliftLayout.expanded() : core;
+    }
+
     /** Resolve only the pole belonging to this exact host. Do not choose a nearby overlapping shell. */
     @Nullable
     public static Site controllerSite(ClientLevel level, BlockPos pos, HelioliftControllerMachine machine) {
@@ -73,69 +98,110 @@ public final class HelioliftSurvey {
         if (HelioliftControllerMachine.loaded(loaded(level, pos), pos, layout) != machine) return null;
         var center = pos.subtract(layout.controller());
         var pole = center.offset(layout.anchor());
+        // A short view distance can leave the polar chunk outside a player's view of the universal host.
+        // Once the chunk is present its actual anchor always wins, including a missing or invalid anchor.
+        if (machine.unified() && loaded(level, pole) == null)
+            return reportedController(HelioliftRenderer.tracked(level), center, layout);
         var entity = anchor(level, pole);
         return entity != null && entity.layout() == layout
                 && entity.getBlockState() == HelioliftBlocks.state(layout, layout.anchorIndex())
-                ? new Site(pole, center, layout) : null;
+                ? new Site(pole, center, machine.unified() ? universal(level, center) : layout) : null;
     }
 
-    // Only retain positions, never a level, a chunk or a block entity via the weak map's values.
-    private record Nearby(int x, int z, long tick, List<BlockPos> anchors) {
-        static Nearby collect(ClientLevel level, int x, int z, long tick) {
-            var anchors = new ArrayList<BlockPos>();
-            for (int cx = x - REACH; cx <= x + REACH; cx++) {
-                for (int cz = z - REACH; cz <= z + REACH; cz++) {
-                    var chunk = level.getChunkSource().getChunkNow(cx, cz);
-                    if (chunk == null) continue;
-                    for (var entity : chunk.getBlockEntities().values()) {
-                        if (entity instanceof HelioliftAnchorEntity) anchors.add(entity.getBlockPos().immutable());
-                    }
-                }
-            }
-            return new Nearby(x, z, tick, anchors);
-        }
+    @Nullable
+    static Site reportedController(Map<BlockPos, HelioliftLayout> formations, BlockPos center, HelioliftLayout optics) {
+        var grid = formations.get(center);
+        if (grid == null || !grid.universal() || grid.tier() != optics.tier()) return null;
+        return new Site(center.offset(optics.anchor()), center, optics, grid);
+    }
 
-        @Nullable
-        Site find(ClientLevel level, BlockPos target, String material, boolean allowUnmounted) {
-            Site fallback = null;
-            for (var pos : anchors) {
-                var entity = anchor(level, pos);
-                if (entity == null) continue;
-                var site = new Site(pos, entity.layout());
-                if (!site.includes(target, material)) continue;
-                // Two neighboring rings can share a panel. Prefer a supported assembly.
-                if (entity.mounted()) return site;
-                if (fallback == null && allowUnmounted) fallback = site;
+    @Nullable
+    private static Site panelSite(ClientLevel level, HelioliftAnchorEntity pole, BlockPos target,
+                                  @Nullable String material) {
+        var optics = pole.layout();
+        if (optics == null) return null;
+        var center = pole.getBlockPos().subtract(optics.anchor());
+        var grid = optics;
+        if (optics.tier() == HelioliftLayout.Tier.O) {
+            var host = center.offset(optics.controller());
+            var chunk = loaded(level, host);
+            var state = chunk == null ? null : chunk.getBlockState(host);
+            if (state == null || !state.is(HelioliftControllerMachine.definition(optics.tier()).getBlock())) {
+                // A distant bay can be in view without the host chunk. A missing key must not hide a partial bay.
+                var full = HelioliftLayout.expanded();
+                int index = full.findBuild(target.subtract(center));
+                if (index >= full.dockStart()) grid = full;
+                else if (index >= optics.buildSize() || state != null && state.is(HelioliftControllerMachine.universal().getBlock()))
+                    grid = universal(level, center);
             }
-            return fallback;
         }
-
-        boolean fresh(int cx, int cz, long now) {
-            return cx == x && cz == z && now >= tick && now - tick < 5;
-        }
+        var site = new Site(pole.getBlockPos(), center, optics, grid);
+        return site.includes(target, material) ? site : null;
     }
 
     /** A replacement panel of the right material still belongs to the site. Scan reports the panel error. */
     @Nullable
     public static Site locate(ClientLevel level, BlockPos target) {
         var chunk = loaded(level, target);
-        if (chunk == null || !(chunk.getBlockState(target).getBlock() instanceof HelioliftPart part)) return null;
+        if (chunk == null) return null;
+        var state = chunk.getBlockState(target);
+        String material = state.getBlock() instanceof HelioliftPart part ? part.material() : null;
+        if (material == null && !hatch(chunk, target, state)) return null;
         var direct = anchor(level, target);
-        if (direct != null) return new Site(target, direct.layout());
+        if (direct != null) return panelSite(level, direct, target, material);
 
-        int x = target.getX() >> 4, z = target.getZ() >> 4;
-        long tick = level.getGameTime();
-        String material = part.material();
-        var nearby = CACHE.get(level);
-        if (nearby != null) {
-            // Refresh misses and unsupported hits so a newly loaded neighbor can take precedence.
-            boolean fresh = nearby.fresh(x, z, tick);
-            var site = nearby.find(level, target, material, fresh);
-            if (site != null || fresh) return site;
+        // The client already indexes loaded poles. Do not walk every block entity in a 17 x 17 chunk square.
+        Site fallback = null;
+        for (var pole : HelioliftAnchorEntity.clientAnchors()) {
+            if (pole.getLevel() != level || pole.isRemoved()) continue;
+            // All structure offsets fit in signed bytes and the pole lies on the centre axis.
+            var pos = pole.getBlockPos();
+            int dx = target.getX() - pos.getX(), dz = target.getZ() - pos.getZ();
+            if (dx != (byte) dx || dz != (byte) dz || anchor(level, pos) != pole) continue;
+            var site = panelSite(level, pole, target, material);
+            if (site == null) continue;
+            if (pole.mounted()) return site;
+            if (fallback == null) fallback = site;
         }
-        nearby = Nearby.collect(level, x, z, tick);
-        CACHE.put(level, nearby);
-        return nearby.find(level, target, material, true);
+        return fallback;
+    }
+
+    /** A player at the rim may not track either the host or the polar chunk. Use synchronized geometry
+     * only for locating the terminal, never to stand in for a loaded anchor, a block check or permission. */
+    @Nullable
+    public static Site locateForTerminal(ClientLevel level, BlockPos target) {
+        var local = locate(level, target);
+        if (local != null && (local.layout().tier() != HelioliftLayout.Tier.O
+                || loaded(level, local.center().offset(local.layout().controller())) != null)) return local;
+        var chunk = loaded(level, target);
+        if (chunk == null || !(chunk.getBlockState(target).getBlock() instanceof HelioliftPart part)) return local;
+        var hinted = reported(HelioliftRenderer.tracked(level), target, part.material());
+        if (hinted == null) return local;
+        if (local != null) return local.anchor().equals(hinted.anchor()) ? hinted : local;
+        if (loaded(level, hinted.anchor()) != null) return null;
+        var grid = hinted.structure();
+        var host = hinted.center().offset(grid.controller());
+        var hostChunk = loaded(level, host);
+        if (hostChunk != null) {
+            var definition = grid.universal() ? HelioliftControllerMachine.universal()
+                    : HelioliftControllerMachine.definition(grid.tier());
+            if (!hostChunk.getBlockState(host).is(definition.getBlock())) return null;
+        }
+        return hinted;
+    }
+
+    @Nullable
+    static Site reported(Map<BlockPos, HelioliftLayout> formations, BlockPos target, String material) {
+        Site found = null;
+        for (var entry : formations.entrySet()) {
+            var grid = entry.getValue();
+            var center = entry.getKey();
+            int index = grid.findBuild(target.subtract(center));
+            if (index < 0 || !grid.material(index).equals(material)) continue;
+            if (found != null) return null;
+            found = new Site(center.offset(grid.anchor()), center, grid);
+        }
+        return found;
     }
 
     public static Reading read(ClientLevel level, Site site) {
@@ -186,25 +252,44 @@ public final class HelioliftSurvey {
         return new Reading(mounted, channels, clear, unknown);
     }
 
-    /** A bounded pass over solid blueprint cells. Unseen chunks are never counted as damage. */
+    /** A bounded pass over the installed structure. Unseen chunks are never counted as damage. */
     public static final class Scan {
-        enum Cell { MATCH, MISMATCH, UNLOADED }
+        enum Cell { MATCH, HATCH, MISMATCH, UNLOADED, AIR }
         @FunctionalInterface
         interface Check {
             Cell visit(BlockPos pos, int index);
         }
 
         private final Site site;
+        private final HelioliftLayout envelope;
+        private HelioliftLayout structure;
         private final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        private int previousCursor, checked, unloaded, mismatched;
+        private int previousCursor, cursor, unloaded, mismatched, hatches;
+        private int dry, firstDry;
+        private boolean occupied, unknownBay;
         @Nullable private BlockPos issue;
         @Nullable private String expected;
 
-        public Scan(Site site) { this.site = site; }
+        public Scan(Site site) {
+            this.site = site;
+            this.structure = site.structure();
+            this.envelope = structure.universal() ? HelioliftLayout.expanded() : structure;
+        }
 
-        public int checked() { return checked; }
-        public int matched() { return checked - unloaded - mismatched; }
+        public HelioliftLayout structure() { return structure; }
+        // If bay chunks are missing, report the whole region as surveyed or unknown without inventing
+        // an installed bay in the client model. Fully verified empty bays do not add to the solid count.
+        private boolean surveyBays() { return structure == envelope || unknownBay; }
+        public int total() {
+            if (!envelope.universal()) return envelope.size();
+            return (surveyBays() ? envelope : structure).buildSize() + 1;
+        }
+        public boolean complete() { return cursor == (envelope.universal() ? envelope.buildSize() + 1 : envelope.size()); }
+        public int checked() { return surveyBays() ? cursor : cursor - dry; }
+        public int matched() { return checked() - unloaded - mismatched; }
         public int unloaded() { return unloaded; }
+        public int hatches() { return hatches; }
+        public boolean bayKnown() { return complete() && (occupied || !unknownBay); }
         public int mismatched() { return mismatched; }
         @Nullable public BlockPos issue() { return issue; }
         @Nullable public String expected() { return expected; }
@@ -212,39 +297,69 @@ public final class HelioliftSurvey {
         // Interpolate the last real batch in thirds of a tick so high FPS can reuse the shell.
         float sweepLayer(float partialTick) {
             int step = Math.clamp((int) (partialTick * 3), 0, 3);
-            float visited = previousCursor + (checked - previousCursor) * step / 3f;
-            return (2f * visited / site.layout().size() - 1f) * (.59f * site.layout().tier().height());
+            float visited = previousCursor + (cursor - previousCursor) * step / 3f;
+            int cells = envelope.universal() ? envelope.buildSize() + 1 : envelope.size();
+            return (2f * visited / cells - 1f) * (.59f * envelope.tier().height());
         }
 
         public void advance(ClientLevel level, int budget) {
-            var layout = site.layout();
+            if (budget <= 0 || complete()) return;
             advance(budget, (pos, index) -> {
                 var chunk = loaded(level, pos);
                 if (chunk == null) return Cell.UNLOADED;
-                if (chunk.getBlockState(pos) != HelioliftBlocks.state(layout, index)) return Cell.MISMATCH;
-                if (index == layout.anchorIndex() && anchor(level, pos) == null) return Cell.MISMATCH;
+                if (index == envelope.buildSize()) {
+                    return HelioliftControllerMachine.loaded(chunk, pos, envelope) != null ? Cell.MATCH : Cell.MISMATCH;
+                }
+                var state = chunk.getBlockState(pos);
+                if (index >= envelope.dockStart() && state.isAir() && state.getFluidState().isEmpty()) return Cell.AIR;
+                if (state != HelioliftBlocks.state(envelope, index)) {
+                    return envelope.hatch(index) && hatch(chunk, pos, state) ? Cell.HATCH : Cell.MISMATCH;
+                }
+                if (index == envelope.anchorIndex() && anchor(level, pos) == null) return Cell.MISMATCH;
                 return Cell.MATCH;
             });
         }
 
+        private void position(int index) {
+            if (index == envelope.buildSize()) probe.setWithOffset(site.center(), envelope.controller());
+            else probe.setWithOffset(site.center(), envelope.x(index), envelope.y(index), envelope.z(index));
+        }
+
+        private void mismatch(int index, int count) {
+            if (mismatched == 0) {
+                position(index);
+                issue = probe.immutable();
+                expected = index == envelope.buildSize() ? "controller" : envelope.material(index);
+            }
+            mismatched += count;
+        }
+
         void advance(int budget, Check check) {
-            var layout = site.layout();
-            if (budget <= 0 || checked >= layout.size()) return;
-            previousCursor = checked;
-            while (budget > 0 && checked < layout.size()) {
-                probe.setWithOffset(site.center(), layout.x(checked), layout.y(checked), layout.z(checked));
-                switch (check.visit(probe, checked)) {
-                    case UNLOADED -> unloaded++;
-                    case MISMATCH -> {
-                        if (mismatched++ == 0) {
-                            issue = probe.immutable();
-                            expected = layout.material(checked);
-                        }
+            if (budget <= 0 || complete()) return;
+            previousCursor = cursor;
+            while (budget-- > 0 && !complete()) {
+                int index = cursor;
+                position(index);
+                var cell = check.visit(probe, index);
+                // The GT pattern requires either two complete bays or nothing, including the key.
+                // Examine the entire optional region even if the key was broken after construction.
+                if (index >= envelope.dockStart() && index < envelope.buildSize() && !occupied) {
+                    if (cell == Cell.AIR) {
+                        if (dry++ == 0) firstDry = index;
+                    } else if (cell == Cell.UNLOADED) {
+                        unknownBay = true;
+                    } else {
+                        occupied = true;
+                        structure = envelope;
+                        if (dry > 0) mismatch(firstDry, dry);
                     }
-                    case MATCH -> {}
                 }
-                checked++;
-                budget--;
+                if (cell == Cell.HATCH) hatches++;
+                else if (cell == Cell.UNLOADED) unloaded++;
+                else if (cell == Cell.MISMATCH || cell == Cell.AIR && occupied) mismatch(index, 1);
+                cursor++;
+                if (cursor == envelope.buildSize() && envelope.universal() && !occupied && !unknownBay)
+                    structure = HelioliftLayout.unified();
             }
         }
     }

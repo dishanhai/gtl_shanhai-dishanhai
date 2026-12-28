@@ -66,11 +66,26 @@ class HelioliftPlannerControlsTest {
             emptyList(), initial.progress(), emptyList(), "", pending, machine).also { machine.validate(it) }
     }
 
-    @Test fun legacyViewsOnlyExposeTheOriginalOperations() {
+    @Test fun aReplacementControllerCannotChangeThePriceOrTreeOfAnExistingStation() {
+        val old = requireNotNull(station().machine())
+        val fresh = HelioliftMachineState(target, 1L, 1L, 1L, 0, 0L, false, old.balances(), old.ports(), null, 0)
+        with(HelioliftPlannerControls) {
+            assertTrue(unified(null, true))
+            assertFalse(unified(null, false))
+            assertFalse(unified(view(null), true))
+            assertFalse(unified(view(null, machine = old), true))
+            assertTrue(unified(view(null, machine = fresh, unlocked = 0), false))
+        }
+    }
+
+    @Test fun legacyViewsNeverOfferWritesWithoutABoundMachine() {
         val legacy = view(null, unlocked = 1)
-        assertTrue(validAction(legacy, Action.RUN))
-        assertTrue(validAction(legacy, Action.EXPORT_ON))
-        assertTrue(validAction(legacy, Action.SAVE, 2))
+        assertFalse(validAction(legacy, Action.RUN))
+        assertFalse(validAction(legacy, Action.EXPORT_ON))
+        assertFalse(validAction(legacy, Action.SAVE, 2))
+        assertFalse(validAction(view(active = -1), Action.SELECT, 0))
+        assertFalse(validAction(view(mode = "RUN"), Action.PAUSE))
+        assertTrue(validAction(station(unlocked = 1), Action.SAVE, 2))
         assertTrue(targets(legacy).isEmpty())
         assertTrue(quote(legacy, 2).isEmpty())
         assertFalse(validAction(legacy, Action.CAP, 0))
@@ -250,6 +265,27 @@ class HelioliftPlannerControlsTest {
         draft.undo()
         draft.removeGroup(0)
         assertEquals("overwrite", saveHint(ring, requireNotNull(draft.plan)))
+    }
+
+    @Test fun simultaneousControlAndCapacityUpdatesKeepEditsWithoutAuthorizingAnOverwrite() {
+        val draft = HelioliftPlanDraft(Tier.O, 8, 0, null)
+        val before = view(null, unlocked = 8)
+        val after = view(plan = ring, revision = 43L)
+        fun carried(v: View) = HelioliftPlannerControls.keepEdits(draft, before, v)
+        assertTrue(carried(after) == null)
+        assertTrue(draft.add(requireNotNull(HelioliftRecipe.find("spacetime_torrent")), true))
+        draft.rename("local")
+        assertTrue(carried(view(null, revision = 42L)) == null)
+        assertTrue(carried(view(null, revision = 41L)) == null)
+        assertTrue(carried(view(null, revision = 43L, system = "other")) == null)
+        assertTrue(carried(view(null, revision = 43L, unlocked = 8)) == null)
+        val retained = requireNotNull(carried(after))
+        assertEquals(8, draft.unlocked)
+        assertEquals(96, retained.unlocked)
+        assertEquals(draft.plan, retained.plan)
+        assertTrue(retained.valid && retained.dirty)
+        assertFalse(retained.canUndo)
+        assertTrue(retained.base != after.plans()[retained.slot])
     }
 
     @Test fun constructionKeepsHistoryOnlyForTheSameBindingAndRevision() {

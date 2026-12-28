@@ -33,7 +33,7 @@ class HelioliftThroughputTest {
     private static final String SYNC = "gt_shanhai:heliolift_sync_core";
 
     static Stream<String> recipes() {
-        return HelioliftRecipe.all().stream().map(HelioliftRecipe::id);
+        return HelioliftRecipe.all().subList(0, 40).stream().map(HelioliftRecipe::id);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -63,7 +63,7 @@ class HelioliftThroughputTest {
     }
 
     static Stream<Arguments> fullLoads() {
-        return Stream.of(Tier.values()).flatMap(tier -> HelioliftRecipe.all().stream()
+        return Stream.of(Tier.values()).flatMap(tier -> HelioliftRecipe.all().subList(0, 40).stream()
                 .filter(recipe -> recipe.minimum().ordinal() <= tier.ordinal())
                 .map(recipe -> Arguments.of(tier, recipe.id())));
     }
@@ -166,7 +166,7 @@ class HelioliftThroughputTest {
         var batches = new HashMap<String, Integer>();
         // Single beams on layers 1–2, pairs on 3–4, quartets on 5–6 and full rings on 7–9.
         int[] pairs = {0x09, 0x12, 0x24, 0xC0};
-        var processes = HelioliftRecipe.all();
+        var processes = HelioliftRecipe.all().subList(0, 23);
         for (int i = 0; i < processes.size(); i++) {
             var process = processes.get(i);
             Group group;
@@ -186,6 +186,50 @@ class HelioliftThroughputTest {
         assertEquals(1L, fixture.link.taken.get(SYNC));
         assertEquals(3_000L, fixture.link.taken.get("gtceu:raw_star_matter_plasma"));
         assertEquals(32_432_275_456L, fixture.link.sent.get("gtceu:raw_star_matter_plasma"));
+
+        var additions = HelioliftRecipe.all().subList(23, 40);
+        HelioliftIndustrialSamples.runCatalogueBatch(fixture, additions);
+        additions.forEach(recipe -> batches.put(recipe.id(), 1));
+        assertFinished(fixture, batches, 113, 113 * 65_536_000L, 113 * 3_932_160L);
+        assertEquals(122, fixture.link.sent.size());
+        assertEquals(31L, fixture.link.taken.get(MATRIX));
+        assertEquals(1L, fixture.link.taken.get(COIL));
+        assertEquals(1L, fixture.link.taken.get(SYNC));
+        assertEquals(6_000L, fixture.link.taken.get("gtceu:raw_star_matter_plasma"));
+        assertEquals(45_433_268_736L, fixture.link.sent.get("gtceu:raw_star_matter_plasma"));
+        assertEquals(fixture.ledger.save(), HelioliftLedger.load(fixture.ledger.save()).save());
+    }
+
+    @Test
+    void legacyOShellRejectsEverySpecialtyBeforeSelectionOrPayment() {
+        var fixture = new HelioliftIndustrialFixture(Tier.O);
+        var saved = fixture.ledger.save();
+        for (var recipe : HelioliftRecipe.all().subList(40, 64)) {
+            var group = HelioliftProgram.groups(Tier.O, 96, recipe.beams()).getFirst();
+            var plan = new Plan("Specialty", List.of(batch(recipe.id(), group)));
+            assertTrue(HelioliftProgram.valid(plan, Tier.O, 96));
+            assertFalse(fixture.act(Action.SAVE, 0, plan), recipe.id());
+        }
+        assertEquals(saved, fixture.ledger.save());
+        assertTrue(fixture.link.taken.isEmpty());
+        assertEquals(0, fixture.link.debits);
+    }
+
+    @Test
+    void unifiedCataloguePaysOnceForEveryRecipeInDependencyOrder() {
+        var fixture = new HelioliftIndustrialFixture(Tier.O, true);
+        HelioliftIndustrialSamples.runUnifiedCatalogue(fixture);
+        var batches = new HashMap<String, Integer>();
+        HelioliftRecipe.all().forEach(recipe -> batches.put(recipe.id(), 1));
+        assertFinished(fixture, batches, 165, 165 * 65_536_000L, 165 * 3_932_160L);
+        assertEquals(122, fixture.link.sent.size());
+        assertEquals(51L, fixture.link.taken.get(MATRIX));
+        assertEquals(1L, fixture.link.taken.get(COIL));
+        assertEquals(1L, fixture.link.taken.get(SYNC));
+        assertEquals(7_000L, fixture.link.taken.get("gtceu:raw_star_matter_plasma"));
+        assertEquals(46_037_248_512L, fixture.link.sent.get("gtceu:raw_star_matter_plasma"));
+        var saved = fixture.ledger.save();
+        assertEquals(saved, HelioliftLedger.load(saved.copy()).save());
     }
 
     private static Order batch(String id, Group group) {
@@ -198,6 +242,7 @@ class HelioliftThroughputTest {
     }
 
     private static BigInteger power(HelioliftIndustrialFixture fixture, long slotTicks) {
+        if (fixture.s.site.unified) return BigInteger.valueOf(503_316_480L).multiply(BigInteger.valueOf(slotTicks));
         int exponent = switch (fixture.star.price.getTier()) {
             case STANDARD -> 12;
             case AB -> 20;

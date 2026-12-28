@@ -5,8 +5,10 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineStateTest.classic
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Offer
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Reply
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanServiceTest.initial
 import com.dishanhai.gt_shanhai.network.HelioliftPlanNetwork.Request
 import net.minecraft.SharedConstants
 import net.minecraft.core.BlockPos
@@ -14,6 +16,7 @@ import net.minecraft.resources.ResourceLocation
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.lwjgl.glfw.GLFW.*
 import java.util.UUID
 
 class HelioliftPlanSessionTest {
@@ -55,7 +58,7 @@ class HelioliftPlanSessionTest {
         }
     }
 
-    private class MachineWire : TestWire(Tier.STANDARD) {
+    private class MachineWire(tier: Tier = Tier.STANDARD) : TestWire(tier) {
         val home = Target(UUID.randomUUID(), UUID.randomUUID(), 1,
             ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), BlockPos.ZERO)
         var dimension: ResourceLocation? = home.dimension()
@@ -68,6 +71,18 @@ class HelioliftPlanSessionTest {
         fun frame(id: Long, revision: Long = 7, connection: Long = 3, sampled: Long = 30, target: Target = home) =
             classic(target, connection, id, sampled, revision)
 
+        fun invitation(target: Target = home) = Reply(false, null, false, Offer(target, 691200))
+
+        fun invite(): Offer {
+            session.check(true)
+            val reply = invitation()
+            answer(reply)
+            assertSame(reply.offer(), session.offer)
+            return requireNotNull(session.offer)
+        }
+
+        fun station() = Target(home.serverSession(), UUID.randomUUID(), home.generation(), home.dimension(), home.anchor())
+
         fun bind() {
             session.check(true)
             assertEquals(Action.VIEW, sent.single().action())
@@ -78,29 +93,269 @@ class HelioliftPlanSessionTest {
         }
     }
 
+    /** Use real keyboard, pointer and poll paths without creating a Minecraft window. */
+    private class Input(private val session: HelioliftPlanSession) : HelioliftPlanPanel({}, { true }) {
+        override fun back() = Unit
+        override fun content(canvas: HelioliftCanvas) = Unit
+        override fun beforeInput() = session.check()
+        override fun header() = emptyList<Cell>()
+        override fun status() = plain("")
+
+        fun tick(active: Boolean = true) = session.check(poll = tickInput(active))
+        fun press(key: Int) = keyDown(key, 0, 0)
+        fun tap(key: Int) { press(key); keyUp(key) }
+
+        fun controls(confirm: Boolean = true, action: () -> Unit): Boolean {
+            resetInput(keepFocus = true)
+            register(HelioliftPlanGrid.Area(0, 0, 10, 10), Cell(plain("back")) {})
+            return register(HelioliftPlanGrid.Area(10, 0, 10, 10),
+                Cell(plain(if (confirm) "confirm" else "branch"), enabled = !confirm || session.ready,
+                    confirmation = confirm, action = action))
+        }
+    }
+
+    @Test fun pressingAcrossAPollBoundaryCommitsOnlyOnTheMatchingRelease() {
+        for (pointer in listOf(true, false)) with(MachineWire()) {
+            bind()
+            val panel = Input(session)
+            panel.controls { assertTrue(session.submit(7, Action.EXPORT_ON)) }
+            if (pointer) panel.click(15.0, 5.0, GLFW_MOUSE_BUTTON_LEFT) else {
+                repeat(2) { panel.tap(GLFW_KEY_TAB) }
+                panel.press(GLFW_KEY_ENTER)
+            }
+            now = 1001
+            repeat(3) { panel.tick() }
+            assertEquals(1, sent.size)
+            repeat(2) {
+                if (pointer) panel.release(15.0, 5.0, GLFW_MOUSE_BUTTON_LEFT) else panel.keyUp(GLFW_KEY_ENTER)
+            }
+            assertEquals(listOf(Action.VIEW, Action.EXPORT_ON), sent.map { it.action() })
+            assertEquals(State.WAITING, session.state)
+        }
+    }
+
+    @Test fun focusSurvivesTreeSelectionAndAPendingReadCannotArmOrReplayConfirmation() {
+        with(MachineWire()) {
+            bind()
+            val panel = Input(session)
+            var selected = false
+            panel.controls(false) { selected = true }
+            repeat(2) { panel.tap(GLFW_KEY_TAB) }
+            panel.tap(GLFW_KEY_ENTER)
+            assertTrue(selected)
+            assertTrue(panel.controls(false) {})
+            assertFalse(panel.controls { fail<Unit>() })
+            repeat(2) { panel.tap(GLFW_KEY_TAB) }
+            now = 1001
+            panel.tick()
+            assertFalse(session.ready)
+            assertTrue(panel.controls { fail<Unit>() })
+            panel.press(GLFW_KEY_ENTER)
+            answer(Reply(true, frame(2)))
+            panel.keyUp(GLFW_KEY_ENTER)
+            assertEquals(listOf(Action.VIEW, Action.VIEW), sent.map { it.action() })
+            assertTrue(panel.controls { assertTrue(session.submit(7, Action.EXPORT_ON)) })
+            panel.tap(GLFW_KEY_ENTER)
+            assertEquals(listOf(Action.VIEW, Action.VIEW, Action.EXPORT_ON), sent.map { it.action() })
+        }
+    }
+
+    @Test fun holdingDoesNotExtendFreshnessOrSurviveLossOfFocus() {
+        for (expired in listOf(true, false)) with(MachineWire()) {
+            bind()
+            val panel = Input(session)
+            panel.controls { session.submit(7, Action.EXPORT_ON) }
+            panel.click(15.0, 5.0, GLFW_MOUSE_BUTTON_LEFT)
+            if (expired) ticks = 41
+            panel.tick(active = expired)
+            panel.release(15.0, 5.0, GLFW_MOUSE_BUTTON_LEFT)
+            assertEquals(if (expired) State.TIMEOUT else State.READY, session.state)
+            assertEquals(1, sent.size)
+        }
+    }
+
+    @Test fun onlyTheDisplayedInvitationMayBeConfirmedOnceAndSuccessRequiresTheBoundStation() {
+        with(MachineWire(Tier.O)) {
+            val offer = invite()
+            assertEquals(State.READY, session.state)
+            assertFalse(session.ready)
+            assertNull(session.view)
+            assertFalse(session.submit(0, Action.COMMISSION))
+            assertFalse(session.commission(Offer(home, offer.quota())))
+            ticks = 600
+            now = 30_000
+            repeat(4) { session.check(true) }
+            assertEquals(Action.VIEW, sent.single().action())
+            assertTrue(session.commission(offer))
+            assertNull(session.offer)
+            assertEquals(State.WAITING, session.state)
+            assertFalse(session.commission(offer))
+            assertFalse(session.retry())
+            assertTrue(received.isEmpty())
+            val write = sent.last()
+            assertEquals(Request(write.id(), BlockPos.ZERO, 0, Action.COMMISSION, -1, null, home), write)
+            val key = station()
+            answer(Reply(true, initial(key, 1, true)))
+            assertEquals(listOf(Action.COMMISSION), received)
+            assertEquals(State.ACCEPTED, session.state)
+            assertTrue(session.ready)
+            assertEquals(key, session.view!!.machine()!!.target())
+            assertFalse(session.commission(offer))
+            assertTrue(session.submit(7, Action.CAP, 3))
+            assertEquals(key, sent.last().target())
+        }
+    }
+
+    @Test fun initialReadRequiresTheCurrentWindowCorrectTierChannelAnchorDimensionAndServer() {
+        for (change in 0..6) with(MachineWire(if (change == 0) Tier.STANDARD else Tier.O)) {
+            if (change == 1) machine = false
+            session.check(true)
+            val old = answer
+            val key = Target(home.serverSession(), home.project(), home.generation(),
+                if (change == 2) ResourceLocation.fromNamespaceAndPath("minecraft", "the_end") else home.dimension(),
+                if (change == 3) home.anchor().above() else home.anchor())
+            if (change == 4) open().check(true)
+            if (change == 5) session.close()
+            if (change == 6) ticks = 41
+            old(invitation(key))
+            assertNull(session.offer, "change $change")
+            assertTrue(received.isEmpty())
+            assertFalse(session.commission(Offer(key, 1)))
+        }
+        with(MachineWire(Tier.O)) {
+            val offer = invite()
+            val second = open()
+            second.check(true)
+            assertFalse(session.commission(offer))
+            val other = Target(UUID.randomUUID(), home.project(), home.generation(), home.dimension(), home.anchor())
+            answer(invitation(other))
+            assertNull(second.offer)
+        }
+        with(MachineWire(Tier.O)) {
+            session.check(true)
+            answer(Reply(true, initial(station(), 1, true)))
+            assertTrue(session.retry())
+            answer(invitation())
+            assertNull(session.offer)
+            assertNull(session.view)
+            assertTrue(session.retry())
+            answer(invitation())
+            assertNull(session.offer)
+        }
+    }
+
+    @Test fun invitationExpiresOnEitherClockOrDetachmentAndRetryCancelsTheOriginalDialog() {
+        for (change in 0..8) with(MachineWire(Tier.O)) {
+            val offer = invite()
+            var withdrawn = 0
+            session.withdrawn = { withdrawn++ }
+            when (change) {
+                0 -> ticks = 601
+                1 -> now = 30_001
+                2 -> ticks = -1
+                3 -> now = -1
+                4 -> attached = false
+                5 -> connected = false
+                6 -> machine = false
+                7 -> dimension = ResourceLocation.fromNamespaceAndPath("minecraft", "the_end")
+                8 -> session.close()
+            }
+            assertFalse(session.commission(offer), "change $change")
+            assertNull(session.offer)
+            repeat(3) { session.check(true) }
+            assertEquals(1, withdrawn)
+            assertEquals(Action.VIEW, sent.single().action())
+            if (change < 4) assertEquals(State.TIMEOUT, session.state)
+        }
+        with(MachineWire(Tier.O)) {
+            val first = invite()
+            val late = answer
+            assertTrue(session.retry())
+            late(invitation())
+            assertNull(session.offer)
+            val next = invitation(station())
+            answer(next)
+            assertFalse(session.commission(first))
+            assertTrue(session.commission(next.offer()!!))
+        }
+    }
+
+    @Test fun aCommissionReceiptCannotReplaceTheChallengeWithAnotherServerOrGenerationOrALegacyStation() {
+        for (change in 0..5) with(MachineWire(Tier.O)) {
+            assertTrue(session.commission(invite()))
+            val key = Target(
+                if (change == 0) UUID.randomUUID() else home.serverSession(),
+                if (change == 1) home.project() else UUID.randomUUID(),
+                if (change == 2) home.generation() + 1 else home.generation(),
+                if (change == 3) ResourceLocation.fromNamespaceAndPath("minecraft", "the_end") else home.dimension(),
+                if (change == 4) home.anchor().above() else home.anchor())
+            answer(Reply(true, initial(key, 1, change != 5)))
+            assertNull(session.view)
+            assertNull(session.offer)
+            assertEquals(State.UNCERTAIN, session.state)
+            assertTrue(received.isEmpty())
+        }
+    }
+
+    @Test fun refusalOrLostReceiptNeverResubmitsTheCommissionAndRecoveryOnlyReadsTheSameGeneration() {
+        with(MachineWire(Tier.O)) {
+            val offer = invite()
+            assertTrue(session.commission(offer))
+            answer(Reply(false, null))
+            assertEquals(State.REJECTED, session.state)
+            assertFalse(session.commission(offer))
+            now = 3000
+            session.check(true)
+            assertEquals(2, sent.size)
+            assertTrue(received.isEmpty())
+        }
+        for (timeout in listOf(true, false)) with(MachineWire(Tier.O)) {
+            val offer = invite()
+            assertTrue(session.commission(offer))
+            val late = answer
+            if (timeout) ticks = 41 else answer(Reply(false, null, true))
+            now = 1000
+            repeat(3) { session.check(true) }
+            assertFalse(session.commission(offer))
+            assertEquals(State.UNCERTAIN, session.state)
+            late(Reply(true, initial(station(), 1, true)))
+            assertNull(session.view)
+            answer(Reply(true, initial(home, 2, true)))
+            assertTrue(received.isEmpty())
+            assertNull(session.view)
+            assertTrue(session.retry())
+            val key = station()
+            answer(Reply(true, initial(key, 3, true)))
+            assertEquals(listOf(Action.VIEW, Action.COMMISSION, Action.VIEW, Action.VIEW), sent.map { it.action() })
+            assertEquals(listOf(Action.VIEW), received)
+            assertEquals(key, session.view!!.machine()!!.target())
+            assertEquals(State.UNCERTAIN, session.state)
+        }
+    }
+
     @Test fun requestNeedsCurrentRevisionAndAnExplicitReceipt() {
-        with(TestWire()) {
-            ready()
+        with(MachineWire()) {
+            bind()
             assertFalse(session.submit(6, Action.RUN))
             assertFalse(session.submit(7, Action.VIEW))
             assertTrue(session.submit(7, Action.RUN))
             assertEquals(State.WAITING, session.state)
             assertFalse(session.submit(7, Action.RUN))
             assertEquals(listOf(Action.VIEW), received)
-            reply(8, accepted = false)
+            answer(Reply(false, frame(2, 8)))
             assertEquals(State.REJECTED, session.state)
             assertEquals(listOf(Action.VIEW), received)
             assertFalse(session.submit(7, Action.RUN))
             assertTrue(session.submit(8, Action.RUN))
-            reply(9)
+            answer(Reply(true, frame(3, 9)))
             assertEquals(State.ACCEPTED, session.state)
             assertEquals(listOf(Action.VIEW, Action.RUN), received)
         }
     }
 
     @Test fun timedOutWriteIsNeverReplayedAndLateReceiptCannotReplaceTheRead() {
-        with(TestWire()) {
-            ready()
+        with(MachineWire()) {
+            bind()
             assertTrue(session.submit(7, Action.EXPORT_ON))
             val late = answer
             val id = sent.last().id()
@@ -111,7 +366,7 @@ class HelioliftPlanSessionTest {
             assertEquals(State.UNCERTAIN, session.state)
             assertNull(session.view)
             late(Reply(false, null))
-            reply(8)
+            answer(Reply(true, frame(2, 8)))
             assertEquals(8L, session.view!!.revision())
             assertEquals(State.UNCERTAIN, session.state)
             assertEquals(listOf(Action.VIEW, Action.VIEW), received)
@@ -132,10 +387,10 @@ class HelioliftPlanSessionTest {
             assertNull(session.view)
             assertFalse(session.submit(7, Action.RUN))
         }
-        with(TestWire()) {
-            ready()
+        with(MachineWire()) {
+            bind()
             assertTrue(session.submit(7, Action.RUN))
-            reply(7)
+            answer(Reply(true, frame(2)))
             assertEquals(State.UNCERTAIN, session.state)
             assertNull(session.view)
         }
@@ -178,14 +433,16 @@ class HelioliftPlanSessionTest {
             ready()
             for ((action, slot) in actions) assertFalse(session.submit(7, action, slot))
             assertEquals(1, sent.size)
-            assertTrue(session.submit(7, Action.RUN))
-            assertNull(sent.last().target())
+            assertFalse(session.submit(7, Action.RUN))
+            assertFalse(session.submit(7, Action.COMMISSION))
+            assertEquals(Action.VIEW, sent.single().action())
         }
         with(MachineWire()) {
             bind()
             assertFalse(session.submit(7, Action.CAP, 97))
             assertFalse(session.submit(7, Action.UPGRADE, 0))
             assertFalse(session.submit(7, Action.RELINK, 0))
+            assertFalse(session.submit(7, Action.COMMISSION))
             assertEquals(1, sent.size)
         }
         for ((action, slot) in actions + (Action.RUN to -1)) with(MachineWire()) {

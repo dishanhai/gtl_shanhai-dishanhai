@@ -9,6 +9,31 @@ class HelioliftSkyMotionTest {
 
     private fun only(style: SkyStyle) = FloatArray(5) { if (it == style.id) 1f else 0f }
 
+    @Test fun onlyStableSkiesReuseTheGlassAndSettledFramesAreNeverLost() {
+        val m = HelioliftSkyMotion()
+        val desk = HelioliftDesk(640, 360)
+        fun sample(t: Long, style: SkyStyle, still: Boolean, contrast: Boolean = false): Int {
+            m.sample(t, style, ReferenceStar.G, still)
+            return m.captureRate(desk, still, contrast)
+        }
+        assertEquals(0, sample(10, CLOUDS, false))
+        assertEquals(40, sample(20, CLOUDS, false))
+        assertEquals(0, sample(40, GRID, false))
+        assertEquals(0, sample(280, GRID, false))
+        assertEquals(0, sample(540, GRID, false))
+        assertEquals(40, sample(560, GRID, false))
+        assertEquals(0, sample(580, GRID, true))
+        assertEquals(-1, sample(600, GRID, true))
+        assertEquals(0, sample(610, GRID, true, true))
+        assertEquals(0, sample(620, ARCS, true, true))
+        m.sample(630, ARCS, ReferenceStar.O, true)
+        assertEquals(0, m.captureRate(desk, true, true))
+        assertEquals(-1, m.captureRate(desk, true, true))
+        desk.positionInspector(.5f)
+        assertEquals(0, m.captureRate(desk, true, true))
+        assertEquals(0, m.captureRate(HelioliftDesk(800, 460), true, true))
+    }
+
     @Test fun automaticSelectionMustBeResolvedBeforeSampling() {
         val m = HelioliftSkyMotion()
         m.sample(0, GRID, ReferenceStar.G, false)

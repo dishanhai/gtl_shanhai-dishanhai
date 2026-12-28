@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.network;
 
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Offer;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Reply;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Group;
@@ -19,16 +20,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** A plan carries only recipe IDs and scheduling parameters. No stacks, arbitrary NBT or component JSON. */
 final class HelioliftPlanCodec {
     static final int COMMAND = 0;
     static final int RESULT = 1;
     private static final int PLAN_FRAME = 1;
-    private static final int MACHINE_FRAME = 2;
+    private static final int MACHINE_FRAME = 4;
+    private static final int MACHINE_CATALOGUE_LIMIT = 64;
     private static final int COMMAND_LIMIT = 12 * 1024;
     private static final int RESULT_LIMIT = 96 * 1024;
     private static final Set<String> MODES = Set.of("PAUSED", "RUN", "DRAIN", "UPGRADE");
+    // The v1 catalogue is the immutable prefix of the persisted recipe order.
+    private static final Set<String> LEGACY_RECIPES = HelioliftRecipe.all().stream().limit(23)
+            .map(HelioliftRecipe::id).collect(Collectors.toUnmodifiableSet());
 
     private HelioliftPlanCodec() {}
 
@@ -41,7 +47,7 @@ final class HelioliftPlanCodec {
     }
 
     static boolean header(FriendlyByteBuf data, int kind, boolean machine) {
-        return data != null && data.readableBytes() >= 10
+        return (kind == COMMAND || kind == RESULT) && data != null && data.readableBytes() >= 10
                 && data.readableBytes() <= (kind == COMMAND ? COMMAND_LIMIT : RESULT_LIMIT)
                 && data.getUnsignedByte(data.readerIndex()) == (machine ? MACHINE_FRAME : PLAN_FRAME)
                 && data.getUnsignedByte(data.readerIndex() + 1) == kind;
@@ -90,7 +96,7 @@ final class HelioliftPlanCodec {
         }
     }
 
-    private static Plan plan(FriendlyByteBuf data) {
+    private static Plan plan(FriendlyByteBuf data, boolean machine) {
         String name = text(data, 24);
         int length = count(data, 96);
         require(length > 0 && !name.isBlank());
@@ -99,6 +105,7 @@ final class HelioliftPlanCodec {
         int[] masks = new int[12];
         for (int i = 0; i < length; i++) {
             String recipe = text(data, 64);
+            require(machine || LEGACY_RECIPES.contains(recipe));
             var process = HelioliftRecipe.find(recipe);
             Policy policy = Policy.valueOf(text(data, 16));
             int product = data.readUnsignedByte();
@@ -149,7 +156,7 @@ final class HelioliftPlanCodec {
         long revision = data.readLong();
         var action = Action.valueOf(text(data, 16));
         int slot = data.readByte();
-        var command = new Request(id, anchor, revision, action, slot, action == Action.SAVE ? plan(data) : null,
+        var command = new Request(id, anchor, revision, action, slot, action == Action.SAVE ? plan(data, machine) : null,
                 machine && action != Action.VIEW ? HelioliftMachineCodec.readTarget(data) : null);
         require(!data.isReadable());
         return command;
@@ -160,13 +167,22 @@ final class HelioliftPlanCodec {
     }
 
     static FriendlyByteBuf encode(long id, Reply reply, boolean machine) {
-        require(machine || !reply.uncertain());
+        require(machine || !reply.uncertain() && reply.offer() == null);
+        var v = reply.view();
+        require(v == null || (v.machine() != null) == machine);
+        // An older client cannot render an unknown recipe or read a longer calibration list.
+        // Deny the whole view, including inactive saved plans, without silently removing entries.
+        if (!machine && v != null && !legacy(v)) return encode(id, new Reply(false, null));
         return packet(RESULT, id, machine, data -> {
-            var v = reply.view();
-            data.writeBoolean(reply.accepted()).writeBoolean(v != null);
+            var offer = reply.offer();
+            data.writeBoolean(reply.accepted()).writeByte(offer != null ? 2 : v != null ? 1 : 0);
             if (machine) data.writeBoolean(reply.uncertain());
+            if (offer != null) {
+                HelioliftMachineCodec.writeTarget(data, offer.target());
+                data.writeInt(offer.quota());
+                return;
+            }
             if (v == null) return;
-            require((v.machine() != null) == machine);
             data.writeUtf(v.system(), 192);
             data.writeLong(v.revision());
             data.writeUtf(v.tier().name(), 16);
@@ -181,12 +197,19 @@ final class HelioliftPlanCodec {
             for (long value : v.completed()) data.writeLong(value);
             data.writeByte(v.progress().size());
             for (int ticks : v.progress()) data.writeByte(ticks);
+            require(v.calibrated().size() <= MACHINE_CATALOGUE_LIMIT);
             data.writeByte(v.calibrated().size());
             for (String recipe : v.calibrated()) data.writeUtf(recipe, 64);
             data.writeUtf(v.limit(), 128);
             data.writeLong(v.pending());
             if (machine) HelioliftMachineCodec.write(data, v.machine());
         });
+    }
+
+    private static boolean legacy(View view) {
+        return view.calibrated().size() <= LEGACY_RECIPES.size() && LEGACY_RECIPES.containsAll(view.calibrated())
+                && view.plans().values().stream().flatMap(plan -> plan.orders().stream())
+                .allMatch(order -> LEGACY_RECIPES.contains(order.recipe()));
     }
 
     static Reply decodeReply(FriendlyByteBuf data, long id) {
@@ -198,12 +221,16 @@ final class HelioliftPlanCodec {
         data.skipBytes(2);
         require(data.readLong() == id);
         boolean accepted = count(data, 1) == 1;
-        boolean present = count(data, 1) == 1;
+        int payload = count(data, machine ? 2 : 1);
         boolean uncertain = machine && count(data, 1) == 1;
-        View view = present ? view(data, machine) : null;
+        Offer offer = payload == 2 ? new Offer(HelioliftMachineCodec.readTarget(data), data.readInt()) : null;
+        View view = payload == 1 ? view(data, machine) : null;
         require(!data.isReadable());
-        if (machine && present) view.machine().validate(view);
-        return new Reply(accepted, view, uncertain);
+        if (view != null) {
+            if (machine) view.machine().validate(view);
+            else require(legacy(view));
+        }
+        return new Reply(accepted, view, uncertain, offer);
     }
 
     private static View view(FriendlyByteBuf data, boolean machine) {
@@ -218,14 +245,15 @@ final class HelioliftPlanCodec {
         int selected = data.readByte();
         require(free >= 0 && free <= 691200 && MODES.contains(mode) && selected >= -1 && selected < 8);
         var plans = new HashMap<Integer, Plan>();
-        for (int n = count(data, 8); n > 0; n--) require(plans.put(count(data, 7), plan(data)) == null);
+        for (int n = count(data, 8); n > 0; n--) require(plans.put(count(data, 7), plan(data, machine)) == null);
         require(selected == -1 || plans.containsKey(selected));
         var completed = new ArrayList<Long>();
         for (int n = count(data, 96); n > 0; n--) completed.add(amount(data));
         var progress = new ArrayList<Integer>();
         for (int n = count(data, 96); n > 0; n--) progress.add(count(data, 239));
         var calibrated = new ArrayList<String>();
-        for (int n = count(data, 23); n > 0; n--) calibrated.add(text(data, 64));
+        int limit = machine ? MACHINE_CATALOGUE_LIMIT : LEGACY_RECIPES.size();
+        for (int n = count(data, limit); n > 0; n--) calibrated.add(text(data, 64));
         return new View(system, revision, tier, unlocked, cap, free, export, mode, selected, plans,
                 completed, progress, calibrated, text(data, 128), amount(data), machine ? HelioliftMachineCodec.read(data) : null);
     }

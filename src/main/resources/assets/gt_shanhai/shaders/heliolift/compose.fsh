@@ -5,6 +5,7 @@ uniform sampler2D source, b0, b1, b2, b3, b4, b5;
 uniform vec2 delta;
 uniform float gain, exposure;
 uniform float contrast, overlay, plate;
+uniform float worldPass;
 
 float hash(vec2 p) {
     return fract(52.982*fract(.06711056*p.x+.00583715*p.y));
@@ -38,10 +39,18 @@ void main() {
     halo += .25*tent(b3, delta*16.)+.33*tent(b4, delta*32.)+.42*tent(b5, delta*64.);
     col += gain*halo*mix(1., .29, plate);
     vec2 p = uv0-.5;
-    col *= 1.-.43*smoothstep(.04, .52, dot(p, p));
+    if (worldPass < .5) col *= 1.-.43*smoothstep(.04, .52, dot(p, p));
     col = film(max(vec3(0.), col*exposure));
     col = srgb(clamp(col, 0., 1.));
     col += .034*smoothstep(.73, .985, col);
+    if (worldPass > .5) {
+        // Outside the actual optics, leave every bit of the world untouched. Hot translucent
+        // strands retain their hue against daylight; their halo remains additive.
+        float peak = max(col.r, max(col.g, col.b));
+        float ink = max(scene.a, .86*smoothstep(.12, 1., peak));
+        fragColor = vec4(col, ink);
+        return;
+    }
     col += (hash(gl_FragCoord.xy)-.5)*.006;
     // Taper only stray light where the instrument meets the glass. Opaque hardware stays sharp.
     vec2 edge = min(uv0, 1.-uv0);

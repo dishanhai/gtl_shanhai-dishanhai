@@ -30,7 +30,8 @@ final class HelioliftStructure extends BlockPattern {
 
     static void visit(HelioliftLayout layout, Visitor visitor) {
         var tier = layout.tier();
-        int x = tier.width() / 2, y = tier.height() / 2, z = tier.depth() / 2;
+        int x = layout.universal() ? layout.buildWidth() / 2 : tier.width() / 2;
+        int y = tier.height() / 2, z = layout.buildDepth() / 2;
         for (int i = 0; i < layout.buildSize(); i++) {
             visitor.set(x + layout.x(i), y + layout.y(i), z + layout.z(i), i);
         }
@@ -49,11 +50,15 @@ final class HelioliftStructure extends BlockPattern {
 
     static HelioliftStructure pattern(MultiblockMachineDefinition definition, HelioliftLayout layout) {
         var tier = layout.tier();
-        var cells = new TraceabilityPredicate[tier.depth()][tier.height()][];
+        var cells = new TraceabilityPredicate[layout.buildDepth()][tier.height()][];
         var empty = new TraceabilityPredicate[layout.buildWidth()];
         Arrays.fill(empty, Predicates.any());
         for (var slice : cells) Arrays.fill(slice, empty);
         var palette = new IdentityHashMap<BlockState, TraceabilityPredicate>();
+        var sockets = new IdentityHashMap<BlockState, TraceabilityPredicate>();
+        var docks = new IdentityHashMap<BlockState, TraceabilityPredicate>();
+        var dockPorts = new IdentityHashMap<BlockState, TraceabilityPredicate>();
+        var hatches = Predicates.blocks(HelioliftHatches.blocks());
         var air = Predicates.air();
         var offset = new int[5];
         visit(layout, (x, y, z, i) -> {
@@ -63,21 +68,41 @@ final class HelioliftStructure extends BlockPattern {
                 offset[0] = x;
                 offset[1] = y;
                 offset[2] = offset[3] = offset[4] = z;
+            } else if (i == CLEARANCE) {
+                cells[z][y][x] = air;
             } else {
-                cells[z][y][x] = i == CLEARANCE ? air
-                        : palette.computeIfAbsent(HelioliftBlocks.state(layout, i), Predicates::states);
+                BlockState part = HelioliftBlocks.state(layout, i);
+                boolean hatch = layout.hatch(i);
+                if (i >= layout.dockStart()) {
+                    cells[z][y][x] = (hatch ? dockPorts : docks).computeIfAbsent(part, p -> optionalBay(p, hatch));
+                } else if (hatch) {
+                    cells[z][y][x] = sockets.computeIfAbsent(part, p -> Predicates.states(p).or(hatches));
+                } else {
+                    cells[z][y][x] = palette.computeIfAbsent(part, Predicates::states);
+                }
             }
         });
-        var repetitions = new int[tier.depth()][2];
+        var repetitions = new int[layout.buildDepth()][2];
         for (var pair : repetitions) Arrays.fill(pair, 1);
         return new HelioliftStructure(cells, repetitions, offset);
+    }
+
+    /** All optional cells must agree within the same GT pass. A partial bay cannot provide live ports. */
+    private static TraceabilityPredicate optionalBay(BlockState panel, boolean port) {
+        return new TraceabilityPredicate(state -> {
+            var block = state.getBlockState();
+            boolean present = !block.isAir();
+            if (present ? block != panel && !(port && HelioliftHatches.accepts(block))
+                    : !block.getFluidState().isEmpty()) return false;
+            return state.getMatchContext().getOrPut("gt_shanhai.heliolift.bays", present) == present;
+        }, () -> new BlockInfo[]{new BlockInfo(panel)});
     }
 
     static MultiblockShapeInfo preview(MultiblockMachineDefinition definition, HelioliftLayout layout) {
         var tier = layout.tier();
         var blocks = new BlockInfo[layout.buildWidth()][tier.height()][];
         // GTL skips null cells. Keep the full dimensions without allocating the empty volume.
-        var empty = new BlockInfo[tier.depth()];
+        var empty = new BlockInfo[layout.buildDepth()];
         for (var slice : blocks) Arrays.fill(slice, empty);
         var palette = new IdentityHashMap<BlockState, BlockInfo>();
         visit(layout, (x, y, z, i) -> {

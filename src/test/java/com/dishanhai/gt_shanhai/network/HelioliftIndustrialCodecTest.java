@@ -7,11 +7,16 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.P
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Stock;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Reply;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Group;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Order;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Plan;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Policy;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Fault;
 import net.minecraft.SharedConstants;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -103,6 +108,22 @@ class HelioliftIndustrialCodecTest {
 
     @Test void fullPlanBankWithAllCatalogueMaterialsFitsOneValidatedMachineReply() {
         var view = HelioliftIndustrialSamples.largest();
+        assertEquals(-1, view.machine().branches());
+        var industrial = fullPlanBank(view);
+        assertEquals(31, view.calibrated().size());
+        assertEquals(45_433_268_736L, industrial.stock().get("gtceu:raw_star_matter_plasma").delivered());
+    }
+
+    @Test void allTwentyOnePaidNodesAndAllCalibrationsFitOneValidatedMachineReply() {
+        var view = HelioliftIndustrialSamples.largestUnified();
+        assertEquals(0x1f_ffff, view.machine().branches());
+        var industrial = fullPlanBank(view);
+        assertEquals(51, view.calibrated().size());
+        assertTrue(view.calibrated().contains("cosmogenesis_a"));
+        assertEquals(46_037_248_512L, industrial.stock().get("gtceu:raw_star_matter_plasma").delivered());
+    }
+
+    private static Industrial fullPlanBank(View view) {
         var industrial = roundTrip(view);
         assertEquals(8, view.plans().size());
         view.plans().values().forEach(plan -> {
@@ -112,18 +133,22 @@ class HelioliftIndustrialCodecTest {
         });
         assertEquals(Collections.nCopies(96, 239), view.progress());
         assertEquals(96, industrial.step().parallel());
-        assertEquals(94, industrial.stock().size());
-        assertEquals(17, view.calibrated().size());
+        assertEquals(127, industrial.stock().size());
         assertTrue(industrial.coil() && industrial.sync());
-        assertEquals(32_432_275_456L, industrial.stock().get("gtceu:raw_star_matter_plasma").delivered());
+        return industrial;
     }
 
     private static void reject(View v, Industrial industrial) {
+        reject(v, industrial, v.machine().branches(), v.plans(), v.calibrated());
+    }
+
+    private static void reject(View v, Industrial industrial, int branches,
+                               Map<Integer, Plan> plans, List<String> calibrated) {
         var m = v.machine();
         var state = new HelioliftMachineState(m.target(), m.connection(), m.frame(), m.sampledAt(),
-                m.calibrationTarget(), m.paidConstruction(), m.refund(), m.balances(), m.ports(), industrial);
+                m.calibrationTarget(), m.paidConstruction(), m.refund(), m.balances(), m.ports(), industrial, branches);
         var invalid = new View(v.system(), v.revision(), v.tier(), v.unlocked(), v.cap(), v.free(), v.export(),
-                v.mode(), v.selected(), v.plans(), v.completed(), v.progress(), v.calibrated(), v.limit(),
+                v.mode(), v.selected(), plans, v.completed(), v.progress(), calibrated, v.limit(),
                 v.pending(), state);
         var packet = encode(ID, new Reply(true, invalid), true);
         try {
@@ -131,6 +156,20 @@ class HelioliftIndustrialCodecTest {
         } finally {
             packet.release();
         }
+    }
+
+    @Test void legacyMachineCannotClaimSpecialtyPlansOrSamplesAndHighBitsRequireTheirParents() {
+        var view = ring.paid();
+        var industry = view.machine().industrial();
+        assertEquals(-1, view.machine().branches());
+        var plans = new HashMap<>(view.plans());
+        var order = new Order("ion_sort_a", List.of(new Group(1, 1)), Policy.LOOP, 0, 0);
+        assertNull(plans.put(7, new Plan("Specialty", List.of(order))));
+        reject(view, industry, -1, plans, view.calibrated());
+        var calibrated = new ArrayList<>(view.calibrated());
+        calibrated.add("pulsar_a");
+        reject(view, industry, -1, view.plans(), calibrated);
+        reject(view, industry, 1 << 20, view.plans(), view.calibrated());
     }
 
     private static Industrial with(Industrial i, Map<String, Stock> stock, Pulse step, Pulse paid) {

@@ -6,9 +6,12 @@ import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurvey.Status;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Map;
 import java.util.Set;
 
 import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurvey.Scan.Cell.*;
@@ -120,6 +123,8 @@ class HelioliftSurveyTest {
         assertEquals(1, scan.mismatched());
         scan.advance(Integer.MAX_VALUE, check);
         scan.advance(5, (pos, i) -> fail("finished scan resumed"));
+        assertTrue(scan.complete());
+        assertEquals(total, scan.total());
         assertEquals(total, scan.checked());
         assertEquals(total - 13, scan.matched());
         assertEquals(11, scan.unloaded());
@@ -159,5 +164,161 @@ class HelioliftSurveyTest {
         assertEquals(last, scan.sweepLayer(0));
         assertEquals(edge, scan.sweepLayer(1));
         assertEquals(-edge, new Scan(site).sweepLayer(.9f));
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void universalSweepRemainsMonotonicAcrossOptionalBayAndController(boolean expanded) {
+        var envelope = HelioliftLayout.expanded();
+        var core = HelioliftLayout.unified();
+        var scan = new Scan(new Site(CENTER.offset(envelope.anchor()), expanded ? core : envelope));
+        float edge = .59f * envelope.tier().height();
+        int total = envelope.buildSize() + 1;
+        assertEquals(-edge, scan.sweepLayer(1));
+        scan.advance(envelope.dockStart(), (pos, i) -> MATCH);
+        float first = scan.sweepLayer(1);
+        assertEquals((2f * envelope.dockStart() / total - 1f) * edge, first, .0001f);
+        scan.advance(Integer.MAX_VALUE, (pos, i) -> !expanded && i >= envelope.dockStart()
+                && i < envelope.buildSize() ? AIR : MATCH);
+        assertEquals(first, scan.sweepLayer(0), .0001f);
+        assertTrue(scan.sweepLayer(.34f) >= first);
+        assertEquals(edge, scan.sweepLayer(1), .0001f);
+        assertTrue(scan.complete());
+    }
+
+    @Test void outerRingAndBothServiceFacesShareOpticsButOnlyDesignatedSocketsAcceptHatches() {
+        var original = site(Tier.O);
+        var core = new Site(original.anchor(), HelioliftLayout.unified());
+        var full = new Site(original.anchor(), HelioliftLayout.expanded());
+        assertSame(original.layout(), core.layout());
+        assertSame(original.layout(), full.layout());
+        var grid = full.structure();
+        int sockets = 0, north = 0, south = 0;
+        for (int i = 0; i < grid.buildSize(); i++) {
+            var pos = CENTER.offset(grid.x(i), grid.y(i), grid.z(i));
+            var material = grid.material(i);
+            assertTrue(full.includes(pos, material));
+            assertEquals(i < grid.dockStart(), core.includes(pos, material));
+            assertEquals(i < original.structure().buildSize(), original.includes(pos, material));
+            assertEquals(grid.hatch(i), full.includes(pos, null));
+            if (!grid.hatch(i)) continue;
+            sockets++;
+            if (i > grid.dockStart()) {
+                assertEquals(116, grid.x(i));
+                if (grid.z(i) < 0) north++;
+                else south++;
+            }
+        }
+        assertEquals(34, sockets);
+        assertEquals(12, north);
+        assertEquals(12, south);
+        assertFalse(full.includes(CENTER.offset(grid.dockKey()), null));
+        assertFalse(full.includes(CENTER.offset(grid.controller()), null));
+        assertThrows(IllegalArgumentException.class, () -> new Site(original.anchor(), CENTER,
+                HelioliftLayout.of(Tier.STANDARD), grid));
+    }
+
+    @Test void distantSelectionUsesOnlyAnUnambiguousFormedBlueprintAtTheActualClickedPanel() {
+        var grid = HelioliftLayout.expanded();
+        var north = new BlockPos(116, 18, -25);
+        var south = new BlockPos(116, 18, 27);
+        var pos = CENTER.offset(north);
+        var tracked = Map.of(CENTER, grid);
+        var site = HelioliftSurvey.reported(tracked, pos, "port");
+        assertNotNull(site);
+        assertSame(grid, site.structure());
+        assertSame(HelioliftLayout.of(Tier.O), site.layout());
+        assertEquals(CENTER.offset(grid.anchor()), site.anchor());
+        assertNull(HelioliftSurvey.reported(tracked, pos, "armor"));
+        assertNull(HelioliftSurvey.reported(Map.of(CENTER, HelioliftLayout.unified()), pos, "port"));
+        assertNull(HelioliftSurvey.reported(tracked, pos.east(), "port"));
+        assertNull(HelioliftSurvey.reported(Map.of(CENTER, grid, pos.subtract(south), grid), pos, "port"));
+    }
+
+    @Test void aHostOutsidePolarViewRequiresAReportedUniversalFormationAtItsOwnCenter() {
+        var optics = HelioliftLayout.of(Tier.O);
+        for (var grid : new HelioliftLayout[] {HelioliftLayout.unified(), HelioliftLayout.expanded()}) {
+            var tracked = Map.of(CENTER, grid);
+            var site = HelioliftSurvey.reportedController(tracked, CENTER, optics);
+            assertNotNull(site);
+            assertSame(grid, site.structure());
+            assertSame(optics, site.layout());
+            assertEquals(CENTER.offset(optics.anchor()), site.anchor());
+            assertNull(HelioliftSurvey.reportedController(tracked, CENTER.north(), optics));
+            assertNull(HelioliftSurvey.reportedController(tracked, CENTER, HelioliftLayout.of(Tier.STANDARD)));
+        }
+        assertNull(HelioliftSurvey.reportedController(Map.of(CENTER, optics), CENTER, optics));
+        assertNull(HelioliftSurvey.reportedController(Map.of(), CENTER, optics));
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void boundedRescanObservesExpansionOrRemovalAndCountsTheControllerExactlyOnce(boolean expanded) {
+        var core = HelioliftLayout.unified();
+        var full = HelioliftLayout.expanded();
+        // Start with the opposite key hint to exercise reconstruction while the terminal stays open.
+        var scan = new Scan(new Site(CENTER.offset(full.anchor()), expanded ? core : full));
+        int[] visited = {0};
+        while (!scan.complete()) {
+            int before = visited[0];
+            scan.advance(2048, (pos, i) -> {
+                assertEquals(visited[0]++, i);
+                if (i == full.buildSize()) {
+                    assertEquals(CENTER.offset(full.controller()), pos);
+                    return MATCH;
+                }
+                assertEquals(CENTER.offset(full.x(i), full.y(i), full.z(i)), pos);
+                if (!expanded && i >= full.dockStart()) return AIR;
+                return full.hatch(i) ? Scan.Cell.HATCH : MATCH;
+            });
+            assertTrue(visited[0] > before && visited[0] - before <= 2048);
+            assertTrue(scan.checked() <= scan.total());
+        }
+        scan.advance(1, (pos, i) -> fail("completed scan restarted"));
+        var actual = expanded ? full : core;
+        assertSame(actual, scan.structure());
+        assertTrue(scan.bayKnown());
+        assertEquals(expanded ? 34 : 10, actual.hatchCount());
+        assertEquals(actual.hatchCount(), scan.hatches());
+        assertEquals(full.buildSize() + 1, visited[0]);
+        assertEquals(actual.buildSize() + 1, scan.total());
+        assertEquals(scan.total(), scan.checked());
+        assertEquals(scan.total(), scan.matched());
+        assertNull(scan.issue());
+    }
+
+    @Test void missingKeyCannotHideAnIncompleteBayOrTurnAnUnloadedCellIntoDamage() {
+        var grid = HelioliftLayout.expanded();
+        var scan = new Scan(new Site(CENTER.offset(grid.anchor()), HelioliftLayout.unified()));
+        scan.advance(grid.dockStart() + 1, (pos, i) -> i == grid.dockStart() ? AIR : MATCH);
+        assertNull(scan.issue());
+        assertFalse(scan.complete());
+        scan.advance(1, (pos, i) -> UNLOADED);
+        scan.advance(1, (pos, i) -> MATCH);
+        assertSame(grid, scan.structure());
+        assertEquals(CENTER.offset(grid.dockKey()), scan.issue());
+        assertEquals("port", scan.expected());
+        scan.advance(Integer.MAX_VALUE, (pos, i) -> i == grid.buildSize() - 1 ? AIR : MATCH);
+        assertTrue(scan.complete());
+        assertEquals(2, scan.mismatched());
+        assertEquals(1, scan.unloaded());
+        assertEquals(scan.total() - 3, scan.matched());
+        assertEquals(CENTER.offset(grid.dockKey()), scan.issue());
+    }
+
+    @Test void withoutAnObservedBayUnknownCellsStayPartialAndControllerFaultHasItsOwnPosition() {
+        var grid = HelioliftLayout.expanded();
+        var scan = new Scan(new Site(CENTER.offset(grid.anchor()), HelioliftLayout.unified()));
+        scan.advance(grid.buildSize(), (pos, i) -> i < grid.dockStart() ? MATCH : i == grid.dockStart() ? UNLOADED : AIR);
+        assertFalse(scan.complete());
+        assertEquals(1, scan.unloaded());
+        assertFalse(scan.bayKnown());
+        assertSame(HelioliftLayout.unified(), scan.structure());
+        assertEquals(0, scan.mismatched());
+        assertNull(scan.issue());
+        scan.advance(1, (pos, i) -> MISMATCH);
+        assertTrue(scan.complete());
+        assertEquals(1, scan.mismatched());
+        assertEquals(CENTER.offset(grid.controller()), scan.issue());
+        assertEquals("controller", scan.expected());
+        assertEquals(scan.total() - 2, scan.matched());
     }
 }

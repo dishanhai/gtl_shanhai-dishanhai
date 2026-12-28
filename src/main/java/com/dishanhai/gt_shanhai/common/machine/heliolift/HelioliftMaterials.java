@@ -28,6 +28,7 @@ public final class HelioliftMaterials {
     }
 
     public static boolean isController(String id) {
+        if ((GTDishanhaiMod.MOD_ID + ":" + HelioliftControllerMachine.ID).equals(id)) return true;
         for (var tier : HelioliftLayout.Tier.values()) {
             if ((GTDishanhaiMod.MOD_ID + ":" + tier.controllerId()).equals(id)) return true;
         }

@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -72,13 +73,75 @@ class ShanhaiHelioliftPlannerTest {
         var report = ShanhaiStructurePlanner.helioliftEntries(layout, center.offset(layout.controller()), null,
                 (pos, reason) -> !pos.equals(highest) && layout.find(pos.subtract(center)) >= 0
                         ? Blocks.IRON_BLOCK.defaultBlockState() : Blocks.AIR.defaultBlockState(),
-                index -> Blocks.IRON_BLOCK.defaultBlockState());
+                index -> Blocks.IRON_BLOCK.defaultBlockState(), List.of(Blocks.BARREL));
         assertEquals(layout.size(), layout.findBuild(report.get(0).pos().subtract(center)));
         var height = ShanhaiStructureBuildHeightValidator.validatePositions(
                 report.stream().map(ShanhaiStructurePlan.Entry::pos).toList(), -64,
                 ShanhaiStructureBuildHeightValidator.effectiveMaxBuildHeight(512));
         assertEquals(1, height.violationCount());
         assertEquals(highest, height.firstViolation());
+    }
+
+    @ParameterizedTest @EnumSource(HelioliftLayout.Tier.class)
+    void installedAndAvailableHatchesRemainVisibleAndNeverCreateOrders(HelioliftLayout.Tier tier) {
+        var layout = HelioliftLayout.of(tier);
+        var host = CENTER.offset(layout.controller());
+        for (var existing : new BitSet[]{null, new BitSet()}) {
+            var report = ShanhaiStructurePlanner.helioliftEntries(layout, host, existing, (pos, reason) -> {
+                int i = layout.findBuild(pos.subtract(CENTER));
+                if (i < 0) return Blocks.AIR.defaultBlockState();
+                return (layout.hatch(i) && layout.y(i) > 0 ? Blocks.BARREL : Blocks.IRON_BLOCK).defaultBlockState();
+            }, i -> Blocks.IRON_BLOCK.defaultBlockState(), List.of(Blocks.BARREL));
+            assertEquals(existing == null ? 10 : 0, report.size());
+            for (var e : report) {
+                assertEquals(ShanhaiStructurePlan.Kind.CHAMBER_HINT, e.kind());
+                assertTrue(e.chamberCapable() && e.currentMatchesStructure());
+                assertFalse(e.requiresMaterial());
+                assertEquals(2, e.candidates().size());
+            }
+        }
+    }
+
+    @Test
+    void anOrphanedPanelOrWaterInEitherBayBlocksTheReportAndAeOrder() {
+        var layout = HelioliftLayout.unified();
+        var host = CENTER.offset(layout.controller());
+        for (var existing : new BitSet[]{null, new BitSet()}) {
+            for (var obstruction : List.of(Blocks.BARREL, Blocks.WATER)) {
+                var blocked = CENTER.offset(116, 14, obstruction == Blocks.WATER ? 27 : -27);
+                var error = assertThrows(CommandRuntimeException.class, () ->
+                        ShanhaiStructurePlanner.helioliftEntries(layout, host, existing, (pos, reason) -> {
+                            if (pos.equals(blocked)) return obstruction.defaultBlockState();
+                            return layout.findBuild(pos.subtract(CENTER)) >= 0
+                                    ? Blocks.IRON_BLOCK.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                        }, i -> Blocks.IRON_BLOCK.defaultBlockState(), List.of(Blocks.BARREL)));
+                assertReason(error, "occupied");
+                assertTrue(error.getComponent().getString().contains(blocked.toShortString()));
+            }
+        }
+    }
+
+    @Test
+    void onlyTheExpandedPlanOrdersBayMaterialsAndBothPlansIgnoreHollowSpace() {
+        var base = HelioliftLayout.unified();
+        var full = HelioliftLayout.expanded();
+        var host = CENTER.offset(base.controller());
+        var key = CENTER.offset(full.dockKey());
+        var interior = CENTER.offset(106, 16, 26);
+        assertEquals(-1, full.findBuild(interior.subtract(CENTER)));
+        for (var layout : List.of(base, full)) {
+            var existing = new BitSet();
+            existing.set(0, base.buildSize());
+            existing.set(layout.buildSize());
+            if (layout == full) existing.set(full.dockStart());
+            var order = ShanhaiStructurePlanner.helioliftEntries(layout, host, existing, (pos, reason) -> {
+                assertNotEquals(interior, pos);
+                return base.findBuild(pos.subtract(CENTER)) >= 0 || layout == full && key.equals(pos)
+                        ? Blocks.IRON_BLOCK.defaultBlockState() : Blocks.AIR.defaultBlockState();
+            }, i -> Blocks.IRON_BLOCK.defaultBlockState(), List.of(Blocks.BARREL));
+            assertEquals(layout == full ? full.buildSize() - full.dockStart() - 1 : 0, order.size());
+            assertTrue(order.stream().allMatch(e -> e.requiresMaterial() && !key.equals(e.pos())));
+        }
     }
 
     private static void assertReason(CommandRuntimeException error, String reason) {
@@ -94,6 +157,6 @@ class ShanhaiHelioliftPlannerTest {
             return pos.equals(blocked) || layout.find(pos.subtract(CENTER)) >= 0
                     ? Blocks.IRON_BLOCK.defaultBlockState() : Blocks.AIR.defaultBlockState();
         }, index -> index >= layout.size() && List.of("amber", "ice", "violet").contains(layout.material(index))
-                ? Blocks.GOLD_BLOCK.defaultBlockState() : Blocks.IRON_BLOCK.defaultBlockState());
+                ? Blocks.GOLD_BLOCK.defaultBlockState() : Blocks.IRON_BLOCK.defaultBlockState(), List.of(Blocks.BARREL));
     }
 }

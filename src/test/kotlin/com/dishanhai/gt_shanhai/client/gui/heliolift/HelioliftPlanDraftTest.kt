@@ -5,31 +5,50 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Group
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Policy
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class HelioliftPlanDraftTest {
     private fun recipe(id: String) = requireNotNull(HelioliftRecipe.find(id))
 
-    @Test fun everyRecipeFillsExactlyTheAvailableWholeGroupsAtEachTier() {
+    @Test fun legacyTiersFillOriginalRecipesButRejectAllNewSpecialties() {
+        val roster = HelioliftRecipe.all()
+        assertEquals(64, roster.size)
         for ((tier, max) in listOf(Tier.STANDARD to 6, Tier.AB to 24, Tier.O to 96)) {
-            for (recipe in HelioliftRecipe.all()) {
-                val draft = HelioliftPlanDraft(tier, max, 0, null)
-                val supported = recipe.minimum() <= tier
-                assertEquals(supported, draft.add(recipe, fill = true), recipe.id())
-                if (!supported) {
-                    assertFalse(draft.dirty)
-                    continue
-                }
-                assertTrue(draft.valid, recipe.id())
-                assertEquals(max / recipe.beams(), draft.order!!.groups().size)
-                assertEquals(max, draft.slots)
-                assertTrue(draft.available(recipe).isEmpty())
-                assertFalse(draft.add(recipe))
-                draft.undo()
-                assertFalse(draft.dirty)
+            for ((index, recipe) in roster.withIndex()) {
+                val supported = index < 40 && recipe.minimum() <= tier
+                checkFill(HelioliftPlanDraft(tier, max, 0, null), recipe, supported)
             }
         }
+    }
+
+    @Test fun unifiedStationsFillAllEligibleRecipesAtEveryMilestone() {
+        for (slots in HelioliftUpgrades.MILESTONES) {
+            val mask = HelioliftUpgrades.Node.entries.filter { it.slots() <= slots }.sumOf { it.bit() }
+            for (recipe in HelioliftRecipe.all()) {
+                val node = HelioliftUpgrades.nodeOf(recipe)
+                checkFill(HelioliftPlanDraft(Tier.O, slots, 0, null, mask), recipe, node.slots() <= slots)
+                if (node.parents().isNotEmpty())
+                    checkFill(HelioliftPlanDraft(Tier.O, slots, 0, null, 0), recipe, false)
+            }
+        }
+    }
+
+    private fun checkFill(draft: HelioliftPlanDraft, recipe: HelioliftRecipe, supported: Boolean) {
+        assertEquals(supported, draft.add(recipe, fill = true), recipe.id())
+        if (!supported) {
+            assertFalse(draft.dirty)
+            assertTrue(draft.orders.isEmpty())
+            return
+        }
+        assertTrue(draft.valid, recipe.id())
+        assertEquals(draft.unlocked / recipe.beams(), draft.order!!.groups().size)
+        assertEquals(draft.unlocked, draft.slots)
+        assertTrue(draft.available(recipe).isEmpty())
+        assertFalse(draft.add(recipe))
+        draft.undo()
+        assertFalse(draft.dirty)
     }
 
     @Test fun mixedOrdersShareOneLayerButNeverABeam() {

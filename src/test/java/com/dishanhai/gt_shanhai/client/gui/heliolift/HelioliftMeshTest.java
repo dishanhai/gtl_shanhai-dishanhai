@@ -63,12 +63,31 @@ class HelioliftMeshTest {
     @CsvSource({"STANDARD, 98380, 6", "AB, 151084, 8", "O, 201498, 8"})
     void everyExposedPanelAndOpticalChannelIsEmittedExactlyOnce(Tier tier, int faces, int beams) {
         var layout = HelioliftLayout.of(tier);
-        var remaining = new BitSet(layout.size() * 6);
+        assertEquals(tier.width(), HelioliftMesh.width(layout));
+        checkDrawing(layout, layout.size(), faces, beams);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 76505, 239656", "true, 80388, 248700"})
+    void collarAndInstalledBaysUseTheirActualBoundsAndExposedFaces(boolean expanded, int cells, int faces) {
+        var layout = expanded ? HelioliftLayout.expanded() : HelioliftLayout.unified();
+        assertEquals(233, HelioliftMesh.width(layout));
+        assertEquals(cells, layout.buildSize());
+        checkDrawing(layout, cells, faces, 8);
+    }
+
+    private static int index(HelioliftLayout layout, BlockPos cell) {
+        return layout.universal() ? layout.findBuild(cell) : layout.find(cell);
+    }
+
+    private static void checkDrawing(HelioliftLayout layout, int cells, int faces, int beams) {
+        assertEquals(cells, HelioliftMesh.size(layout));
+        var remaining = new BitSet(cells * 6);
         // Use the blueprint's coordinate lookup independently of the mesh's packed neighbour offsets.
-        for (int i = 0; i < layout.size(); i++) {
+        for (int i = 0; i < cells; i++) {
             var cell = new BlockPos(layout.x(i), layout.y(i), layout.z(i));
             for (int face = 0; face < NORMAL.length; face++) {
-                if (layout.find(cell.relative(NORMAL[face])) < 0) remaining.set(i * 6 + face);
+                if (index(layout, cell.relative(NORMAL[face])) < 0) remaining.set(i * 6 + face);
             }
         }
         assertEquals(faces, remaining.cardinality());
@@ -128,7 +147,7 @@ class HelioliftMeshTest {
             int y = (int) ((bytes.getFloat(p + 4) + bytes.getFloat(q + 4) - n.getStepY()) / 2);
             int z = (int) ((bytes.getFloat(p + 8) + bytes.getFloat(q + 8) - n.getStepZ()) / 2);
             var cell = new BlockPos(x, y, z);
-            int index = layout.find(cell);
+            int index = index(layout, cell);
             if (index < 0 || !remaining.get(index * 6 + face)) fail("Unexpected or repeated face " + cell + " " + n);
             remaining.clear(index * 6 + face);
             int material = PALETTE.indexOf(layout.material(index));

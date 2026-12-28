@@ -3,18 +3,30 @@ package com.dishanhai.gt_shanhai.common;
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiAE2Blocks;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiFumos;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 
 import com.tterrag.registrate.util.entry.RegistryEntry;
 
+import java.util.Set;
+
 import static com.dishanhai.gt_shanhai.GTDishanhaiRegistration.REGISTRATE;
 
 public class DShanhaiCreativeModeTabs {
 
+    private static final Set<String> LEGACY_HELIOLIFT_CONTROLLERS = Set.of(
+            Tier.STANDARD.controllerId(), Tier.AB.controllerId(), Tier.O.controllerId());
+
     public static RegistryEntry<CreativeModeTab> TAB_DISHANHAI;
+
+    // Tabs may be built before server tags arrive. Leave the old blocks registered for existing stations.
+    static boolean isLegacyHelioliftController(ResourceLocation id) {
+        return GTDishanhaiMod.MOD_ID.equals(id.getNamespace()) && LEGACY_HELIOLIFT_CONTROLLERS.contains(id.getPath());
+    }
 
     public static void init() {
         TAB_DISHANHAI = REGISTRATE.defaultCreativeTab(
@@ -25,6 +37,7 @@ public class DShanhaiCreativeModeTabs {
                             var items = REGISTRATE.getAll(Registries.ITEM);
                             if (items.isEmpty()) return ItemStack.EMPTY;
                             return items.stream()
+                                    .filter(entry -> !isLegacyHelioliftController(entry.getId()))
                                     .map(e -> e.get())
                                     .filter(i -> i instanceof net.minecraft.world.item.Item)
                                     .map(i -> new ItemStack((net.minecraft.world.item.Item) i))
@@ -33,7 +46,8 @@ public class DShanhaiCreativeModeTabs {
                         })
                         .displayItems((parameters, output) -> {
                             for (RegistryEntry<?> entry : REGISTRATE.getAll(Registries.ITEM)) {
-                                if (REGISTRATE.isInCreativeTab(entry, TAB_DISHANHAI)) {
+                                if (REGISTRATE.isInCreativeTab(entry, TAB_DISHANHAI)
+                                        && !isLegacyHelioliftController(entry.getId())) {
                                     Object obj = entry.get();
                                     if (obj instanceof net.minecraft.world.item.Item item) {
                                         output.accept(new ItemStack(item));

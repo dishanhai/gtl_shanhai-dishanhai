@@ -9,14 +9,40 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /** One stationary, non-ticking block entity per assembly. Its tier is synchronized by the block state. */
 public final class HelioliftAnchorEntity extends BlockEntity {
+    // Only the client thread touches this index. No client classes are linked on the server.
+    private static final Set<HelioliftAnchorEntity> LOADED = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<HelioliftAnchorEntity> VIEW = Collections.unmodifiableSet(LOADED);
     private long checkedAt = Long.MIN_VALUE;
     private boolean mounted;
 
     public HelioliftAnchorEntity(BlockEntityType<HelioliftAnchorEntity> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+    }
+
+    /** The polar block can be outside the camera frustum while the star fills the screen. */
+    public static Set<HelioliftAnchorEntity> clientAnchors() {
+        return VIEW;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && level.isClientSide) {
+            checkedAt = Long.MIN_VALUE;
+            LOADED.add(this);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level != null && level.isClientSide) LOADED.remove(this);
+        super.setRemoved();
     }
 
     @Nullable

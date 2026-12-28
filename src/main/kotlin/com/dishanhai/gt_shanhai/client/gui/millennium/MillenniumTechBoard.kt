@@ -13,12 +13,10 @@ import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTech
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTelemetry.Research
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWork
 import com.dishanhai.gt_shanhai.common.machine.starlifter.WorkbenchArea
-import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
-import net.minecraft.resources.ResourceLocation
 import org.lwjgl.glfw.GLFW.*
 
 internal fun techText(key: String, vararg args: Any) =
@@ -72,7 +70,6 @@ internal fun researchMatches(query: String, label: (String) -> String): List<Str
 private fun profileName(id: String) = techText("profile.$id")
 private fun labelAmount(metric: MillenniumMetric, value: Long) = quantity(value, metric.unit)
 private fun pair(a: Component, b: Component) = Component.empty().append(a).append("   ").append(b)
-private val atlasSky = ResourceLocation("gt_shanhai", "textures/gui/millennium/research_sky.png")
 private val minimumStudies = (1..6).associateWith { level ->
     (0..MillenniumTech.nodes().size).first { MillenniumWork.gradeFor(it) == level }
 }
@@ -921,17 +918,7 @@ internal class MillenniumTechBoard(private val letters: TerminalTypography, priv
             fun weight(theme: Int) = when (theme) { 2 -> 0f; 0 -> .84f; else -> .36f }
             val from = weight(MillenniumSky.previousTheme())
             val opacity = from + (weight(sky) - from) * MillenniumSky.transition()
-            if (opacity <= 0f) return
-            g.flush()
-            RenderSystem.enableBlend()
-            RenderSystem.defaultBlendFunc()
-            RenderSystem.setShaderColor(1f, 1f, 1f, opacity)
-            try {
-                g.blit(atlasSky, 0, 0, g.guiWidth(), g.guiHeight(), 0f, 0f, 1440, 900, 1440, 900)
-            } finally {
-                RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-                RenderSystem.disableBlend()
-            }
+            drawResearchDust(g, opacity)
         }
 
         private fun atlasHeader(bar: MillenniumAtlas): WorkbenchArea {

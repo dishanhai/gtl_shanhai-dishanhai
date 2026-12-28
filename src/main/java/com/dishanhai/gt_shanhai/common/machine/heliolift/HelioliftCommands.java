@@ -73,6 +73,16 @@ public final class HelioliftCommands {
                 branch.then(Commands.literal(id(tier)).then(Commands.argument("center", BlockPosArgument.blockPos())
                         .executes(ctx -> start(ctx.getSource(), action, tier, BlockPosArgument.getBlockPos(ctx, "center")))));
             }
+            for (String variant : List.of("unified", "expanded")) {
+                branch.then(Commands.literal(variant).then(Commands.argument("center", BlockPosArgument.blockPos())
+                        .executes(ctx -> {
+                            var source = ctx.getSource();
+                            var center = BlockPosArgument.getBlockPos(ctx, "center");
+                            if (!authorized(source)) return failed(source, DENIED, center, 0);
+                            return start(source, action, variant.equals("unified") ? HelioliftLayout.unified()
+                                    : HelioliftLayout.expanded(), center, null);
+                        })));
+            }
             command.then(branch);
         }
         command.then(Commands.literal("status").executes(ctx -> status(ctx.getSource(), false)));
@@ -115,7 +125,7 @@ public final class HelioliftCommands {
 
     private static int start(CommandSourceStack source, String action, HelioliftLayout.Tier tier, BlockPos center) {
         if (!authorized(source)) return failed(source, DENIED, center, 0);
-        return start(source, action, tier, center, null);
+        return start(source, action, HelioliftLayout.of(tier), center, null);
     }
 
     public static boolean buildFromTerminal(ServerPlayer player, HelioliftControllerMachine machine, ItemStack tool) {
@@ -130,13 +140,14 @@ public final class HelioliftCommands {
             player.sendSystemMessage(text("reason.denied"));
             return false;
         }
-        var layout = machine.layout();
-        return start(player.createCommandSourceStack(), "build", layout.tier(),
+        var layout = machine.constructionLayout();
+        return start(player.createCommandSourceStack(), "build", layout,
                 machine.getPos().subtract(layout.controller()), terminal) == 1;
     }
 
-    private static int start(CommandSourceStack source, String action, HelioliftLayout.Tier tier, BlockPos center,
+    private static int start(CommandSourceStack source, String action, HelioliftLayout layout, BlockPos center,
                              HelioliftTerminalConstruction terminal) {
+        var tier = layout.tier();
         var level = source.getLevel();
         if (ACTIVE.containsKey(level)) {
             source.sendFailure(terminal == null ? text("busy")
@@ -158,7 +169,7 @@ public final class HelioliftCommands {
         if (ShanhaiReplayGate.frozen(ShanhaiWorldClock.SERVER.getMode())) return failed(source, FROZEN, center, 0);
         HelioliftConstruction plan;
         try {
-            plan = new HelioliftConstruction(HelioliftLayout.of(tier), center, action.equals("build"));
+            plan = new HelioliftConstruction(layout, center, action.equals("build"));
         } catch (RuntimeException e) {
             GTDishanhaiMod.LOGGER.warn("Failed to load Heliolift layout {}", tier, e);
             return failed(source, ERROR, center, 0);
@@ -166,7 +177,8 @@ public final class HelioliftCommands {
         ACTIVE.put(level, new HelioliftCommands(source, plan, terminal));
         source.sendSuccess(() -> terminal == null ? text("start", action, id(tier), center.toShortString(), plan.blocks())
                 : Component.translatable("gt_shanhai.heliolift.terminal.start",
-                        Component.translatable("gt_shanhai.heliolift.ui.tier." + id(tier))), false);
+                        Component.translatable(layout.universal() ? "block.gt_shanhai.heliolift_controller"
+                                : "gt_shanhai.heliolift.ui.tier." + id(tier))), false);
         return 1;
     }
 
@@ -306,6 +318,7 @@ public final class HelioliftCommands {
 
     static Result clearance(int index, BlockState state, boolean vacant) {
         if (vacant && isAir(state)) return PRESENT;
+        if (index == HelioliftConstruction.BAY_PATH) return OCCUPIED;
         return index == HelioliftConstruction.WALKWAY_PATH ? WALKWAY : PATH;
     }
 
@@ -320,10 +333,16 @@ public final class HelioliftCommands {
         boolean air = isAir(current);
         boolean controller = index == plan.layout.buildSize();
         BlockState expected = controller
-                ? HelioliftControllerMachine.definition(plan.layout.tier()).getBlock().defaultBlockState()
+                ? (plan.layout.universal() ? HelioliftControllerMachine.universal()
+                        : HelioliftControllerMachine.definition(plan.layout.tier())).getBlock().defaultBlockState()
                 : HelioliftBlocks.state(plan.layout, index);
         if (controller && current.is(expected.getBlock())) return validController(chunk) ? PRESENT : OCCUPIED;
         if (controller && terminal != null) return CHANGED;
+        if (plan.layout.hatch(index) && HelioliftHatches.accepts(current)) {
+            var entity = chunk.getBlockEntities().get(pos);
+            return entity instanceof IMachineBlockEntity && !entity.isRemoved() && entity.getLevel() == level
+                    && entity.getBlockState() == current && chunk.getBlockEntityNbt(pos) == null ? PRESENT : OCCUPIED;
+        }
         boolean anchor = index == plan.layout.anchorIndex();
         if (current == expected && !anchor) return vacant ? PRESENT : OCCUPIED;
         boolean restore = anchor && current == expected;
@@ -351,7 +370,8 @@ public final class HelioliftCommands {
     }
 
     private boolean validController(LevelChunk chunk) {
-        return HelioliftControllerMachine.loaded(chunk, plan.controller, plan.layout) != null;
+        var host = HelioliftControllerMachine.loaded(chunk, plan.controller, plan.layout);
+        return host != null && host.unified() == plan.layout.universal();
     }
 
     private static boolean validAnchor(LevelChunk chunk, BlockPos pos, BlockState expected) {

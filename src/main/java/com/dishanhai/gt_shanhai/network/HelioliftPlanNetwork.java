@@ -32,6 +32,7 @@ public final class HelioliftPlanNetwork {
     static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "heliolift_plan");
     static final ResourceLocation MACHINE = ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "heliolift_machine");
     private static final String VERSION = "1";
+    private static final String MACHINE_VERSION = "3";
     private static final AttributeKey<Gate> GATE = AttributeKey.valueOf("gt_shanhai:heliolift_plan/gate");
     private static volatile boolean registered;
 
@@ -41,7 +42,8 @@ public final class HelioliftPlanNetwork {
     private HelioliftPlanNetwork(ResourceLocation channelId, boolean machine) {
         this.channelId = channelId;
         this.machine = machine;
-        var channel = NetworkRegistry.newEventChannel(channelId, () -> VERSION, ignored -> true, ignored -> true);
+        var channel = NetworkRegistry.newEventChannel(channelId, () -> machine ? MACHINE_VERSION : VERSION,
+                ignored -> true, ignored -> true);
         channel.addListener(this::fromClient);
         channel.addListener(this::fromServer);
     }
@@ -56,11 +58,12 @@ public final class HelioliftPlanNetwork {
     }
 
     static boolean negotiated(@Nullable Map<ResourceLocation, String> channels) {
-        return channels != null && VERSION.equals(channels.get(ID));
+        return channels != null && VERSION.equals(channels.get(ID))
+                && (!channels.containsKey(MACHINE) || MACHINE_VERSION.equals(channels.get(MACHINE)));
     }
 
     static boolean machineNegotiated(@Nullable Map<ResourceLocation, String> channels) {
-        return negotiated(channels) && VERSION.equals(channels.get(MACHINE));
+        return negotiated(channels) && MACHINE_VERSION.equals(channels.get(MACHINE));
     }
 
     @Nullable
@@ -94,6 +97,7 @@ public final class HelioliftPlanNetwork {
             if (id <= 0 || !BlockPos.of(anchor.asLong()).equals(anchor)
                     || Math.abs((long) anchor.getX()) > 30_000_000 || Math.abs((long) anchor.getZ()) > 30_000_000
                     || action == null || (action == Action.VIEW ? revision != -1 : revision < 0)
+                    || action == Action.COMMISSION && revision != 0
                     || !action.valid(slot, plan) || action.extended() && target == null
                     || target != null && (action == Action.VIEW || !anchor.equals(target.anchor())))
                 throw new IllegalArgumentException("Invalid heliolift plan request");
@@ -101,6 +105,11 @@ public final class HelioliftPlanNetwork {
 
         boolean compatible(boolean machine) {
             return (machine && action != Action.VIEW) == (target != null);
+        }
+
+        // Retain the v1 wire grammar, but never dispatch a write without a negotiated machine target.
+        boolean permitted(boolean machine) {
+            return compatible(machine) && (machine || action == Action.VIEW);
         }
     }
 
@@ -133,7 +142,7 @@ public final class HelioliftPlanNetwork {
     public static boolean send(Connection wire, Request request, Consumer<Reply> receive) {
         var channels = channels(wire);
         boolean machine = machineNegotiated(channels);
-        if (!negotiated(channels) || wire.getSending() != PacketFlow.SERVERBOUND || !request.compatible(machine))
+        if (!negotiated(channels) || wire.getSending() != PacketFlow.SERVERBOUND || !request.permitted(machine))
             return false;
         var gate = gate(wire);
         if (gate.pending != null) return false;
@@ -174,7 +183,8 @@ public final class HelioliftPlanNetwork {
                 var player = ctx.getSender();
                 if (player == null || player.connection.connection != wire || !active(wire)) return;
                 Reply reply = new Reply(false, null);
-                if (gate.admit(player.serverLevel().getServer().getTickCount(), command.action() == Action.VIEW)) {
+                if (command.permitted(machine)
+                        && gate.admit(player.serverLevel().getServer().getTickCount(), command.action() == Action.VIEW)) {
                     try {
                         reply = HelioliftPlanService.handle(player, command.anchor(), command.revision(),
                                 command.action(), command.slot(), command.plan(), machine, command.target());

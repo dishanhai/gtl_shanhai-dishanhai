@@ -1,0 +1,27 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 13 },
+  "duration": 60,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"minecraft:glass"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"minecraft:glowstone_dust"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtlcore:infinity_glass"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:starmetal_foil"}}},
+      {"content":{"type":"gtceu:circuit","configuration":15},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":1152,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":32,"ingredient":{"item":"gt_shanhai:heliolift_amber"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/heliolift/heliolift_amber",
+    "defaultEnabled": true
+  }]
+}

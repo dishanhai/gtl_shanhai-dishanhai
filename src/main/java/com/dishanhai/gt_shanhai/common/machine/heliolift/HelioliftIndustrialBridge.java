@@ -3,18 +3,22 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.GridHelper;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
+import appeng.api.parts.IPartHost;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.StorageHelper;
+import appeng.parts.storagebus.StorageBusPart;
 import com.dishanhai.gt_shanhai.api.ae2.INetworkStorageDeltaSink;
 import com.dishanhai.gt_shanhai.api.ae2.IStorageServiceRevisionAccess;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftHatches.Operation;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Station;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Port;
 import com.dishanhai.gt_shanhai.common.machine.primordial.module.generator.PrimordialWirelessCredit;
@@ -24,6 +28,7 @@ import com.hepdd.gtmthings.api.misc.WirelessEnergyManager;
 import com.hepdd.gtmthings.data.WirelessEnergySavaedData;
 import com.hepdd.gtmthings.utils.TeamUtil;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -36,21 +41,37 @@ import net.minecraftforge.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.math.BigInteger;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** The three independent routes are pinned to their original endpoints for the entire settlement. */
+/** The physical, network and wireless routes stay pinned to their original endpoints for one settlement. */
 record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network output,
-                                @Nullable Wireless wireless) implements HelioliftIndustrialLink {
+                                @Nullable Wireless wireless,
+                                @Nullable HelioliftHatches.Storage hatches,
+                                boolean outputUnavailable) implements HelioliftIndustrialLink {
+
+    HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network output, @Nullable Wireless wireless) {
+        this(input, output, wireless, null);
+    }
+
+    HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network output, @Nullable Wireless wireless,
+                             @Nullable HelioliftHatches.Storage hatches) {
+        this(input, output, wireless, hatches, false);
+    }
 
     static HelioliftIndustrialLink open(ServerLevel level, Station station, ServerPlayer owner) {
         if (level == null || station == null || owner == null || !level.getServer().isSameThread())
             return new HelioliftIndustrialBridge(null, null, null);
         var contacts = new Contacts(level, station, owner, station.connection, level.getServer().getTickCount());
+        var output = probe(() -> contacts.network(Port.PRODUCT));
+        boolean unavailable = output == null && !Boolean.TRUE.equals(probe(contacts::unwired));
         return new HelioliftIndustrialBridge(probe(() -> contacts.network(Port.MATERIAL)),
-                probe(() -> contacts.network(Port.PRODUCT)), probe(contacts::wireless));
+                output, probe(contacts::wireless), probe(() -> HelioliftHatches.open(level, station, owner)), unavailable);
     }
 
     /** Third-party reads can fail while a node unloads. Never wrap a mutation with this helper. */
@@ -80,36 +101,66 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
 
     @Override public long stock(String id, boolean fluid) {
         var key = key(id, fluid);
-        if (key == null || output == null || !output.ready()) return -1;
-        var amount = probe(() -> output.inventory.amount(key));
-        return amount == null || amount < 0 ? -1 : amount;
+        if (key == null || outputUnavailable) return -1;
+        if (output == null) return local(Operation.STOCK, id, fluid, Long.MAX_VALUE);
+        if (!output.ready()) return -1;
+        var amount = probe(() -> {
+            long grid = output.inventory.amount(key);
+            if (grid < 0 || hatches == null) return grid;
+            return hatches.combinedStock(id, fluid, grid, pos -> output.inventory.mounted(pos, key));
+        });
+        return amount == null || amount < 0 || !output.ready() ? -1 : amount;
     }
 
     @Override public long available(String id, boolean fluid) {
         var key = key(id, fluid);
-        if (key == null || input == null || !input.ready()) return -1;
+        if (key == null) return -1;
+        long physical = local(Operation.AVAILABLE, id, fluid, Long.MAX_VALUE);
+        if (input == null || !input.ready()) return physical;
         var quote = new Transfer(input);
         var amount = probe(() -> StorageHelper.poweredExtraction(quote, quote, key,
                 Long.MAX_VALUE, input.source, Actionable.SIMULATE));
-        return amount == null || amount < 0 ? -1 : amount;
+        if (amount == null || amount < 0) return physical;
+        return amount + Math.min(Long.MAX_VALUE - amount, Math.max(0, physical));
     }
 
     @Override public boolean accepts(String id, boolean fluid, long amount) {
-        if (amount <= 0 || output == null) return false;
+        if (amount <= 0) return false;
         var key = key(id, fluid);
-        if (key == null || !output.ready()) return false;
-        var quote = new Transfer(output);
-        var accepted = probe(() -> StorageHelper.poweredInsert(quote, quote, key,
-                amount, output.source, Actionable.SIMULATE));
-        return accepted != null && accepted > 0 && output.ready();
+        if (key == null) return false;
+        if (output != null && output.ready()) {
+            var quote = new Transfer(output);
+            var accepted = probe(() -> StorageHelper.poweredInsert(quote, quote, key,
+                    amount, output.source, Actionable.SIMULATE));
+            if (accepted != null && accepted > 0 && output.ready()) return true;
+        }
+        return local(Operation.SPACE, id, fluid, amount) > 0;
     }
 
     @Override public long extract(String id, boolean fluid, long amount) {
-        return transfer(input, key(id, fluid), amount, false);
+        var key = key(id, fluid);
+        if (key == null || amount <= 0) return 0;
+        long taken = local(Operation.TAKE, id, fluid, amount);
+        return taken + transfer(input, key, amount - taken, false);
     }
 
     @Override public long insert(String id, boolean fluid, long amount) {
-        return transfer(output, key(id, fluid), amount, true);
+        var key = key(id, fluid);
+        if (key == null || amount <= 0) return 0;
+        long sent = transfer(output, key, amount, true);
+        return sent + local(Operation.PUT, id, fluid, amount - sent);
+    }
+
+    private long local(Operation op, String id, boolean fluid, long amount) {
+        if (hatches == null || amount <= 0) return op.simulate ? -1 : 0;
+        if (op.simulate) {
+            var quote = probe(() -> hatches.move(op, id, fluid, amount));
+            return quote == null || quote < 0 ? -1 : Math.min(quote, amount);
+        }
+        long actual = hatches.move(op, id, fluid, amount);
+        if (actual < 0 || actual > amount) throw new IllegalStateException("Invalid Heliolift local transfer");
+        if (actual > 0 && output != null) output.inventory.invalidate();
+        return actual;
     }
 
     private long transfer(@Nullable Network network, @Nullable AEKey key, long amount, boolean insert) {
@@ -141,11 +192,18 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
     static final class Inventory {
         private final MEStorage storage;
         private final Supplier<KeyCounter> exactCache;
+        private final Function<BlockPos, KeyCounter> mounted;
+        private final Map<BlockPos, KeyCounter> byHatch = new HashMap<>();
         private KeyCounter snapshot;
 
         Inventory(MEStorage storage, Supplier<KeyCounter> exactCache) {
+            this(storage, exactCache, ignored -> new KeyCounter());
+        }
+
+        Inventory(MEStorage storage, Supplier<KeyCounter> exactCache, Function<BlockPos, KeyCounter> mounted) {
             this.storage = storage;
             this.exactCache = exactCache;
+            this.mounted = mounted;
         }
 
         long amount(AEKey key) {
@@ -156,7 +214,14 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
             return snapshot.get(key);
         }
 
-        void invalidate() { snapshot = null; }
+        long mounted(BlockPos pos, AEKey key) {
+            return byHatch.computeIfAbsent(pos, mounted).get(key);
+        }
+
+        void invalidate() {
+            snapshot = null;
+            byHatch.clear();
+        }
     }
 
     record Network(IEnergySource energy, MEStorage storage, IActionSource source, Inventory inventory,
@@ -247,7 +312,51 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
         }
     }
 
+    static boolean mayInteract(ServerPlayer owner, ServerLevel level, BlockPos pos) {
+        if (!ModList.get().isLoaded("ftbchunks")) return true;
+        var api = dev.ftb.mods.ftbchunks.api.FTBChunksAPI.api();
+        if (!api.isManagerLoaded()) return false;
+        var manager = api.getManager();
+        var claim = manager.getChunk(new dev.ftb.mods.ftblibrary.math.ChunkDimPos(level, pos));
+        return claim == null || manager.getBypassProtection(owner.getUUID()) ||
+                claim.getTeamData().canPlayerUse(owner, dev.ftb.mods.ftbchunks.api.FTBChunksProperties.BLOCK_INTERACT_MODE);
+    }
+
     private record Contacts(ServerLevel level, Station station, ServerPlayer owner, long connection, int tick) {
+        /** A missing grid node is ambiguous. Only a known unwired output permits physical-only restocking. */
+        private boolean unwired() {
+            var port = Port.PRODUCT;
+            var pos = station.site.ports.get(port);
+            var chunk = HelioliftInspection.chunk(level, pos);
+            if (chunk == null) return false;
+            if (!(chunk.getBlockState(pos).getBlock() instanceof HelioliftCoupler.CouplerBlock)) return true;
+            var outside = pos.relative(port.outside);
+            if (!connected(port) || !HelioliftInspection.access(owner, level, outside)
+                    || !mayInteract(owner, level, outside)) return false;
+            chunk = HelioliftInspection.chunk(level, outside);
+            if (chunk == null || chunk.getBlockEntityNbt(outside) != null) return false;
+            var entity = chunk.getBlockEntities().get(outside);
+            if (entity == null) return !chunk.getBlockState(outside).hasBlockEntity();
+            return !entity.isRemoved() && entity.getLevel() == level && outside.equals(entity.getBlockPos())
+                    && GridHelper.getNodeHost(level, outside) == null;
+        }
+
+        /** Query only the six adjacent faces and only the inventories actually mounted, with AE filters applied. */
+        private KeyCounter mounted(IGrid grid, BlockPos hatch) {
+            var visible = new KeyCounter();
+            for (var side : Direction.values()) {
+                var pos = hatch.relative(side);
+                var chunk = HelioliftInspection.chunk(level, pos);
+                if (chunk == null || !(chunk.getBlockEntities().get(pos) instanceof IPartHost host)
+                        || !(host.getPart(side.getOpposite()) instanceof StorageBusPart bus)) continue;
+                var node = bus.getGridNode();
+                if (node == null || !node.isActive() || node.getGrid() != grid) continue;
+                // getInternalHandler() bypasses the storage bus's access mode and partition filter.
+                bus.mountInventories((inventory, priority) -> visible.addAll(inventory.getAvailableStacks()));
+            }
+            return visible;
+        }
+
         private boolean connected(Port port) {
             var server = level.getServer();
             var session = HelioliftProduction.get(server);
@@ -270,7 +379,7 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
         private IGridNode node(Port port) {
             if (!connected(port)) return null;
             var pos = station.site.ports.get(port).relative(port.outside);
-            if (!HelioliftInspection.access(owner, level, pos) || !mayInteract(pos)) return null;
+            if (!HelioliftInspection.access(owner, level, pos) || !mayInteract(owner, level, pos)) return null;
             var chunk = HelioliftInspection.chunk(level, pos);
             if (chunk == null) return null;
             var entity = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
@@ -280,16 +389,6 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
             // AE2 15 has player action sources and node ownership, no legacy security station service.
             return node != null && node.getLevel() == level && node.isActive()
                     && station.owner.equals(node.getOwningPlayerProfileId()) ? node : null;
-        }
-
-        private boolean mayInteract(BlockPos pos) {
-            if (!ModList.get().isLoaded("ftbchunks")) return true;
-            var api = dev.ftb.mods.ftbchunks.api.FTBChunksAPI.api();
-            if (!api.isManagerLoaded()) return false;
-            var manager = api.getManager();
-            var claim = manager.getChunk(new dev.ftb.mods.ftblibrary.math.ChunkDimPos(level, pos));
-            return claim == null || manager.getBypassProtection(station.owner) ||
-                    claim.getTeamData().canPlayerUse(owner, dev.ftb.mods.ftbchunks.api.FTBChunksProperties.BLOCK_INTERACT_MODE);
         }
 
         @Nullable
@@ -313,7 +412,7 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
                 // leave it dirty, in which case Inventory must still take a live snapshot.
                 var snapshot = service.getCachedInventory();
                 return revision.gtShanhai$isInventorySnapshotCurrent() ? snapshot : null;
-            });
+            }, pos -> mounted(grid, pos));
             return new Network(power, storage, source, inventory,
                     () -> node(port) == node && node.getGrid() == grid && service.getInventory() == storage
                             && grid.getEnergyService() == power);

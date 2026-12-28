@@ -6,7 +6,7 @@ in vec3 vP;
 
 void main() {
     vec3 v = normalize(cameraPosition-vP);
-    float mu = sat(dot(v, normalize(vP)));
+    float mu = sat(dot(v, normalize(vP))*(gl_FrontFacing ? 1. : -1.));
     float t = uTime;
     vec3 p = normalize(vN);
     p.xz = spin(t*(.032-.009*p.y*p.y))*p.xz;
@@ -32,6 +32,12 @@ void main() {
     vec3 light = (base*facula*1.79+vec3(.97, .96, .94)*pow(plasma, 6.)*.37)*(.58+.42*mu);
     light += uLight*(.072+edge*.95+.86*flare*shade);
     light += mix(uLight, vec3(1.), .28)*(.86*filaments+.55*flare)*plasma*shade;
+    // A camera inside the star sees the reverse side of the photosphere directly.
+    // No collector or oblique optical path lies between the eye and this plasma.
+    if (!gl_FrontFacing) {
+        fragColor = vec4(light*.38, 1.);
+        return;
+    }
     float rho = sqrt(max(0., 1.-mu*mu));
     // Trace the sightline out to the actual armor radius. This makes the
     // uncut side retain its cobalt filtering throughout section animation.

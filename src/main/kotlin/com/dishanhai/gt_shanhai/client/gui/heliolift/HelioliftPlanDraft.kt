@@ -7,10 +7,11 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Order
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Plan
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Policy
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades
 
 /** One local draft. Neither visiting another order nor refreshing live progress mutates the stored plan. */
-internal class HelioliftPlanDraft(
-    val tier: Tier, unlocked: Int, val slot: Int, val base: Plan?
+internal class HelioliftPlanDraft @JvmOverloads constructor(
+    val tier: Tier, unlocked: Int, val slot: Int, val base: Plan?, branches: Int = -1
 ) {
     var unlocked = unlocked
         private set
@@ -30,9 +31,25 @@ internal class HelioliftPlanDraft(
     // A full 96-order validation walks the legal beam sets. Re-evaluate only after an edit.
     private var checked: Document? = null
     private var accepted = false
+    var branches = branches
+        private set
+    fun progress(mask: Int) {
+        if (mask == branches) return
+        require(mask >= 0 && branches >= 0)
+        branches = mask
+        checked = null
+    }
+
+    fun unlocked(recipe: HelioliftRecipe): Boolean = recipe.minimum() <= tier &&
+        (if (branches < 0) !HelioliftUpgrades.nodeOf(recipe).specialty()
+        else HelioliftUpgrades.nodeOf(recipe).available(unlocked, branches))
+
+    private fun allowed(plan: Plan) = HelioliftProgram.valid(plan, tier, unlocked) &&
+        (if (branches < 0) HelioliftUpgrades.original(plan) else HelioliftUpgrades.allowed(plan, unlocked, branches))
+
     val valid: Boolean get() {
         if (checked !== document) {
-            accepted = plan?.let { HelioliftProgram.valid(it, tier, unlocked) } == true
+            accepted = plan?.let(::allowed) == true
             checked = document
         }
         return accepted
@@ -43,6 +60,12 @@ internal class HelioliftPlanDraft(
         require(slots > unlocked)
         unlocked = slots
         checked = null
+    }
+
+    /** Carry the unsaved document only. Undo records and previous validation belong to the old revision. */
+    fun copyAfterExpansion(slots: Int, mask: Int): HelioliftPlanDraft {
+        require(slots > unlocked && (mask < 0) == (branches < 0))
+        return HelioliftPlanDraft(tier, slots, slot, base, mask).also { it.document = document }
     }
 
     fun focus(index: Int) {
@@ -66,7 +89,7 @@ internal class HelioliftPlanDraft(
     }
 
     fun preset(plan: Plan) {
-        if (HelioliftProgram.valid(plan, tier, unlocked)) change(Document(plan.name(), plan.orders(), 0))
+        if (allowed(plan)) change(Document(plan.name(), plan.orders(), 0))
     }
 
     private fun replace(next: Order?) {
@@ -87,7 +110,7 @@ internal class HelioliftPlanDraft(
 
     /** Several four-beam masks are valid alternatives on the same layer. Choose disjoint pairs only. */
     fun available(recipe: HelioliftRecipe): List<Group> {
-        if (recipe.minimum() > tier) return emptyList()
+        if (!unlocked(recipe)) return emptyList()
         val occupied = IntArray(13)
         fun reserve(group: Group): Boolean {
             if (occupied[group.layer()] and group.mask() != 0) return false
@@ -99,10 +122,12 @@ internal class HelioliftPlanDraft(
     }
 
     /** Fill only free slots so mixing a second recipe never clobbers the first order. */
-    fun add(recipe: HelioliftRecipe, fill: Boolean = false): Boolean {
+    fun add(recipe: HelioliftRecipe, fill: Boolean = false, once: Boolean = false): Boolean {
+        if (once && fill) return false
         val free = available(recipe)
         if (free.isEmpty()) return false
-        val next = Order(recipe.id(), if (fill) free else free.take(1), Policy.LOOP, 0, 0L)
+        val next = if (once) Order(recipe.id(), free.take(1), Policy.BATCHES, 0, 1L)
+            else Order(recipe.id(), if (fill) free else free.take(1), Policy.LOOP, 0, 0L)
         change(document.copy(orders = orders + next, cursor = orders.size))
         return true
     }
@@ -130,7 +155,7 @@ internal class HelioliftPlanDraft(
         if (index == edited.size) edited.add(Group(layer, mask)) else edited[index] = Group(layer, mask)
         val next = Order(current.recipe(), edited.toList(), current.policy(), current.product(), current.target())
         val candidate = Plan(name, orders.mapIndexed { i, item -> if (i == cursor) next else item })
-        if (!HelioliftProgram.valid(candidate, tier, unlocked)) return false
+        if (!allowed(candidate)) return false
         replace(next)
         return true
     }
@@ -139,7 +164,19 @@ internal class HelioliftPlanDraft(
 /** Complete rows only. Scrolled-out controls have no pointer target or keyboard stop. */
 internal class HelioliftPlanGrid(d: HelioliftDesk) {
     data class Area(val x: Int, val y: Int, val w: Int, val h: Int) {
-        fun contains(px: Double, py: Double) = px >= x && px < x + w && py >= y && py < y + h
+        val right get() = x + w
+        val bottom get() = y + h
+        val cx get() = x + w / 2
+        val cy get() = y + h / 2
+        fun contains(px: Double, py: Double) = px >= x && px < right && py >= y && py < bottom
+        fun inset(n: Int) = Area(x + n, y + n, w - n * 2, h - n * 2)
+        fun clip(frame: Area): Area? {
+            val left = maxOf(x, frame.x)
+            val top = maxOf(y, frame.y)
+            val width = minOf(right, frame.right) - left
+            val height = minOf(bottom, frame.bottom) - top
+            return if (width > 0 && height > 0) Area(left, top, width, height) else null
+        }
     }
 
     private val gap = d.u(if (d.short) 2 else 3)

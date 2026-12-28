@@ -21,7 +21,28 @@ import static com.dishanhai.gt_shanhai.network.HelioliftPlanCodec.*;
 
 /** Bounded machine-channel extension. Only the target is ever accepted from a client. */
 final class HelioliftMachineCodec {
+    private static final int COMPACT_MAX = 127;
+    private static final int EXTENDED = 0xff;
+    private static final int MAX_BRANCHES = (1 << 21) - 1;
+    private static final int MAX_STOCK = 128;
+
     private HelioliftMachineCodec() {}
+
+    // Preserve the original single byte for legacy stations (-1) and the first seven nodes.
+    static void writeBranches(FriendlyByteBuf data, int branches) {
+        require(branches >= -1 && branches <= MAX_BRANCHES);
+        if (branches <= COMPACT_MAX) data.writeByte(branches + 1);
+        else data.writeByte(EXTENDED).writeMedium(branches);
+    }
+
+    static int readBranches(FriendlyByteBuf data) {
+        int tag = data.readUnsignedByte();
+        if (tag <= COMPACT_MAX + 1) return tag - 1;
+        require(tag == EXTENDED && data.readableBytes() >= 3);
+        int branches = data.readUnsignedMedium();
+        require(branches > COMPACT_MAX && branches <= MAX_BRANCHES);
+        return branches;
+    }
 
     static void writeTarget(FriendlyByteBuf data, Target target) {
         data.writeUUID(target.serverSession());
@@ -57,11 +78,13 @@ final class HelioliftMachineCodec {
             data.writeBlockPos(port.offset());
             data.writeUtf(port.outside().name(), 8);
         });
+        writeBranches(data, state.branches());
         var industrial = state.industrial();
         data.writeBoolean(industrial != null);
         if (industrial == null) return;
         data.writeLong(industrial.paidSlots()).writeInt(industrial.done()).writeInt(industrial.lost());
         data.writeInt(industrial.credit()).writeBoolean(industrial.coil()).writeBoolean(industrial.sync());
+        require(industrial.stock().size() <= MAX_STOCK);
         data.writeByte(industrial.stock().size());
         industrial.stock().forEach((key, row) -> {
             data.writeUtf(key, 128);
@@ -90,8 +113,9 @@ final class HelioliftMachineCodec {
             var port = new Port(PortState.valueOf(text(data, 16)), data.readBlockPos(), Direction.valueOf(text(data, 8)));
             require(ports.put(key, port) == null);
         }
+        int branches = readBranches(data);
         return new HelioliftMachineState(target, connection, frame, sampledAt, calibrationTarget, paid, refund,
-                balances, ports, count(data, 1) == 1 ? readIndustry(data) : null);
+                balances, ports, count(data, 1) == 1 ? readIndustry(data) : null, branches);
     }
 
     private static Industrial readIndustry(FriendlyByteBuf data) {
@@ -102,7 +126,7 @@ final class HelioliftMachineCodec {
         boolean coil = count(data, 1) == 1;
         boolean sync = count(data, 1) == 1;
         var stock = new HashMap<String, Stock>();
-        for (int n = count(data, 128); n > 0; n--) {
+        for (int n = count(data, MAX_STOCK); n > 0; n--) {
             String key = text(data, 128);
             var row = new Stock(count(data, 1) == 1, amount(data), amount(data), amount(data), amount(data),
                     amount(data), amount(data), amount(data), amount(data));

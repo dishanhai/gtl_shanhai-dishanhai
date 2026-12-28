@@ -45,7 +45,8 @@ public final class HelioliftStatusService {
         if (star == null) return denied;
         var s = star.station;
         if (pos.equals(s.site.controller)) {
-            if (part || HelioliftControllerMachine.loaded(chunk, pos, s.site.layout) == null
+            var machine = HelioliftControllerMachine.loaded(chunk, pos, s.site.layout);
+            if (part || machine == null || machine.unified() != s.site.unified
                     || !HelioliftInspection.access(player, level, pos)
                     || !HelioliftInspection.access(player, level, s.site.anchor)
                     || !HelioliftInspection.anchor(level, s.site)) return denied;
@@ -63,7 +64,7 @@ public final class HelioliftStatusService {
         }
         var reason = controlReason(runtime, star, player);
         return new HelioliftStatus(query, View.FRESH, project(runtime.sessionId, runtime.nextFrame(), runtime.now(),
-                runtime.ledger.enabled, star, runtime.sample(s), ports, reason));
+                runtime.ledger.online(s), star, runtime.sample(s), ports, reason));
     }
 
     static boolean inRange(BlockPos pos, double x, double y, double z) {
@@ -96,7 +97,7 @@ public final class HelioliftStatusService {
     private static ControlReason controlReason(HelioliftProduction runtime, Star star, ServerPlayer player) {
         var s = star.station;
         if (!s.owner.equals(player.getUUID())) return ControlReason.DENIED;
-        if (!runtime.ledger.enabled) return ControlReason.DISABLED;
+        if (!runtime.ledger.online(s)) return ControlReason.DISABLED;
         if (!runtime.live()) return ControlReason.FROZEN;
         if (s.exchange.busy()) return ControlReason.RECEIPT;
         if (!star.current(star.revision)) return ControlReason.REVISION_LIMIT;
@@ -110,16 +111,18 @@ public final class HelioliftStatusService {
                           Map<String, Port> ports, @Nullable ControlReason reason) {
         var s = star.station;
         var a = s.account;
-        var p = star.price;
+        var p = a.getPrice();
         var binding = new Binding(s.site.dimension, p.getTier(), s.site.center, s.site.anchor, star.system,
                 star.uid, star.spectrum, s.id, s.generation, s.connection, star.revision);
-        var totals = new Totals(p.getQuota(), star.free(), a.getActive(), star.done(), star.lost(),
+        var totals = new Totals(star.price.getQuota(), star.free(), a.getActive(), star.done(), star.lost(),
                 a.getStarted(), a.getDone(), a.getLost(), a.getPacks(), a.getCredit());
         var jobs = new ArrayList<Job>(p.getSlots());
         for (int i = 0; i < p.getSlots(); i++) jobs.add(new Job(a.jobNumber(i), a.progress(i)));
         var supply = new HashMap<String, Supply>();
-        for (var k : LiftSupply.values())
-            supply.put(k.getId(), new Supply(a.imported(k), a.spent(k), a.refunded(k), a.balance(k), a.room(k)));
+        for (var k : LiftSupply.values()) {
+            long room = s.site.unified ? HelioliftPorts.demand(a, k, false) : a.room(k);
+            supply.put(k.getId(), new Supply(a.imported(k), a.spent(k), a.refunded(k), a.balance(k), room));
+        }
         var products = new HashMap<String, Product>();
         for (var k : LiftProduct.values()) {
             long transit = s.exchange.inFlight(k);
@@ -128,7 +131,7 @@ public final class HelioliftStatusService {
         }
         int unlocked = a.getUnlocked();
         var calibration = new Calibration(p.getSlots(), p.getBeams(), p.getRanks(), a.getBuilt(), unlocked,
-                a.getTarget(), p.nextLimit(unlocked), a.getCap(), a.getPaidConstruction(),
+                a.getTarget(), s.nextLimit(), a.getCap(), a.getPaidConstruction(),
                 quote(p, a.getBuilt(), unlocked, a.getTarget(), a.getPaidConstruction(), supply));
         return new Detail(session, frame, tick, binding, enabled, a.getMode(), s.export, s.refund, reason,
                 totals, calibration, jobs, sample, supply, products, ports, s.exchange.receipt(s.connection));

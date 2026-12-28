@@ -4,6 +4,7 @@ import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftStatusSession.Time
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Offer
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Reply
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Plan
@@ -46,10 +47,11 @@ internal class HelioliftPlanSession(
 
     enum class State { LOADING, READY, UNSUPPORTED, UNAVAILABLE, TIMEOUT, WAITING, ACCEPTED, REJECTED, UNCERTAIN }
 
-    // Only the server session and monotonic frame survive switching between P and I on the same wire.
+    // A later read on the same wire supersedes an earlier window's invitation.
     private class Cursor {
         var server: UUID? = null
         var frame = 0L
+        var latest = 0L
     }
 
     private companion object {
@@ -74,6 +76,10 @@ internal class HelioliftPlanSession(
     private var sentAt: Time? = null
     private var pollAfter = Long.MIN_VALUE
     private var freshAt: Time? = null
+    private var offeredBy = 0L
+    private var submitted: Offer? = null
+    var offer: Offer? = null
+        private set
     var state = State.LOADING
         private set
     var view: View? = null
@@ -95,12 +101,14 @@ internal class HelioliftPlanSession(
         else now.millis - millis !in 0L..LEGACY_TIMEOUT
 
     private fun clear(next: State, suspendPolling: Boolean = true) {
-        val hadView = view != null
+        val hadView = view != null || offer != null
         val old = pending
         pending = null
         sentAt = null
         freshAt = null
         view = null
+        offer = null
+        if (next != State.UNCERTAIN) submitted = null
         suspended = suspendPolling
         state = next
         if (old != null) transport.cancel(old.id())
@@ -137,7 +145,14 @@ internal class HelioliftPlanSession(
             return false
         }
         val now = time()
-        if (sentAt?.expiredAt(now) == true || freshAt?.expiredAt(now) == true) {
+        val issued = freshAt
+        if (offer != null) {
+            // A confirmation has its own reading time. Ordinary request/receipt limits still
+            // apply on either side of it. The server also expires the single-use challenge.
+            if (cursor.latest != offeredBy || issued == null) clear(State.UNAVAILABLE)
+            else if (now.tick - issued.tick !in 0..600 || now.millis - issued.millis !in 0L..30_000L)
+                clear(State.TIMEOUT)
+        } else if (sentAt?.expiredAt(now) == true || issued?.expiredAt(now) == true) {
             clear(loss(State.TIMEOUT), suspendPolling = false)
             pollAfter = now.millis
         }
@@ -151,6 +166,7 @@ internal class HelioliftPlanSession(
     /** A refusal stops automatic polls. Explicit retry only reads and never replaces an in-flight operation. */
     fun retry(): Boolean {
         if (!current() || pending != null) return false
+        if (offer != null) clear(State.LOADING)
         suspended = false
         if (view == null && state != State.UNCERTAIN) state = State.LOADING
         return read()
@@ -159,10 +175,21 @@ internal class HelioliftPlanSession(
     private fun read() = send(Request(++next, anchor, -1, Action.VIEW, -1, null))
 
     fun submit(revision: Long, action: Action, slot: Int = -1, plan: Plan? = null): Boolean {
-        if (!current() || !ready || action == Action.VIEW || revision != view?.revision()) return false
-        if (action.extended() && extended != true || !action.valid(slot, plan)) return false
-        val bound = if (extended == true) view?.machine()?.target() ?: return false else null
+        if (!current() || !ready || extended != true || revision != view?.revision()) return false
+        if (action == Action.VIEW || action == Action.COMMISSION || !action.valid(slot, plan)) return false
+        val bound = view?.machine()?.target() ?: return false
         return send(Request(++next, anchor, revision, action, slot, plan, bound))
+    }
+
+    /** Only the exact invitation shown in this window can authorize one confirmation. */
+    fun commission(expected: Offer): Boolean {
+        if (!current() || extended != true || pending != null || offer !== expected ||
+            target != null || view != null || state != State.READY) return false
+        offer = null
+        freshAt = null
+        suspended = false
+        submitted = expected
+        return send(Request(++next, anchor, 0, Action.COMMISSION, -1, null, expected.target()))
     }
 
     private fun send(request: Request): Boolean {
@@ -170,6 +197,7 @@ internal class HelioliftPlanSession(
             extended = transport.extended()
             dimension = transport.dimension()
         }
+        cursor.latest = request.id()
         pending = request
         val now = time()
         sentAt = now
@@ -193,6 +221,21 @@ internal class HelioliftPlanSession(
             if (write) return clear(State.UNCERTAIN, suspendPolling = false)
             return clear(loss(State.UNAVAILABLE))
         }
+        val invitation = reply.offer()
+        if (invitation != null) {
+            val key = invitation.target()
+            if (write || extended != true || state != State.LOADING || tier != Tier.O ||
+                view != null || target != null || submitted != null || cursor.latest != request.id() ||
+                key.anchor() != anchor || key.dimension() != dimension ||
+                cursor.server != null && cursor.server != key.serverSession()) return clear(loss(State.UNAVAILABLE))
+            cursor.server = key.serverSession()
+            offeredBy = request.id()
+            offer = invitation
+            freshAt = time()
+            suspended = true
+            state = State.READY
+            return
+        }
         val result = reply.view()
         if (result == null || !write && !reply.accepted()) {
             if (write) return clear(State.REJECTED)
@@ -203,6 +246,12 @@ internal class HelioliftPlanSession(
             result.revision() < revision || (machine != null) != extended) return clear(loss(State.UNAVAILABLE))
         if (machine != null) {
             val key = machine.target() ?: return clear(loss(State.UNAVAILABLE))
+            // The durable station receives a new UUID. Keep checking the challenge's identity
+            // and generation even if the first receipt was lost and only a read comes back.
+            val challenge = submitted?.target()
+            if (challenge != null && (!reply.accepted() || !machine.unified() ||
+                key.generation() != challenge.generation() || key.project() == challenge.project() ||
+                key.serverSession() != challenge.serverSession())) return clear(State.UNCERTAIN)
             if (key.anchor() != anchor || key.dimension() != dimension || target != null && key != target ||
                 cursor.server != null && cursor.server != key.serverSession() ||
                 machine.connection() !in maxOf(key.generation(), connection)..result.revision() ||
@@ -214,6 +263,7 @@ internal class HelioliftPlanSession(
             }
             cursor.server = key.serverSession()
             cursor.frame = machine.frame()
+            submitted = null
             target = key
             connection = machine.connection()
             sampledAt = machine.sampledAt()

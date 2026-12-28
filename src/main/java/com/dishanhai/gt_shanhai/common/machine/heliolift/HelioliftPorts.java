@@ -27,10 +27,20 @@ final class HelioliftPorts {
 
     interface Access { @Nullable Connection current(); }
 
-    /** The same switch authorizes the selected process only. Industrial returns use the ME output. */
+    /** The same switch authorizes the selected process only. Industrial returns use ME or physical outputs. */
     static boolean classicRefund(Station station) {
         return station.industry.selected() < 0 && station.refund
                 && station.account.getMode() == HelioliftAccount.Mode.PAUSED && !station.exchange.busy();
+    }
+
+    static long demand(HelioliftAccount account, LiftSupply key, boolean refund) {
+        if (refund) return account.balance(key);
+        long room = account.room(key);
+        if (key == EU && account.getMode() == HelioliftAccount.Mode.UPGRADE) {
+            long due = account.getPrice().powerBill(account.getTarget()) - account.getPaidConstruction();
+            room = Math.min(room, Math.max(0, due - account.balance(EU)));
+        }
+        return room;
     }
 
     record Connection(HelioliftStore store, Station station, int tick, long generation) {
@@ -55,13 +65,37 @@ final class HelioliftPorts {
         }
 
         long supply(LiftSupply key, long amount, boolean simulate) {
-            long accepted = Math.min(amount, Math.min(HelioliftExchange.batch(key), account().room(key)));
+            if (station.industry.selected() >= 0 || station.refund) return 0;
+            boolean unified = station.site.unified;
+            long room = unified ? demand(account(), key, false) : account().room(key);
+            long accepted = Math.min(amount, Math.min(HelioliftExchange.batch(key, unified), room));
             return transfer(Flow.SUPPLY, key.ordinal(), accepted, simulate) ? accepted : 0;
+        }
+
+        long voltage() {
+            return station.site.unified ? HelioliftExchange.batch(EU, true) : 134_217_728L;
+        }
+
+        long supplyPackets(long voltage, long amperage) {
+            if (station.industry.selected() >= 0 || station.refund || voltage <= 0 || voltage > voltage()
+                    || amperage <= 0) return 0;
+            boolean unified = station.site.unified;
+            long room = Math.min(account().room(EU), HelioliftExchange.batch(EU, unified));
+            long packets = Math.min(amperage, room / voltage);
+            if (unified) {
+                // GT transfers whole packets. Keep the final packet's surplus refundable in the ledger.
+                // Re-read the balance each time, including energy already received from other hatches.
+                long needed = demand(account(), EU, false);
+                if (needed <= 0) return 0;
+                packets = Math.min(packets, 1 + (needed - 1) / voltage);
+            }
+            return transfer(Flow.SUPPLY, EU.ordinal(), packets * voltage, false) ? packets : 0;
         }
 
         long refund(LiftSupply key, long amount, boolean simulate) {
             if (!classicRefund(station)) return 0;
-            long accepted = Math.min(amount, Math.min(HelioliftExchange.batch(key), account().balance(key)));
+            long accepted = Math.min(amount, Math.min(HelioliftExchange.batch(key, station.site.unified),
+                    account().balance(key)));
             return transfer(Flow.REFUND, key.ordinal(), accepted, simulate) ? accepted : 0;
         }
 
@@ -192,20 +226,21 @@ final class HelioliftPorts {
         Energy(Access access) { this.access = access; }
 
         @Override public boolean inputsEnergy(Direction side) { return side == Direction.EAST; }
-        @Override public long getInputVoltage() { return 134_217_728L; }
+        @Override public long getInputVoltage() {
+            var link = access.current();
+            return link == null ? 134_217_728L : link.voltage();
+        }
         @Override public long getInputAmperage() { return 64; }
 
         @Override public long acceptEnergyFromNetwork(Direction side, long voltage, long amperage) {
-            if (!inputsEnergy(side) || voltage <= 0 || voltage > getInputVoltage() || amperage <= 0) return 0;
+            if (!inputsEnergy(side) || voltage <= 0 || amperage <= 0) return 0;
             var link = access.current();
             if (link == null) return 0;
             if (tick != link.tick()) {
                 tick = link.tick();
                 amps = 0;
             }
-            long room = Math.min(link.account().room(EU), Integer.MAX_VALUE);
-            long accepted = Math.min(Math.min(amperage, getInputAmperage() - amps), room / voltage);
-            if (accepted <= 0 || link.supply(EU, accepted * voltage, false) == 0) return 0;
+            long accepted = link.supplyPackets(voltage, Math.min(amperage, getInputAmperage() - amps));
             amps += accepted;
             return accepted;
         }
@@ -223,7 +258,11 @@ final class HelioliftPorts {
 
         @Override public long getEnergyCapacity() {
             var link = access.current();
-            return link == null ? 0 : link.account().balance(EU) + link.account().room(EU);
+            if (link == null) return 0;
+            long stored = link.account().balance(EU);
+            if (link.station.industry.selected() >= 0 || link.station.site.unified
+                    && demand(link.account(), EU, false) == 0) return stored;
+            return stored + link.account().room(EU);
         }
     }
 }

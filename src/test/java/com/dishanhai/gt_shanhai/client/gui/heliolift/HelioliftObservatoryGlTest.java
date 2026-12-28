@@ -1,5 +1,10 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift;
 
+import com.dishanhai.gt_shanhai.client.renderer.heliolift.HelioliftRenderer;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import org.joml.Matrix4f;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -13,8 +18,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftLens.*;
+import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftObservatory.BlockView;
 import static com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftObservatory.Frame;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -88,6 +96,284 @@ class HelioliftObservatoryGlTest {
         long count = 0;
         for (int i = 0; i < source.length; i++) if (source[i] != other[i]) count++;
         return count;
+    }
+
+    private static int[] world(HelioliftWorldArt art, HelioliftLayout layout, Matrix4f view, int mask, float depth) {
+        glViewport(0, 0, 640, 400);
+        glClearBufferfv(GL_COLOR, 0, new float[]{.2f, .4f, .6f, .8f});
+        glClearBufferfv(GL_DEPTH, 0, new float[]{depth, 0, 0, 0});
+        var projection = new Matrix4f().setPerspective(1.22f, 1.6f, .05f, 900);
+        assertTrue(art.draw(layout, view, projection, 6, mask));
+        int[] rgba = new int[640 * 400];
+        glReadPixels(0, 0, 640, 400, GL_BGRA, GL_UNSIGNED_BYTE, rgba);
+        assertEquals(GL_NO_ERROR, glGetError());
+        return rgba;
+    }
+
+    @Test void worldSharesDepthWithTerrainWithoutDrawingTheTerminalBackground() {
+        setup(640, 400);
+        int depth = glGenTextures();
+        try (var art = new HelioliftWorldArt(HelioliftObservatoryGlTest::resource)) {
+            glBindTexture(GL_TEXTURE_2D, depth);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32, 640, 400, 0, GL_DEPTH_COMPONENT, GL_FLOAT, 0L);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            var view = new Matrix4f().setLookAt(100, 83, 112, 0, 0, 0, 0, 1, 0);
+            var standard = HelioliftLayout.of(HelioliftLayout.Tier.STANDARD);
+            var station = HelioliftLayout.unified();
+            for (var layout : new HelioliftLayout[]{standard, HelioliftLayout.of(HelioliftLayout.Tier.AB),
+                    HelioliftLayout.of(HelioliftLayout.Tier.O), station, HelioliftLayout.expanded()}) {
+                int[] unlit = world(art, layout, view, 0, 1);
+                int[] lit = world(art, layout, view, (1 << layout.beams().size()) - 1, 1);
+                assertTrue(changes(unlit, lit) > 200);
+                assertEquals(0xcc336699, lit[0]);
+                assertTrue(Arrays.stream(lit).allMatch(p -> (p >>> 24) == 204));
+                float[] z = new float[1];
+                glReadPixels(320, 200, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, z);
+                assertTrue(z[0] > .9f && z[0] < 1, "opaque geometry masks later world layers");
+            }
+            assertArrayEquals(world(art, standard, view, 63, 1), world(art, standard, view, 255, 1));
+            int[] occluded = world(art, station, view, 255, .2f);
+            assertTrue(Arrays.stream(occluded).allMatch(p -> p == 0xcc336699));
+            float[] z = new float[1];
+            glReadPixels(320, 200, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, z);
+            assertEquals(.2f, z[0], .00001f);
+            int[] inside = world(art, station, new Matrix4f(), 255, 1);
+            assertTrue(Arrays.stream(inside).noneMatch(p -> p == 0xcc336699));
+            assertTrue(Arrays.stream(inside).filter(p -> (p >> 16 & 255) < 128).count() > inside.length / 4);
+            assertTrue(glIsTexture(depth));
+        } finally {
+            glDeleteTextures(depth);
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void missingDepthAtAnUnmaskedStationRestoresPreviouslyMaskedNeighbours() throws ReflectiveOperationException {
+        setup(64, 64);
+        glViewport(0, 0, 64, 64);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+        var renderer = HelioliftRenderer.class;
+        var field = renderer.getDeclaredField("SITES");
+        field.setAccessible(true);
+        var sites = (Map<BlockPos, Object>) field.get(null);
+        assertTrue(sites.isEmpty());
+        var type = Class.forName(renderer.getName() + "$Site");
+        var create = type.getDeclaredConstructor(BlockPos.class, HelioliftLayout.class);
+        var submitted = type.getDeclaredField("submitted");
+        var hidden = type.getDeclaredField("hidden");
+        var draw = renderer.getDeclaredMethod("draw", ClientLevel.class, float.class);
+        var reset = renderer.getDeclaredMethod("reset");
+        var art = renderer.getDeclaredField("art");
+        for (var member : new java.lang.reflect.AccessibleObject[]{create, submitted, hidden, draw, reset, art})
+            member.setAccessible(true);
+        try {
+            for (int i = 0; i < 3; i++) {
+                var pos = new BlockPos(300 * i, 120, 0);
+                sites.put(pos, create.newInstance(pos, HelioliftLayout.unified()));
+            }
+            // Draw order is determined by the renderer, not by insertion order.
+            var order = sites.values().toArray();
+            for (boolean alreadyMasked : new boolean[]{false, true}) {
+                for (int i = 0; i < order.length; i++) {
+                    submitted.setBoolean(order[i], i < 2);
+                    hidden.setBoolean(order[i], i > 0 || alreadyMasked);
+                }
+                draw.invoke(null, null, 1f);
+                for (var site : order) assertFalse(hidden.getBoolean(site));
+                assertFalse(((HelioliftWorldArt) art.get(null)).requiresReload());
+                assertEquals(3, sites.size());
+            }
+        } finally {
+            reset.invoke(null);
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
+    @Test void missingDepthOnlyRejectsTheCurrentFrameAndBadResourcesWaitForReload() {
+        setup(640, 400);
+        glViewport(0, 0, 640, 400);
+        int depth = glGenRenderbuffers();
+        var view = new Matrix4f().translation(0, 0, -220);
+        var projection = new Matrix4f().setPerspective(1.22f, 1.6f, .05f, 900);
+        var station = HelioliftLayout.unified();
+        var reads = new AtomicInteger();
+        var draws = new AtomicInteger();
+        Runnable dock = () -> {
+            assertEquals(target, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+            assertTrue(reads.get() > 1);
+            glClearBufferfv(GL_DEPTH, 0, new float[]{.2f, 0, 0, 0});
+            draws.incrementAndGet();
+        };
+        try (var art = new HelioliftWorldArt(path -> {
+            if (reads.getAndIncrement() == 0) throw new IOException("missing world shader probe");
+            return resource(path);
+        })) {
+            assertFalse(art.draw(station, view, projection, 6, 255, dock));
+            assertFalse(art.requiresReload());
+            assertEquals(0, reads.get());
+            glBindRenderbuffer(GL_RENDERBUFFER, depth);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, 640, 400);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+            assertFalse(art.draw(station, view, projection, 6, 255, dock));
+            assertTrue(art.requiresReload());
+            assertFalse(art.draw(station, view, projection, 6, 255, dock));
+            assertEquals(1, reads.get());
+            assertEquals(0, draws.get());
+            assertEquals(target, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+            int[] pixel = new int[1];
+            glReadPixels(320, 200, 1, 1, GL_BGRA, GL_UNSIGNED_BYTE, pixel);
+            assertEquals(0, pixel[0]);
+            art.close();
+            assertFalse(art.requiresReload());
+            assertTrue(art.draw(station, view, projection, 6, 255, dock));
+            assertEquals(1, draws.get());
+            glReadPixels(320, 200, 1, 1, GL_BGRA, GL_UNSIGNED_BYTE, pixel);
+            assertEquals(0, pixel[0], "deck depth must precede optical solids");
+            var original = world(art, station, view, 255, 1);
+            int loaded = reads.get();
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+            assertFalse(art.draw(station, view, projection, 6, 255, dock));
+            assertFalse(art.requiresReload());
+            assertEquals(1, draws.get());
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+            assertArrayEquals(original, world(art, station, view, 255, 1));
+            assertEquals(loaded, reads.get());
+        } finally {
+            glDeleteRenderbuffers(depth);
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
+    @Test void worldRebindsTheCurrentDepthAttachmentAndRestoresStateOnRejectedOrBrokenTargets() throws IOException {
+        setup(384, 256);
+        int depth = glGenRenderbuffers();
+        var frame = new Frame(View.OVERVIEW, Spectrum.B, 6, true, false, 255, -1, -128);
+        var view = new Matrix4f().translation(0, 0, -200);
+        var projection = new Matrix4f().setPerspective(1.2f, 1.5f, .05f, 900);
+        try (var renderer = new HelioliftObservatory(true)) {
+            glViewport(8, 6, 368, 240);
+            glScissor(7, 3, 16, 31);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            assertFalse(renderer.drawWorld(HelioliftObservatoryGlTest::resource, frame, view, projection, 39));
+            glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, 0);
+            assertFalse(renderer.drawWorld(HelioliftObservatoryGlTest::resource, frame, view, projection, 39));
+            glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
+            for (int samples : new int[]{0, 4, 0}) {
+                glBindRenderbuffer(GL_RENDERBUFFER, color);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, 384, 256);
+                glBindRenderbuffer(GL_RENDERBUFFER, depth);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH24_STENCIL8, 384, 256);
+                glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
+                assertEquals(GL_FRAMEBUFFER_COMPLETE, glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER));
+                glClearBufferfv(GL_DEPTH, 0, new float[]{1, 0, 0, 0});
+                glDepthMask(false);
+                if (samples == 4) {
+                    renderer.close();
+                    assertThrows(IOException.class, () -> renderer.drawWorld(path -> {
+                        if (path.equals("observatory.bin.gz")) throw new IOException("world resource probe");
+                        return resource(path);
+                    }, frame, view, projection, 39));
+                    renderer.close();
+                    assertFalse(glGetBoolean(GL_DEPTH_WRITEMASK));
+                    assertEquals(target, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+                    assertEquals(0, glGetInteger(GL_READ_FRAMEBUFFER_BINDING));
+                }
+                assertTrue(renderer.drawWorld(HelioliftObservatoryGlTest::resource, frame, view, projection, 39));
+                assertFalse(glGetBoolean(GL_DEPTH_WRITEMASK));
+                assertEquals(target, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+                assertEquals(0, glGetInteger(GL_READ_FRAMEBUFFER_BINDING));
+                assertEquals(depth, glGetInteger(GL_RENDERBUFFER_BINDING));
+                assertEquals(depth, glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                        GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME));
+                int[] values = new int[4];
+                glGetIntegerv(GL_VIEWPORT, values);
+                assertArrayEquals(new int[]{8, 6, 368, 240}, values);
+                glGetIntegerv(GL_SCISSOR_BOX, values);
+                assertArrayEquals(new int[]{7, 3, 16, 31}, values);
+                assertEquals(GL_NO_ERROR, glGetError());
+                glDepthMask(true);
+            }
+        } finally {
+            glDepthMask(true);
+            glBindFramebuffer(GL_FRAMEBUFFER, target);
+            glDeleteRenderbuffers(depth);
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
+    private static int geometry(HelioliftObservatory renderer, Frame frame, int width, int height) throws IOException {
+        setup(width, height);
+        int query = glGenQueries();
+        try {
+            glBeginQuery(GL_PRIMITIVES_GENERATED, query);
+            try {
+                renderer.draw(HelioliftObservatoryGlTest::resource, 0, 0, width, height, camera, frame);
+            } finally {
+                glEndQuery(GL_PRIMITIVES_GENERATED);
+            }
+            int primitives = glGetQueryObjectui(query, GL_QUERY_RESULT);
+            assertEquals(GL_NO_ERROR, glGetError());
+            return primitives;
+        } finally {
+            glDeleteQueries(query);
+        }
+    }
+
+    @Test void onlyAnUnchangedShellCanSkipItsTrianglesAndEmittersRemainLive() throws IOException {
+        var first = new Frame(View.OVERVIEW, Spectrum.G, 6, true, false, 243, -1, -128);
+        var next = new Frame(View.OVERVIEW, Spectrum.G, 6.01f, true, false, 243, -1, -128);
+        var scan = new Frame(View.OVERVIEW, Spectrum.G, 6.02f, true, false, 243, -1, .2f);
+        try (var renderer = new HelioliftObservatory()) {
+            int full = geometry(renderer, first, 512, 444);
+            int[] original = render(renderer, first, 512, 444);
+            int moving = geometry(renderer, next, 512, 444);
+            int[] advanced = render(renderer, next, 512, 444);
+            assertTrue(full - moving >= 631_400, "rig and shield must be skipped together");
+            assertTrue(moving > 72_000, "streams and photosphere must still move");
+            assertTrue(changes(original, advanced) > 100);
+            assertEquals(1, geometry(renderer, next, 512, 444), "only the composite should remain");
+            assertEquals(full, geometry(renderer, scan, 512, 444));
+            assertEquals(full, geometry(renderer, first, 512, 444));
+            assertArrayEquals(original, render(renderer, first, 512, 444));
+            camera.begin();
+            camera.turn(.11f, .03f);
+            assertEquals(full, geometry(renderer, next, 512, 444));
+            camera.end(true);
+            assertArrayEquals(original, render(renderer, first, 512, 444));
+            camera.magnify(1);
+            assertEquals(full, geometry(renderer, next, 512, 444));
+            assertEquals(full, geometry(renderer, next, 511, 443));
+            camera.reset();
+            assertArrayEquals(original, render(renderer, first, 512, 444));
+            renderer.close();
+            assertArrayEquals(original, render(renderer, first, 512, 444));
+        } finally {
+            camera.reset();
+        }
+    }
+
+    @Test void stationaryBlockCacheDoesNotSurviveSelectionOrOpticalViewChanges() throws IOException {
+        var layout = HelioliftLayout.of(HelioliftLayout.Tier.STANDARD);
+        var frame = new Frame(View.OVERVIEW, Spectrum.G, 6, true, false, 243, -1, -128);
+        var first = new BlockView(layout, 2, 0, 0, 0, 150, 110, 106);
+        var selected = new BlockView(layout, 8, 0, 0, 0, 150, 110, 106);
+        var shifted = new BlockView(layout, 8, 0, 1, 0, 151, 110, 106);
+        var draws = new AtomicInteger();
+        try (var renderer = new HelioliftObservatory()) {
+            int[] optical = render(renderer, frame, 300, 220);
+            for (var blocks : new BlockView[]{first, first, selected, shifted}) {
+                renderer.draw(HelioliftObservatoryGlTest::resource, 0, 0, 300, 220, camera, frame,
+                        blocks, draws::incrementAndGet);
+            }
+            assertEquals(3, draws.get());
+            assertArrayEquals(optical, render(renderer, frame, 300, 220));
+            renderer.draw(HelioliftObservatoryGlTest::resource, 0, 0, 300, 220, camera, frame,
+                    shifted, draws::incrementAndGet);
+            assertEquals(4, draws.get());
+            assertEquals(GL_NO_ERROR, glGetError());
+        }
     }
 
     @Test void eightChannelsAreIndependentAndSelectionCannotRelightAnAbsentPath() throws IOException {

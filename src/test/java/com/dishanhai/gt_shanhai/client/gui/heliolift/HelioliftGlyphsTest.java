@@ -10,6 +10,8 @@ import org.lwjgl.opengl.GL;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -164,26 +166,37 @@ class HelioliftGlyphsTest {
         }
     }
 
+    private static List<HelioliftLayout> drawings() {
+        var layouts = new ArrayList<HelioliftLayout>();
+        for (Tier tier : Tier.values()) layouts.add(HelioliftLayout.of(tier));
+        layouts.add(HelioliftLayout.unified());
+        layouts.add(HelioliftLayout.expanded());
+        return layouts;
+    }
+
     @Test
     void projectionMasksExactlyMatchBothAxesOfEveryBlueprint() {
         var map = HelioliftOrthography.sheet();
         int side = map.side();
-        assertEquals(Tier.values().length, map.rows());
-        assertEquals(185, side);
+        var drawings = drawings();
+        assertEquals(drawings.size(), map.rows());
+        assertEquals(233, side);
         var expected = new int[2 * side * side * map.rows()];
         var nearest = new int[expected.length];
         var depths = new int[expected.length];
         var counts = new int[expected.length];
-        for (Tier tier : Tier.values()) {
-            var layout = HelioliftLayout.of(tier);
+        for (int sheetRow = 0; sheetRow < drawings.size(); sheetRow++) {
+            var layout = drawings.get(sheetRow);
+            assertEquals(sheetRow, HelioliftOrthography.row(layout));
+            int size = layout.universal() ? layout.buildSize() : layout.size();
             int present = 0;
-            for (int i = 0; i < layout.size(); i++) {
+            for (int i = 0; i < size; i++) {
                 int material = HelioliftMesh.id(layout.material(i));
                 assertTrue(material >= 0 && material < 18);
                 int bit = 1 << material;
                 present |= bit;
                 int x = layout.x(i) + side / 2;
-                int row = tier.ordinal() * side + side / 2;
+                int row = sheetRow * side + side / 2;
                 for (int view = 0; view < 2; view++) {
                     int y = view == 0 ? -layout.y(i) : layout.z(i);
                     int cell = (row + y) * (2 * side) + x + view * side;
@@ -264,16 +277,18 @@ class HelioliftGlyphsTest {
                     tones.set(Byte.toUnsignedInt(detail.get(i * 4)));
             }
             assertTrue(tones.cardinality() > 48, "No surface lighting in the orthographic view");
-            for (Tier tier : Tier.values()) {
-                var layout = HelioliftLayout.of(tier);
+            for (var layout : drawings()) {
+                int row = HelioliftOrthography.row(layout);
+                int size = layout.universal() ? layout.buildSize() : layout.size();
+                if (layout.universal()) checkOuterPorts(layout);
                 int present = 0;
-                for (int i = 0; i < layout.size(); i++) present |= 1 << HelioliftMesh.id(layout.material(i));
+                for (int i = 0; i < size; i++) present |= 1 << HelioliftMesh.id(layout.material(i));
                 for (int id = 0; id < 18; id++) for (int view = 0; view < 4; view++) {
-                    var pixels = raster(44, tier.ordinal(), tier.width(), id, view);
+                    var pixels = raster(44, row, HelioliftMesh.width(layout), id, view);
                     int highlighted = 0;
                     for (int i = 0; i < 44 * 44; i++)
                         if (Byte.toUnsignedInt(pixels.get(i * 4)) > 238) highlighted++;
-                    assertEquals((present & (1 << id)) != 0, highlighted > 0, tier + "/" + id + "/" + view);
+                    assertEquals((present & (1 << id)) != 0, highlighted > 0, row + "/" + id + "/" + view);
                 }
             }
             glDeleteTextures(texture);
@@ -285,6 +300,23 @@ class HelioliftGlyphsTest {
             glfwMakeContextCurrent(0);
             if (window != 0) glfwDestroyWindow(window);
             glfwTerminate();
+        }
+    }
+
+    /** One pixel per block, including the shader's four cells of padding on each edge. */
+    private static void checkOuterPorts(HelioliftLayout layout) {
+        int width = layout.buildWidth(), side = width + 8;
+        int right = side / 2 + 116;
+        for (int view = 0; view < 2; view++) {
+            var pixels = raster(side, HelioliftOrthography.row(layout), width, HelioliftMesh.id("port"), view);
+            for (int y = 0; y < side; y++) {
+                int offset = y - side / 2;
+                int across = Math.abs(Math.abs(offset) - 26);
+                boolean port = view == 0 ? offset == -14 || offset == -18
+                        : across == 1 || across == 4 || across == 7;
+                boolean lit = Byte.toUnsignedInt(pixels.get(4 * (y * side + right))) > 238;
+                assertEquals(layout == HelioliftLayout.expanded() && port, lit, view + "/" + offset);
+            }
         }
     }
 

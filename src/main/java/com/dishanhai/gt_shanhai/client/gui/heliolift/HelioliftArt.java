@@ -31,9 +31,9 @@ import static org.lwjgl.opengl.GL32C.*;
 /** The optical study and literal block inspections share the same HDR viewport. HUD seals stay independent. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class HelioliftArt implements AutoCloseable {
-    private static ShaderInstance chart, model, sky;
+    private static ShaderInstance chart, model, sky, treeSky;
     private static int resourceGeneration;
-    private static final HelioliftObservatory.Resources RESOURCES = file -> Minecraft.getInstance().getResourceManager()
+    static final HelioliftObservatory.Resources RESOURCES = file -> Minecraft.getInstance().getResourceManager()
             .open(ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "shaders/heliolift/" + file));
     private final int[] bounds = new int[4];
     private int generation = -1;
@@ -46,7 +46,7 @@ public final class HelioliftArt implements AutoCloseable {
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) {
         resourceGeneration++;
-        chart = model = sky = null;
+        chart = model = sky = treeSky = null;
         HelioliftGlyphs.register(event);
         HelioliftInstrument.register(event);
         HelioliftOrthography.register(event);
@@ -65,6 +65,10 @@ public final class HelioliftArt implements AutoCloseable {
             } else GTDishanhaiMod.LOGGER.warn("Heliolift block shader incompatible. Keeping the survey readings.");
         });
         register(event, "heliolift_sky", DefaultVertexFormat.POSITION_TEX, HelioliftArt::acceptSky);
+        register(event, "heliolift_tree_sky", DefaultVertexFormat.POSITION_TEX, value -> {
+            if (acceptsDraw(value) && VEC4.required(value, "Scene")) treeSky = value;
+            else GTDishanhaiMod.LOGGER.warn("Heliolift tree sky incompatible. Using the still sky.");
+        });
     }
 
     // Resource packs can replace the JSON and GLSL independently. Check both once on reload:
@@ -163,6 +167,14 @@ public final class HelioliftArt implements AutoCloseable {
         return sky != null;
     }
 
+    static boolean drawTreeSky(GuiGraphics g, HelioliftDesk desk, int cx, int cy, boolean engineering,
+                               int group, float completed, float phase) {
+        if (treeSky == null) return false;
+        treeSky.safeGetUniform("Scene").set(phase, engineering ? 1f : 0f, completed, (float) group);
+        plot(g, treeSky, 0, 0, desk.getWidth(), desk.getHeight(), cx, cy, desk.getHeight());
+        return true;
+    }
+
     /** Colour-only capture for the shared workbench optics. Zoom never resizes the sky. */
     void drawSky(GuiGraphics g, HelioliftDesk desk, Tier tier, boolean contrast, HelioliftSkyMotion background) {
         int cx = desk.getCx(), cy = desk.getCy();
@@ -205,7 +217,8 @@ public final class HelioliftArt implements AutoCloseable {
 
     int hover(HelioliftDesk desk, HelioliftCamera camera, int count, int mask, int x, int y) {
         if (observatory == null || generation != resourceGeneration) return -1;
-        return observatory.hover(desk, camera, count, mask, x, y);
+        var viewport = desk.modelViewport();
+        return viewport == null ? -1 : observatory.hover(viewport, camera, count, mask, x, y);
     }
 
     /** Draw after the glass. Use framebuffer pixels even when the logical GUI scale is fractional. */
@@ -213,9 +226,10 @@ public final class HelioliftArt implements AutoCloseable {
     HelioliftProjection drawModel(GuiGraphics g, HelioliftDesk desk, HelioliftLayout layout, HelioliftCamera camera,
                                   ReferenceStar star, float seconds, float phase, boolean contrast, int channels,
                                   int focus, boolean blocks, @Nullable String material, float scanLayer) {
-        if (desk.getDiameter() < 4 || !available() || (blocks && model == null)) return null;
+        var viewport = desk.modelViewport();
+        if (viewport == null || !available() || (blocks && model == null)) return null;
         g.flush();
-        g.enableScissor(desk.getViewportX(), desk.getHead(), desk.getSplit(), desk.getDock());
+        g.enableScissor(viewport.getViewportX(), viewport.getHead(), viewport.getSplit(), viewport.getDock());
         try {
             glGetIntegerv(GL_SCISSOR_BOX, bounds);
             if (bounds[2] < 1 || bounds[3] < 1) return null;
@@ -225,11 +239,11 @@ public final class HelioliftArt implements AutoCloseable {
                     HelioliftProjection.lights(count, channels), HelioliftProjection.outlet(count, focus),
                     scanLayer == -128 ? -128 : scanLayer * 3.6f / layout.tier().height());
             if (blocks) {
-                projection.update(desk, camera, layout.tier().width());
-                drawBlueprint(desk, layout, camera, frame, phase, channels, focus, material, scanLayer);
+                projection.update(viewport, camera, HelioliftMesh.width(layout));
+                drawBlueprint(viewport, layout, camera, frame, phase, channels, focus, material, scanLayer);
             } else {
                 var lens = observatory.draw(RESOURCES, bounds[0], bounds[1], bounds[2], bounds[3], camera, frame);
-                projection.observe(desk, lens);
+                projection.observe(viewport, lens);
             }
             return projection;
         } catch (IOException | RuntimeException error) {
@@ -261,7 +275,7 @@ public final class HelioliftArt implements AutoCloseable {
     private static final String[] BLOCK_UNIFORMS = {"ModelViewMat", "ProjMat", "Tint", "SurveyLayer",
             "Orbit", "Reading", "Radius", "Contrast"};
 
-    /** Retain all exposed HLL1 faces for exact material or block locations. No inferred positions. */
+    /** Retain all exposed construction faces for exact material or block locations. No inferred positions. */
     private void drawBlueprint(HelioliftDesk desk, HelioliftLayout layout, HelioliftCamera camera,
                                HelioliftObservatory.Frame frame, float phase, int channels, int focus,
                                @Nullable String material, float scanLayer) throws IOException {
@@ -278,13 +292,15 @@ public final class HelioliftArt implements AutoCloseable {
                     desk.getDock(), desk.getHead(), -500, 500));
             model.safeGetUniform("SurveyLayer").set(scanLayer);
             model.safeGetUniform("Orbit").set(projection.rotation());
-            model.safeGetUniform("Reading").set(phase, (float) channels, (float) focus,
-                    material == null ? -1f : (float) HelioliftMesh.id(material));
-            model.safeGetUniform("Radius").set(layout.tier().width() * .5f);
+            int selected = material == null ? -1 : HelioliftMesh.id(material);
+            model.safeGetUniform("Reading").set(phase, (float) channels, (float) focus, (float) selected);
+            model.safeGetUniform("Radius").set(HelioliftMesh.width(layout) * .5f);
             model.safeGetUniform("Contrast").set(0f); // High contrast is applied once at the HDR composite.
+            var blocks = new HelioliftObservatory.BlockView(layout, selected, phase, desk.getViewportX(),
+                    desk.getHead(), desk.getSplit(), desk.getDock(), desk.getDiameter());
             hull.bind();
             try {
-                observatory.draw(RESOURCES, bounds[0], bounds[1], bounds[2], bounds[3], camera, frame, () -> {
+                observatory.draw(RESOURCES, bounds[0], bounds[1], bounds[2], bounds[3], camera, frame, blocks, () -> {
                     glUseProgram(model.getId());
                     for (String name : BLOCK_UNIFORMS) model.getUniform(name).upload();
                     hull.draw();

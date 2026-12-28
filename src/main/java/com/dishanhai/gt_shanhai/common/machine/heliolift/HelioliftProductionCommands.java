@@ -147,7 +147,8 @@ public final class HelioliftProductionCommands {
                 return receipt(source, action, Outcome.UNCHANGED, text("switch", toggle(enable)));
             if (!runtime.change(() -> {
                 runtime.ledger.enabled = enable;
-                runtime.invalidateSamples();
+                for (var star : runtime.ledger.bound())
+                    if (!star.station.site.unified) runtime.invalidateSample(star.station);
                 return true;
             })) return receipt(source, action, Outcome.UNCERTAIN, text("recovery"));
             return receipt(source, action, Outcome.APPLIED, text("switch", toggle(enable)));
@@ -177,13 +178,17 @@ public final class HelioliftProductionCommands {
         if (p == null) return reject(source, "denied");
         var runtime = HelioliftProduction.get(source.getServer());
         if (runtime == null || !runtime.store.healthy()) return reject(source, "recovery");
-        if (!runtime.live() || !runtime.ledger.enabled) return reject(source, "frozen");
+        if (!runtime.live()) return reject(source, "frozen");
         var star = runtime.ledger.get(system(c));
         if (star == null) return reject(source, "unknown");
         if (!star.current(revision(c))) return reject(source, "stale", star.revision);
         if (!star.vacant() || star.free() == 0) return reject(source, "conflict");
-        if (!HelioliftPorts.available(star.price)) return reject(source, "registry");
-        if (!runtime.bind(p, star, revision(c), BlockPosArgument.getBlockPos(c, "anchor")))
+        var anchor = BlockPosArgument.getBlockPos(c, "anchor");
+        var level = p.serverLevel();
+        if (!HelioliftInspection.access(p, level, anchor)) return reject(source, "site");
+        var tier = HelioliftFlare.tier(level.getBlockState(anchor));
+        if (tier != null && !HelioliftPorts.available(HelioliftTariff.of(tier))) return reject(source, "registry");
+        if (!runtime.bind(p, star, revision(c), anchor))
             return receipt(source, "bind", Outcome.after(false, runtime.store.healthy()),
                     text(runtime.store.healthy() ? "site" : "recovery"));
         receipt(source, "bind", Outcome.APPLIED, summary(runtime, star));
@@ -230,12 +235,13 @@ public final class HelioliftProductionCommands {
         if (p == null) return reject(source, "denied");
         var runtime = HelioliftProduction.get(source.getServer());
         if (runtime == null || !runtime.store.healthy()) return reject(source, "recovery");
-        if (!runtime.live() || !runtime.ledger.enabled) return reject(source, "frozen");
+        if (!runtime.live()) return reject(source, "frozen");
         var star = runtime.ledger.get(system(c));
         if (star == null) return reject(source, "unknown");
         var station = star.station;
         if (station == null || !station.owner.equals(p.getUUID()) || !runtime.near(p, station.site))
             return reject(source, "denied");
+        if (!runtime.ledger.online(station)) return reject(source, "frozen");
         if (!star.current(revision(c))) return reject(source, "stale", star.revision);
         var a = station.account;
         if (station.exchange.busy()) return reject(source, "recovery");
@@ -244,14 +250,14 @@ public final class HelioliftProductionCommands {
         if (!confirmed) {
             String command = "/" + ROOT + " " + id(action) + " " + star.system + " " + star.revision;
             if (action == Control.UPGRADE) {
-                if (value <= a.getUnlocked() || value > star.price.nextLimit(a.getUnlocked())
-                        || a.getUpgrading() && value != a.getTarget() || a.getActive() != 0 || a.needsOutput() || a.getFree() == 0)
+                if (!station.acceptsTarget(value) || a.getActive() != 0 || a.needsOutput() || a.getFree() == 0)
                     return reject(source, "order");
-                say(source, "bill", value, star.price.powerBill(value) - a.getPaidConstruction());
+                var price = a.getPrice();
+                say(source, "bill", value, price.powerBill(value) - a.getPaidConstruction());
                 for (var key : LiftSupply.values()) {
                     if (key == LiftSupply.EU) continue;
-                    long cost = star.price.installation(key, value)
-                            - (a.getBuilt() ? star.price.installation(key, a.getUnlocked()) : 0L);
+                    long cost = price.installation(key, value)
+                            - (a.getBuilt() ? price.installation(key, a.getUnlocked()) : 0L);
                     if (cost > 0) say(source, "material", key.getId(), cost, Math.max(0L, cost - a.balance(key)));
                 }
                 command += " " + value;
@@ -294,7 +300,7 @@ public final class HelioliftProductionCommands {
         Component occupancy = star.station != null ? text("bound")
                 : star.vacant() ? text("vacant") : text("external", star.external);
         return text("summary", star.system, star.uid, star.spectrum, star.revision, occupancy,
-                star.free(), star.price.getQuota(), toggle(runtime.ledger.enabled));
+                star.free(), star.price.getQuota(), toggle(runtime.ledger.enabled(star)));
     }
 
     private static int ports(CommandSourceStack source, Star star) {
@@ -337,7 +343,7 @@ public final class HelioliftProductionCommands {
         var i = s.industry;
         var lines = new ArrayList<Component>(4);
         lines.add(text("industrial.station", i.selected() + 1, text("mode." + id(s.mode())),
-                s.account.getUnlocked(), star.price.getSlots(), s.account.getCap(), i.active(), i.credit()));
+                s.account.getUnlocked(), s.account.getPrice().getSlots(), s.account.getCap(), i.active(), i.credit()));
         lines.add(text("industrial.quota", i.started(), i.atRisk(), i.calibrated().size(), star.done(), star.lost()));
         lines.add(text("industrial.goods", i.held(), i.pending(), toggle(s.export), toggle(s.refund)));
         if (!i.limit().isEmpty()) lines.add(text("industrial.limit", Component.translatable(i.limit())));
@@ -355,7 +361,7 @@ public final class HelioliftProductionCommands {
         var a = star.station.account;
         boolean measured = HelioliftProduction.get(source.getServer()).sample(star.station).step() != null;
         say(source, "station", text("mode." + id(a.getMode())), text("state." + op.condition().toLowerCase(Locale.ROOT)),
-                op.unlocked(), star.price.getSlots(), op.target(), op.cap(), measured ? op.parallel() : "—", snapshot.active(), op.credit());
+                op.unlocked(), a.getPrice().getSlots(), op.target(), op.cap(), measured ? op.parallel() : "—", snapshot.active(), op.credit());
         say(source, "rates", Integer.toHexString(op.openMask()), Integer.toHexString(op.unknownMask()),
                 measured ? op.euPerTick() : "—", measured ? op.waterPerTick() : "—",
                 measured ? op.cwuPerTick() : "—", op.constructionEu());

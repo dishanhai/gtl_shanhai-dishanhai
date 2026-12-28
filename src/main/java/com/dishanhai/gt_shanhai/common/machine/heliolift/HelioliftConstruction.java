@@ -8,11 +8,24 @@ import java.util.BitSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** A resumable pass over the immutable blueprint. No world or chunk tickets are retained here. */
-final class HelioliftConstruction {
+public final class HelioliftConstruction {
     static final int CHECKS = 1536, WRITES = 192;
-    static final int BEAM_PATH = -1, WALKWAY_PATH = -2;
+    static final int BEAM_PATH = -1, WALKWAY_PATH = -2, BAY_PATH = -3;
+
+    private static final class Bays {
+        static final HelioliftLayout FULL = HelioliftLayout.expanded();
+        static final List<BlockPos> CELLS = IntStream.range(FULL.dockStart(), FULL.buildSize())
+                .mapToObj(i -> new BlockPos(FULL.x(i), FULL.y(i), FULL.z(i))).toList();
+    }
+
+    /** Without the expansion key GT requires every optional panel position to be empty, including the key. */
+    public static List<BlockPos> reservedBays(HelioliftLayout layout) {
+        return layout.universal() && layout.buildSize() == layout.dockStart() ? Bays.CELLS : List.of();
+    }
 
     enum Phase { SCAN, PLACE, VERIFY }
 
@@ -30,7 +43,7 @@ final class HelioliftConstruction {
     final BlockPos center, controller;
     final boolean build;
     private final List<BlockPos> paths;
-    private final int beamCells;
+    private final int beamCells, bayStart;
     private final BitSet existing;
     private final Long2ObjectOpenHashMap<BlockPos> chunks = new Long2ObjectOpenHashMap<>();
     private Phase phase = Phase.SCAN;
@@ -49,7 +62,8 @@ final class HelioliftConstruction {
         layout.beams().forEach(beam -> air.addAll(beam.path()));
         beamCells = air.size();
         air.addAll(layout.walkway());
-        paths = air.stream().map(this.center::offset).toList();
+        bayStart = air.size();
+        paths = Stream.concat(air.stream(), reservedBays(layout).stream()).map(this.center::offset).toList();
     }
 
     Phase phase() { return phase; }
@@ -90,6 +104,7 @@ final class HelioliftConstruction {
     }
 
     private int pathIndex(int offset) {
+        if (offset >= bayStart) return BAY_PATH;
         return offset < beamCells ? BEAM_PATH : WALKWAY_PATH;
     }
 
@@ -109,7 +124,7 @@ final class HelioliftConstruction {
         return Result.PRESENT;
     }
 
-    // SCAN and VERIFY visit the shell, platform, GT controller, beams, walkway, then the anchor.
+    // SCAN and VERIFY visit the shell, platform, GT controller, beams, walkway, reserved bays, then the anchor.
     // PLACE stops before the paths. Only the last step of VERIFY can activate the anchor.
     void batch(Site site, int jobs, BooleanSupplier expired) {
         // Check the controller, reserved air and pole in one uninterrupted batch.

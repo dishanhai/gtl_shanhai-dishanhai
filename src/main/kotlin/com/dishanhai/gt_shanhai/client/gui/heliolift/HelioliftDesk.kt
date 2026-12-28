@@ -64,7 +64,7 @@ internal fun traceBeam(beam: Beam, center: BlockPos, channel: HelioliftSurvey.Ch
 }
 
 /** All measurements are GUI units. The camera, glass clips and input use this same moving split. */
-internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val height: Int, slim: Boolean = false) {
+internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val height: Int, private val slim: Boolean = false) {
     val scale = minOf(width / 660f, height / 368f).coerceIn(1f, 1.65f)
     fun u(n: Int) = (n * scale).roundToInt()
     val narrow = width < u(430) || height < u(245)
@@ -123,7 +123,8 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
     val modeWidth = if (grid) modeHeight else navWidth - 2 * navPad
     val directoryX = if (grid) modeX(5) else margin + navPad
     val directoryY = if (grid) modeY(5) else railTop + navPad
-    val viewportX = margin + navWidth + gap
+    var viewportX = margin + navWidth + gap
+        private set
 
     private val fraction = when {
         narrow -> .42f
@@ -235,6 +236,21 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
 
     fun positionInspector(open: Float) {
         split = width - (panel * open.coerceIn(0f, 1f)).roundToInt()
+    }
+
+    private var movingModel: HelioliftDesk? = null
+
+    /** Keep the open drawer's native target while sliding. Only the optical frame moves.
+     * Picking, projected pins and the block view all use its translated coordinates. */
+    fun modelViewport(): HelioliftDesk? {
+        val edge = if (split == width) width else panelX
+        if (edge - viewportX < 4 || dock - head < 4) return null
+        if (edge == split) return this
+        val model = movingModel ?: HelioliftDesk(width, height, slim).also { movingModel = it }
+        val shift = cx - (viewportX + panelX) / 2
+        model.viewportX = viewportX + shift
+        model.split = panelX + shift
+        return model
     }
 
     fun inScene(x: Double, y: Double) = x >= viewportX && x < split && y >= head && y < dock

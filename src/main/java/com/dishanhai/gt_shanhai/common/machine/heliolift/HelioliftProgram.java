@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe.Product;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades.Node;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -123,22 +124,98 @@ public final class HelioliftProgram {
         return new Order(recipe, groups, Policy.BATCHES, 0, count);
     }
 
+    // The four existing names are persisted verbatim. New entries use stable names independent of locale.
+    private static final List<String> PRESET_NAMES = List.of(
+            "超并行仓", "递归逆转", "日相地脉", "星门基座",
+            "@hl/foundry", "@hl/panels", "@hl/supplies", "@hl/trusses",
+            "@hl/seals", "@hl/cores", "@hl/torrents", "@hl/restock",
+            "@hl/ion_sort", "@hl/isotope", "@hl/ceramics", "@hl/microfab",
+            "@hl/cryogenics", "@hl/crystal", "@hl/superconductor", "@hl/photonics",
+            "@hl/gravity", "@hl/wormhole", "@hl/plasma", "@hl/singularity", "@hl/pulsar", "@hl/cosmogenesis");
+
+    /** Stable suffix of the preset translation key, or -1 for a user-defined plan name. */
+    public static int presetIndex(String name) {
+        return name == null ? -1 : PRESET_NAMES.indexOf(name);
+    }
+
+    /** Equipment occupies 0..3. Keep the existing restock program at 11 between mains and specialties. */
+    public static int guideIndex(Node node) {
+        return 4 + node.ordinal() + (node.specialty() ? 1 : 0);
+    }
+
+    private static List<Group> quartets(Tier tier, int unlocked) {
+        return groups(tier, unlocked, 4).stream().filter(g -> g.mask == 0x1b || g.mask == 0xe4).toList();
+    }
+
+    /** Original equipment targets for stations without a branch tree. */
     public static List<Plan> presets(Tier tier, int unlocked) {
         var result = new ArrayList<Plan>();
         var pairs = groups(tier, unlocked, 2);
         if (!pairs.isEmpty()) {
             var group = pairs.subList(0, Math.min(3, pairs.size()));
-            result.add(new Plan("超并行仓", List.of(batch("dwarf_matter", group, group.size()))));
+            result.add(new Plan(PRESET_NAMES.get(0), List.of(batch("dwarf_matter", group, group.size()))));
         }
         if (pairs.size() >= 12)
-            result.add(new Plan("递归逆转", List.of(batch("cosmic_matter", pairs.subList(0, 10), 10),
+            result.add(new Plan(PRESET_NAMES.get(1), List.of(batch("cosmic_matter", pairs.subList(0, 10), 10),
                     batch("dense_matter", pairs.subList(10, 12), 2))));
-        var quartets = groups(tier, unlocked, 4).stream().filter(g -> g.mask == 0x1b || g.mask == 0xe4).toList();
+        var quartets = quartets(tier, unlocked);
         if (quartets.size() == 24)
-            result.add(new Plan("日相地脉", List.of(batch("stellar_confinement", quartets.subList(0, 8), 8),
+            result.add(new Plan(PRESET_NAMES.get(2), List.of(batch("stellar_confinement", quartets.subList(0, 8), 8),
                     batch("chaos", quartets.subList(8, 24), 16))));
         var rings = groups(tier, unlocked, 8);
-        if (!rings.isEmpty()) result.add(new Plan("星门基座", List.of(batch("spacetime_torrent", rings, 625))));
+        if (!rings.isEmpty()) result.add(new Plan(PRESET_NAMES.get(3), List.of(batch("spacetime_torrent", rings, 625))));
         return List.copyOf(result);
+    }
+
+    /** Only unified stations use branch progress. Opening or saving a preset never counts as production. */
+    public static List<Plan> presets(Tier tier, int unlocked, int completedMask) {
+        if (tier != Tier.O || !HelioliftUpgrades.MILESTONES.contains(unlocked)
+                || !HelioliftUpgrades.consistent(unlocked, completedMask)) return List.of();
+        var result = new ArrayList<>(presets(tier, unlocked));
+        var singles = groups(tier, unlocked, 1);
+        var pairs = groups(tier, unlocked, 2);
+        var quads = quartets(tier, unlocked);
+        var rings = groups(tier, unlocked, 8);
+        // The seven main guides together cost 51 starts, within one stabilizer.
+        firstWave(result, 4, singles, "foundry_metals", "light_alloys", "semiconductors");
+        firstWave(result, 5, singles, "shell_panels", "heat_shields");
+        firstWave(result, 6, pairs, "coolant_loop", "matrix_feed");
+        firstWave(result, 7, singles, "orbital_trusses", "dwarf_armor");
+        firstWave(result, 8, pairs, "coil_feed", "hull_seal");
+        firstWave(result, 9, quads, "stellar_cores", "time_reversal", "chronal_bond");
+        firstWave(result, 10, rings, "phase_torrent", "millennium_torrent", "harvester_torrent");
+        if (HelioliftUpgrades.Node.SPACETIME.finished(completedMask)) {
+            // Monitor distinct inputs. Shared helium and trinium could hide a shortage in either kit.
+            result.add(new Plan(PRESET_NAMES.get(11), List.of(
+                    replenish("coolant_loop", pairs.get(0), 1),
+                    replenish("matrix_feed", pairs.get(1), 1),
+                    replenish("coil_feed", pairs.get(2), 0))));
+        }
+        // Each specialty runs every one of its recipes exactly once on disjoint groups.
+        for (var node : Node.SPECIALTIES) {
+            if (!node.available(unlocked, completedMask)) continue;
+            var recipes = node.recipes();
+            var choices = switch (recipes.getFirst().beams()) {
+                case 1 -> singles;
+                case 2 -> pairs;
+                case 4 -> quads;
+                case 8 -> rings;
+                default -> throw new IllegalStateException("Unsupported guide width: " + node);
+            };
+            firstWave(result, guideIndex(node), choices, recipes.stream().map(HelioliftRecipe::id).toArray(String[]::new));
+        }
+        return result.stream().filter(plan -> HelioliftUpgrades.allowed(plan, unlocked, completedMask)).toList();
+    }
+
+    private static void firstWave(List<Plan> plans, int index, List<Group> groups, String... recipes) {
+        if (groups.size() < recipes.length) return;
+        var orders = new ArrayList<Order>();
+        for (int i = 0; i < recipes.length; i++) orders.add(batch(recipes[i], List.of(groups.get(i)), 1));
+        plans.add(new Plan(PRESET_NAMES.get(index), orders));
+    }
+
+    private static Order replenish(String id, Group group, int product) {
+        long amount = HelioliftRecipe.find(id).outputs().get(product).amount();
+        return new Order(id, List.of(group), Policy.PRIORITY, product, amount);
     }
 }

@@ -2,6 +2,7 @@
 package com.dishanhai.gt_shanhai.mixin;
 
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
 import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.pattern.MultiblockShapeInfo;
@@ -24,8 +25,13 @@ public abstract class OrbitalWorldPreviewOrientationMixin {
             target = "Lcom/gregtechceu/gtceu/api/machine/MultiblockMachineDefinition;getMatchingShapes()Ljava/util/List;"))
     private static List<MultiblockShapeInfo> gtShanhai$worldShapes(MultiblockMachineDefinition definition,
             BlockPos pos, MultiblockControllerMachine controller, int ticks) {
-        return controller instanceof OrbitalControllerMachine orbital
-                ? orbital.worldPreviewShapes() : definition.getMatchingShapes();
+        if (controller instanceof OrbitalControllerMachine orbital) return orbital.worldPreviewShapes();
+        var shapes = definition.getMatchingShapes();
+        if (controller instanceof HelioliftControllerMachine lift && lift.unified() && shapes.size() == 2) {
+            var grid = lift.constructionLayout();
+            return List.of(shapes.get(grid.dockStart() < grid.buildSize() ? 1 : 0));
+        }
+        return shapes;
     }
 
     @Redirect(method = {

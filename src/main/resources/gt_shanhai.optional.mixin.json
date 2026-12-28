@@ -11,6 +11,9 @@
     "FtbQuestNexusCheckerStellarSupplyMixin"
   ],
   "client": [
+    "HelioliftEmbeddiumSliceMixin",
+    "HelioliftEmbeddiumRendererAccessor",
+    "HelioliftEmbeddiumSectionsAccessor",
     "PlayerInfoHudBoundsMixin",
     "StellarJadeRecipeOutputMixin"
   ]

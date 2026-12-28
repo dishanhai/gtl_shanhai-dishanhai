@@ -6,6 +6,8 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftInspection.Con
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Control;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Star;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Station;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Offer;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Port;
 import com.dishanhai.gt_shanhai.common.time.ShanhaiWorldClock;
 import com.dishanhai.gt_shanhai.common.time.replay.ReplaySaveGuard;
@@ -31,6 +33,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 
 /** All controls, transfers and paid work execute on the same server thread, independently of client presentation. */
@@ -52,6 +55,9 @@ public final class HelioliftProduction {
     private int lastTick = Integer.MIN_VALUE;
     private int bindTick = Integer.MIN_VALUE;
     private int admission;
+    // Bound to the live player object, never restored, transferred or reused after a confirmation.
+    private record Invitation(Offer offer, UUID formation, int tick) {}
+    private final Map<ServerPlayer, Invitation> invitations = new WeakHashMap<>();
 
     private HelioliftProduction(MinecraftServer server, HelioliftStore store) {
         this.server = server;
@@ -97,7 +103,7 @@ public final class HelioliftProduction {
         if (event.phase != TickEvent.Phase.END) return;
         var session = get(event.getServer());
         if (session == null || session.changing) return;
-        if (!session.live() || !session.ledger.enabled || session.ledger.bound().isEmpty()) {
+        if (!session.live() || session.ledger.bound().isEmpty()) {
             session.invalidateSamples();
             return;
         }
@@ -144,10 +150,10 @@ public final class HelioliftProduction {
     @Nullable
     static HelioliftPorts.Connection contact(ServerLevel level, HelioliftCoupler coupler, UUID project, Port port) {
         var session = get(level.getServer());
-        if (session == null || !session.live() || !session.ledger.enabled
+        if (session == null || !session.live()
                 || level.captureBlockSnapshots || level.restoringBlockSnapshots) return null;
         var star = session.ledger.project(project);
-        if (star == null) return null;
+        if (!session.ledger.online(star)) return null;
         var s = star.station;
         if (s.industry.selected() >= 0 || s.exchange.busy() || !s.site.dimension.equals(level.dimension().location())
                 || !coupler.matches(s, port)) return null;
@@ -157,6 +163,7 @@ public final class HelioliftProduction {
         if (!HelioliftInspection.access(owner, level, pos) || !HelioliftInspection.access(owner, level, host)
                 || !HelioliftInspection.access(owner, level, pos.relative(port.outside))
                 || !HelioliftInspection.access(owner, level, s.site.anchor) || !HelioliftInspection.anchor(level, s.site)
+                || s.site.unified && !HelioliftInspection.formed(level, owner, s.site)
                 || HelioliftCoupler.find(level, pos) != coupler
                 || !level.getBlockState(host).is(HelioliftBlocks.get("port"))) return null;
         return new HelioliftPorts.Connection(session.store, s, session.server.getTickCount());
@@ -189,14 +196,17 @@ public final class HelioliftProduction {
         var check = inspections.get(s.id);
         var observation = check == null ? new HelioliftObservation() : check.observation;
         if (s.exchange.busy()) return observation.barrier(Condition.RECOVERY, s.site.all);
-        if (!ledger.enabled) return observation.barrier(Condition.DISABLED, s.site.all);
+        if (!ledger.online(s)) return observation.barrier(Condition.DISABLED, s.site.all);
         if (!live()) return observation.barrier(Condition.FROZEN, s.site.all);
         return observation.read(now(), s.site.all);
     }
 
     boolean near(ServerPlayer player, HelioliftSite site) {
-        return player.serverLevel().dimension().location().equals(site.dimension)
-                && near(player, site.anchor, site.controller, site.layout);
+        if (!player.serverLevel().dimension().location().equals(site.dimension)
+                || !near(player, site.anchor, site.controller, site.layout)) return false;
+        // A legacy polar-only station cannot be operated through a different controller in the same location.
+        if (site.anchor.distToCenterSqr(player.getX(), player.getY(), player.getZ()) <= 64) return true;
+        return HelioliftInspection.formed(player.serverLevel(), player, site);
     }
 
     /** The original anchor keeps its local controls. A second, disjoint access point requires a formed GT host. */
@@ -211,27 +221,108 @@ public final class HelioliftProduction {
         return machine != null && machine.isFormed() && !machine.getMultiblockState().hasError();
     }
 
+    @Nullable
+    private HelioliftControllerMachine candidate(ServerPlayer player, BlockPos anchor) {
+        var level = player.serverLevel();
+        if (!live() || !HelioliftInspection.access(player, level, anchor) || level.captureBlockSnapshots
+                || level.restoringBlockSnapshots || HelioliftFlare.tier(level.getBlockState(anchor)) != HelioliftLayout.Tier.O)
+            return null;
+        var layout = HelioliftLayout.unified();
+        var center = anchor.subtract(layout.anchor());
+        var controller = center.offset(layout.controller());
+        if (!layout.inWorld(center) || !HelioliftSite.packable(center, layout.tier())
+                || !near(player, anchor, controller, HelioliftLayout.of(layout.tier()))
+                || !HelioliftInspection.access(player, level, controller))
+            return null;
+        var machine = HelioliftControllerMachine.loaded(HelioliftInspection.chunk(level, controller), controller, layout);
+        return machine != null && machine.canCommission(player) && machine.isFormed()
+                && !machine.getMultiblockState().hasError() ? machine : null;
+    }
+
+    @Nullable
+    Offer offer(ServerPlayer player, BlockPos anchor) {
+        var machine = candidate(player, anchor);
+        if (machine == null) return null;
+        var prior = invitations.get(player);
+        int tick = server.getTickCount();
+        if (prior != null && tick - prior.tick < 20 && tick - prior.tick >= 0
+                && prior.formation.equals(machine.formation())) return prior.offer;
+        var dimension = player.serverLevel().dimension().location();
+        var site = new HelioliftSite(dimension, anchor.subtract(machine.layout().anchor()), machine.layout().tier(), true);
+        int quota = ledger.localQuota(site);
+        if (quota <= 0) return null;
+        var star = ledger.get(ledger.localSystem(site));
+        var target = new Target(sessionId, UUID.randomUUID(), star == null ? 1L : star.revision + 1, dimension, anchor);
+        var offered = new Offer(target, quota);
+        invitations.put(player, new Invitation(offered, machine.formation(), tick));
+        return offered;
+    }
+
+    @Nullable
+    Star commission(ServerPlayer player, Target target) {
+        var invitation = invitations.remove(player);
+        if (invitation == null || !invitation.offer.target().equals(target)
+                || Integer.toUnsignedLong(server.getTickCount() - invitation.tick) > 1200
+                || !player.serverLevel().dimension().location().equals(target.dimension())) return null;
+        var machine = candidate(player, target.anchor());
+        if (machine == null || !invitation.formation.equals(machine.formation())) return null;
+        var site = new HelioliftSite(target.dimension(), target.anchor().subtract(machine.layout().anchor()),
+                machine.layout().tier(), true);
+        String key = ledger.localSystem(site);
+        var old = ledger.get(key);
+        if (target.generation() != (old == null ? 1L : old.revision + 1)
+                || ledger.localQuota(site) != invitation.offer.quota()
+                || !admit(player, site, null, 0)) return null;
+        return ledger.get(key);
+    }
+
     boolean bind(ServerPlayer player, Star star, long revision, BlockPos anchor) {
-        if (!live() || !ledger.enabled || star == null || !star.current(revision) || !star.vacant()
+        if (!live() || star == null || !star.current(revision) || !star.vacant()
                 || star.remaining() <= 0) return false;
         var level = player.serverLevel();
-        var layout = star.price.getLayout();
+        if (!HelioliftInspection.access(player, level, anchor)) return false;
+        var tier = HelioliftFlare.tier(level.getBlockState(anchor));
+        if (tier == null) return false;
+        var layout = HelioliftLayout.of(tier);
         var center = anchor.subtract(layout.anchor());
         if (!HelioliftSite.packable(center, layout.tier())
                 || !near(player, anchor, center.offset(layout.controller()), layout)) return false;
-        if (HelioliftFlare.tier(level.getBlockState(anchor)) != layout.tier()) return false;
+        var control = center.offset(layout.controller());
+        var chunk = HelioliftInspection.chunk(level, control);
+        if (chunk == null) return false;
+        var machine = HelioliftControllerMachine.loaded(chunk, control, layout);
+        if (machine == null) {
+            // Pre-controller HLL1 stations had an empty east socket. Only a manually issued star may
+            // still bind there, at its own tier, under the existing legacy switch and full polar survey.
+            if (!chunk.getBlockState(control).isAir()) return false;
+        } else if (!machine.isFormed() || machine.getMultiblockState().hasError()
+                || !machine.canCommission(player) || !HelioliftInspection.access(player, level, control)) return false;
+        boolean unified = machine != null && machine.unified();
+        if (unified && !HelioliftLayout.expanded().inWorld(center)) return false;
+        if (!unified && tier != star.price.getTier()) return false;
+        var site = new HelioliftSite(level.dimension().location(), center, tier, unified);
+        return ledger.available(star, revision, site) && admit(player, site, star, revision);
+    }
+
+    /** Player registration and an existing star both require the same loaded, permitted, complete structure. */
+    private boolean admit(ServerPlayer player, HelioliftSite site, @Nullable Star existing, long revision) {
+        var level = player.serverLevel();
+        var layout = site.layout;
         if (bindTick != server.getTickCount()) {
             bindTick = server.getTickCount();
             admission = BIND_BUDGET;
         }
         if (admission < layout.size()) return false;
         admission -= layout.size();
-        var site = new HelioliftSite(level.dimension().location(), center, layout.tier());
-        if (!ledger.available(star, revision, site) || !HelioliftPorts.available(star.price)) return false;
+        if (!HelioliftPorts.available(HelioliftTariff.of(layout.tier()))) return false;
         var survey = new HelioliftInspection(site);
         if (!survey.inspect(level, player) || survey.mask != site.all || !portsAllowed(player, site)) return false;
         return change(() -> {
-            if (!ledger.bind(star, revision, site, player.getUUID())) return false;
+            Star star = existing;
+            if (star == null) {
+                star = ledger.commission(site, player.getUUID());
+                if (star == null) return false;
+            } else if (!ledger.bind(star, revision, site, player.getUUID())) return false;
             inspections.put(star.station.id, survey);
             attach(level, star.station);
             return true;
@@ -239,10 +330,12 @@ public final class HelioliftProduction {
     }
 
     boolean control(ServerPlayer player, Star star, long revision, Control action, int value) {
-        if (!live() || !ledger.enabled || star == null || !star.current(revision)) return false;
+        if (!live() || !ledger.online(star) || !star.current(revision)) return false;
         var s = star.station;
         if (s == null || owner(s) != player || !near(player, s.site) || s.exchange.busy()) return false;
         var level = player.serverLevel();
+        if (s.site.unified && action != Control.PAUSE && action != Control.UNBIND
+                && !HelioliftInspection.formed(level, player, s.site)) return false;
         if (action == Control.RELINK && !portsAllowed(player, s.site)) return false;
         if (action != Control.PAUSE && !HelioliftInspection.anchor(level, s.site)) return false;
         return change(() -> {
@@ -276,6 +369,7 @@ public final class HelioliftProduction {
         int remaining = WORK_BUDGET;
         for (int i = 0; i < sites.size(); i++) {
             var star = sites.get((cursor + i) % sites.size());
+            if (!ledger.online(star)) continue;
             var s = star.station;
             var check = inspections.computeIfAbsent(s.id, ignored -> new HelioliftInspection(s.site));
             if (s.exchange.busy()) {
@@ -293,8 +387,13 @@ public final class HelioliftProduction {
             if (s.mode() == Mode.PAUSED) {
                 check.idle(now(), s, Condition.UNCHECKED);
                 if (HelioliftPorts.classicRefund(s) && HelioliftInspection.access(player, level, s.site.anchor)
-                        && HelioliftInspection.anchor(level, s.site)) HelioliftWork.returnEnergy(store, level, s, player);
-                if (!industrial || !s.industry.needsTick(s)) continue;
+                        && HelioliftInspection.anchor(level, s.site)
+                        && (!s.site.unified || HelioliftInspection.formed(level, player, s.site))) {
+                    HelioliftWork.returnEnergy(store, level, s, player);
+                }
+                if (industrial ? !s.industry.needsTick(s)
+                        : !(s.export && account.needsOutput() || HelioliftPorts.classicRefund(s) && !account.empty()))
+                    continue;
             }
             if (remaining < s.site.layout.size()) {
                 check.idle(now(), s, Condition.BUDGET);
@@ -315,7 +414,9 @@ public final class HelioliftProduction {
                 }
                 continue;
             }
-            boolean registered = check.mask != 0 && HelioliftPorts.available(star.price);
+            HelioliftHatches.transfer(store, s, level, player);
+            if (s.mode() == Mode.PAUSED) continue;
+            boolean registered = check.mask != 0 && HelioliftPorts.available(account.getPrice());
             check.observation.settle(now(), store, s, check.mask, check.unknown, check.issues, registered,
                     registered ? HelioliftWork.optical(level, s, player) : null);
         }

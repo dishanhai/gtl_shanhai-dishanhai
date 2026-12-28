@@ -16,15 +16,18 @@ final class HelioliftFramebuffer implements AutoCloseable {
     private static final float[] FAR = {1, 1, 1, 1};
     private final int[] buffers = new int[LEVELS + 2];
     private final int[] textures = new int[LEVELS + 1];
-    private int samples, depth;
+    private final int[] bounds = new int[4], scissor = new int[4];
+    private int samples, depth, shellBuffer, shellColor;
     private int width, height;
+    private boolean embedded;
+    private int worldSamples = -1;
 
-    void begin(int w, int h) {
-        if (width != w || height != h) resize(w, h);
+    void begin(int w, int h, boolean overlay, boolean retainDepth) {
+        if (width != w || height != h || embedded != overlay) resize(w, h, overlay);
         glBindFramebuffer(GL_FRAMEBUFFER, buffers[0]);
         glViewport(0, 0, w, h);
         glClearBufferfv(GL_COLOR, 0, TRANSPARENT);
-        glClearBufferfv(GL_DEPTH, 0, FAR);
+        if (!retainDepth) glClearBufferfv(GL_DEPTH, 0, FAR);
     }
 
     private static void check() {
@@ -34,7 +37,7 @@ final class HelioliftFramebuffer implements AutoCloseable {
         }
     }
 
-    private void resize(int w, int h) {
+    private void resize(int w, int h, boolean overlay) {
         int limit = Math.min(glGetInteger(GL_MAX_RENDERBUFFER_SIZE), glGetInteger(GL_MAX_TEXTURE_SIZE));
         if (Math.min(w, h) < 1 || Math.max(w, h) > limit || glGetInteger(GL_MAX_SAMPLES) < 4 ||
                 glGetInteger(GL_MAX_COLOR_TEXTURE_SAMPLES) < 4) {
@@ -42,39 +45,146 @@ final class HelioliftFramebuffer implements AutoCloseable {
         }
         close();
         try (var ignored = new TextureUnpack2D()) {
-            glGenFramebuffers(buffers);
-            glGenTextures(textures);
+            allocateHighlights(w, h);
             glBindFramebuffer(GL_FRAMEBUFFER, buffers[0]);
             glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, samples = glGenTextures());
-            // Thousands of overlapping subpixel strands accumulate here. Keep all four samples
-            // at full precision until the fixed-order resolve, then store the result in half float.
-            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, GL_RGBA32F, w, h, true);
+            // The workbench adds the star over a separate sky. Match the resolved HDR precision
+            // there, retaining all four coverage samples. Full-screen studies also accumulate the
+            // stellar background and keep their original full-precision reference path.
+            int format = overlay ? GL_RGBA16F : GL_RGBA32F;
+            glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, 4, format, w, h, true);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, samples, 0);
             glBindRenderbuffer(GL_RENDERBUFFER, depth = glGenRenderbuffers());
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, w, h);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
             check();
-            for (int i = 0; i < textures.length; i++) {
-                glBindFramebuffer(GL_FRAMEBUFFER, buffers[i + 1]);
-                glBindTexture(GL_TEXTURE_2D, textures[i]);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, Math.max(1, w >> i), Math.max(1, h >> i), 0,
-                        GL_RGBA, GL_HALF_FLOAT, 0L);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures[i], 0);
-                check();
-            }
-            width = w;
-            height = h;
+            embedded = overlay;
         }
     }
 
-    void resolve() {
+    private void allocateHighlights(int w, int h) {
+        glGenFramebuffers(buffers);
+        glGenTextures(textures);
+        for (int i = 0; i < textures.length; i++) {
+            glBindFramebuffer(GL_FRAMEBUFFER, buffers[i + 1]);
+            glBindTexture(GL_TEXTURE_2D, textures[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, Math.max(1, w >> i), Math.max(1, h >> i), 0,
+                    GL_RGBA, GL_HALF_FLOAT, 0L);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures[i], 0);
+            check();
+        }
+        width = w;
+        height = h;
+    }
+
+    /**
+     * Borrow this frame's actual depth attachment. Terrain already drawn masks the assembly;
+     * the same samples then mask later world geometry. Never clear, copy or own the level depth.
+     */
+    boolean beginWorld(Scope scope) {
+        int[] view = scope.viewport;
+        if (scope.draw == 0 || view[0] < 0 || view[1] < 0 || view[2] <= 0 || view[3] <= 0 ||
+                glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE ||
+                glGetInteger(GL_DRAW_BUFFER0) == GL_NONE) return false;
+        int kind = glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+        if (kind != GL_TEXTURE && kind != GL_RENDERBUFFER) return false;
+        int id = glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+        int level = kind == GL_TEXTURE ? glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER,
+                GL_DEPTH_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL) : 0;
+        int count = glGetInteger(GL_SAMPLES);
+        int w = view[0] + view[2], h = view[1] + view[3];
+        if (width != w || height != h || count != worldSamples) {
+            close();
+            try (var ignored = new TextureUnpack2D()) {
+                allocateHighlights(w, h);
+                if (count > 0) {
+                    glBindFramebuffer(GL_FRAMEBUFFER, buffers[0]);
+                    glBindRenderbuffer(GL_RENDERBUFFER, shellColor = glGenRenderbuffers());
+                    glRenderbufferStorageMultisample(GL_RENDERBUFFER, count, GL_RGBA16F, width, height);
+                    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, shellColor);
+                    check();
+                }
+                worldSamples = count;
+            }
+        }
+        bindWorld();
+        if (kind == GL_TEXTURE) glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, id, level);
+        else glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, id);
+        // A level may switch between targets with different depth layouts during a frame.
+        // A borrowed attachment that cannot pair with our colour target is temporary.
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+            return false;
+        }
+        glClearBufferfv(GL_COLOR, 0, TRANSPARENT);
+        glViewport(view[0], view[1], view[2], view[3]);
+        return true;
+    }
+
+    void bindWorld() {
+        glBindFramebuffer(GL_FRAMEBUFFER, buffers[worldSamples > 0 ? 0 : 1]);
+    }
+
+    void endWorld() {
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+        if (worldSamples > 0) {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, buffers[1]);
+            copyColor();
+        }
+    }
+
+    void composeWorld(Scope scope, HelioliftLens lens) {
+        // Six downsample stages plus the final tent filter. Do not pay for 24 HDR taps per
+        // background pixel when the station occupies a small part of a distant view.
+        lens.compositeBounds(scope.viewport, bounds, 4 << LEVELS);
+        glGetIntegerv(GL_SCISSOR_BOX, scissor);
+        glEnable(GL_SCISSOR_TEST);
+        try {
+            glScissor(bounds[0], bounds[1], bounds[2], bounds[3]);
+            compose(scope.draw, 0, 0, true);
+        } finally {
+            glScissor(scissor[0], scissor[1], scissor[2], scissor[3]);
+        }
+    }
+
+    /** Retain only resolved shell radiance. Its per-sample depth stays in the main target. */
+    void storeShell() {
+        if (shellBuffer == 0) {
+            glBindFramebuffer(GL_FRAMEBUFFER, shellBuffer = glGenFramebuffers());
+            glBindRenderbuffer(GL_RENDERBUFFER, shellColor = glGenRenderbuffers());
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA16F, width, height);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, shellColor);
+            check();
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, buffers[0]);
+        } else {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, shellBuffer);
+        }
+        copyColor();
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, buffers[0]);
+        glClearBufferfv(GL_COLOR, 0, TRANSPARENT);
+    }
+
+    private void copyColor() {
+        glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+
+    void resolve(boolean includeShell) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, buffers[1]);
+        if (includeShell) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, shellBuffer);
+            copyColor();
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+        }
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, samples);
         glDrawArrays(GL_TRIANGLES, 0, 3);
+        if (includeShell) glDisable(GL_BLEND);
     }
 
     /** Reuse the scene's actual (including cached) depth samples without modifying the resolved image. */
@@ -111,20 +221,24 @@ final class HelioliftFramebuffer implements AutoCloseable {
         }
         if (overlay) {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            if (worldSamples >= 0) glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+            else glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         }
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
 
     @Override public void close() {
+        glDeleteRenderbuffers(shellColor);
+        glDeleteFramebuffers(shellBuffer);
         glDeleteRenderbuffers(depth);
         glDeleteTextures(samples);
         glDeleteTextures(textures);
         glDeleteFramebuffers(buffers);
-        depth = samples = 0;
+        shellColor = shellBuffer = depth = samples = 0;
         Arrays.fill(textures, 0);
         Arrays.fill(buffers, 0);
         width = height = 0;
+        worldSamples = -1;
     }
 
     /**
@@ -136,7 +250,8 @@ final class HelioliftFramebuffer implements AutoCloseable {
                 GL_FRAMEBUFFER_SRGB, GL_SAMPLE_ALPHA_TO_COVERAGE, GL_SAMPLE_COVERAGE, GL_SAMPLE_MASK,
                 GL_POLYGON_OFFSET_FILL, GL_COLOR_LOGIC_OP, GL_DEPTH_TEST, GL_MULTISAMPLE, GL_PROGRAM_POINT_SIZE};
         private final boolean[] flags = new boolean[FLAGS.length];
-        private final int[] viewport = new int[4], mask = new int[4];
+        final int[] viewport = new int[4];
+        private final int[] mask = new int[4];
         private final int[] bound = new int[LEVELS + 1], samplers = new int[LEVELS + 1];
         private final double[] range = new double[2];
         private final boolean supportsSamplers = GL.getCapabilities().glBindSampler != 0;

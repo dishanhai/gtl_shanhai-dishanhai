@@ -6,9 +6,18 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.BitSet;
 
-/** Emit only exposed panels of the compact HLL1 blueprint. No world lookups or baked model dependencies. */
+/** Emit only exposed construction panels. No world lookups or baked model dependencies. */
 final class HelioliftMesh {
     private HelioliftMesh() {}
+
+    // Legacy drawings stop at HLL1. Unified stations also show the landing, collar and installed bays.
+    static int size(HelioliftLayout layout) {
+        return layout.universal() ? layout.buildSize() : layout.size();
+    }
+
+    static int width(HelioliftLayout layout) {
+        return layout.universal() ? layout.buildWidth() : layout.tier().width();
+    }
 
     // RGB bytes encode material, face normal and panel finish. Id 18 is a camera-facing light ribbon.
     static int id(String material) {
@@ -42,10 +51,11 @@ final class HelioliftMesh {
     }
 
     static void emit(HelioliftLayout layout, BufferBuilder b) {
-        // HLL1 coordinates are bounded to ±92, so stepping a neighbour never wraps into the next axis.
+        // Even the outer bays stop at ±116, leaving room for one neighbour on each packed byte.
+        int size = size(layout);
         var occupied = new BitSet(1 << 24);
-        for (int i = 0; i < layout.size(); i++) occupied.set(key(layout, i));
-        for (int i = 0; i < layout.size(); i++) {
+        for (int i = 0; i < size; i++) occupied.set(key(layout, i));
+        for (int i = 0; i < size; i++) {
             int key = key(layout, i), material = id(layout.material(i)), panel = layout.panel(i);
             for (int face = 0; face < 6; face++) {
                 if (occupied.get(key + STEP[face])) continue;

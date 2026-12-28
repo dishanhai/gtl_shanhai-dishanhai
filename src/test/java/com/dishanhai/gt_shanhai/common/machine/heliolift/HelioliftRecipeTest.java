@@ -7,8 +7,11 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -16,7 +19,7 @@ class HelioliftRecipeTest {
     @Test
     void catalogueOrderAndOpticalRequirements() {
         var recipes = HelioliftRecipe.all();
-        assertEquals(23, recipes.size());
+        assertEquals(64, recipes.size());
         segment(0, Family.SEPARATION, Tier.STANDARD, 1, "refractory_metals", "platinum_group", "rare_earths",
                 "naquadah", "superheavy_elements", "exotic_metals");
         segment(6, Family.SMELTING, Tier.STANDARD, 1, "armor");
@@ -25,14 +28,74 @@ class HelioliftRecipeTest {
         segment(12, Family.RECONSTRUCTION, Tier.AB, 2, "cosmic_matter", "dense_matter", "spacetime", "primordial_matter");
         segment(16, Family.CONFINEMENT, Tier.O, 4, "stellar_confinement", "chaos", "supercritical_matter", "superconductors");
         segment(20, Family.RING, Tier.O, 8, "spacetime_torrent", "stellar_torrent", "cosmic_torrent");
+        segment(23, Family.SEPARATION, Tier.STANDARD, 1, "foundry_metals", "light_alloys", "semiconductors");
+        segment(26, Family.SMELTING, Tier.STANDARD, 1, "shell_panels", "heat_shields");
+        segment(28, Family.SMELTING, Tier.AB, 1, "orbital_trusses", "dwarf_armor");
+        segment(30, Family.RECONSTRUCTION, Tier.STANDARD, 2, "coolant_loop", "matrix_feed");
+        segment(32, Family.RECONSTRUCTION, Tier.AB, 2, "coil_feed", "hull_seal");
+        segment(34, Family.CONFINEMENT, Tier.O, 4, "stellar_cores", "time_reversal", "chronal_bond");
+        segment(37, Family.RING, Tier.O, 8, "phase_torrent", "millennium_torrent", "harvester_torrent");
+        segment(40, Family.SEPARATION, Tier.STANDARD, 1, "ion_sort_a", "ion_sort_b", "isotope_a", "isotope_b");
+        segment(44, Family.SMELTING, Tier.STANDARD, 1, "ceramics_a", "ceramics_b", "microfab_a", "microfab_b");
+        segment(48, Family.RECONSTRUCTION, Tier.STANDARD, 2, "cryogenics_a", "cryogenics_b", "crystal_a", "crystal_b");
+        segment(52, Family.SMELTING, Tier.AB, 1, "superconductor_a", "superconductor_b", "photonics_a", "photonics_b");
+        segment(56, Family.RECONSTRUCTION, Tier.AB, 2, "gravity_a", "gravity_b", "wormhole_a", "wormhole_b");
+        segment(60, Family.CONFINEMENT, Tier.O, 4, "plasma_a", "singularity_a");
+        segment(62, Family.RING, Tier.O, 8, "pulsar_a", "cosmogenesis_a");
         var products = recipes.stream().flatMap(r -> r.outputs().stream()).toList();
-        assertEquals(101, products.size());
-        assertEquals(38, products.stream().filter(Product::fluid).count());
-        assertEquals(89, products.stream().map(Product::id).distinct().count());
+        assertEquals(232, products.size());
+        assertEquals(109, products.stream().filter(Product::fluid).count());
+        assertEquals(122, products.stream().map(Product::id).distinct().count());
+        assertEquals(51, recipes.stream().filter(r -> r.family() != Family.SEPARATION).count());
+        for (var recipe : recipes) {
+            assertEquals(1, recipe.outputs().stream().map(Product::fluid).distinct().count(), recipe.id());
+            if (recipe.family() != Family.SEPARATION) assertTrue(recipe.outputs().size() <= 4, recipe.id());
+        }
+        for (var product : products) {
+            assertFalse(product.id().startsWith("gt_shanhai:heliolift_"), product.id());
+            assertNotEquals("gtceu:grade_16_purified_water", product.id());
+        }
         assertNull(HelioliftRecipe.find(null));
         assertNull(HelioliftRecipe.find("ARMOR"));
         assertNull(HelioliftRecipe.find("unknown"));
         assertThrows(UnsupportedOperationException.class, recipes::clear);
+    }
+
+    @Test
+    void childProcessesReuseExistingMediaWithoutRaisingPerBeamYields() {
+        var all = HelioliftRecipe.all();
+        var original = all.subList(0, 40);
+        var children = all.subList(40, all.size());
+        var bundles = new HashSet<Set<String>>();
+        var samples = new HashSet<String>();
+        for (var recipe : original) {
+            var ids = productIds(recipe);
+            bundles.add(ids);
+            if (recipe.family() != Family.SEPARATION) samples.addAll(ids);
+        }
+        assertEquals(59, samples.size());
+        assertEquals(127, HelioliftIndustry.MEDIA.size());
+        assertEquals(52, children.stream().mapToInt(HelioliftRecipe::beams).sum());
+        for (var child : children) {
+            var ids = productIds(child);
+            assertEquals(3, ids.size(), child.id());
+            assertTrue(bundles.stream().noneMatch(existing -> existing.containsAll(ids)), child.id());
+            bundles.add(ids);
+            if (child.family() != Family.SEPARATION) assertTrue(samples.containsAll(ids), child.id());
+            for (var product : child.outputs()) {
+                long limit = original.stream()
+                        .filter(r -> r.family() == child.family() && r.beams() == child.beams()
+                                && r.minimum().ordinal() <= child.minimum().ordinal())
+                        .flatMap(r -> r.outputs().stream())
+                        .filter(p -> p.id().equals(product.id()) && p.fluid() == product.fluid())
+                        .mapToLong(Product::amount).max().orElse(0L);
+                assertTrue(product.amount() <= limit, child.id() + " " + product.id() + " exceeds " + limit);
+            }
+        }
+    }
+
+    private static Set<String> productIds(HelioliftRecipe recipe) {
+        return recipe.outputs().stream().map(Product::id).collect(Collectors.toSet());
     }
 
     private static void segment(int start, Family family, Tier tier, int beams, String... ids) {
@@ -77,6 +140,13 @@ class HelioliftRecipeTest {
         dusts("naquadah", 8_388_608, "naquadah enriched_naquadah naquadria trinium");
         dusts("superheavy_elements", 4_194_304, "actinium thorium uranium plutonium americium curium berkelium californium");
         dusts("exotic_metals", 4_194_304, "taranium mithril orichalcum infuscolium vibranium adamantine draconium starmetal");
+        dusts("foundry_metals", 16_777_216, "iron copper nickel titanium");
+        dusts("light_alloys", 16_777_216, "aluminium magnesium manganese chromium");
+        dusts("semiconductors", 8_388_608, "silicon gallium arsenic germanium");
+        dusts("ion_sort_a", 16_777_216, "iron nickel palladium");
+        dusts("ion_sort_b", 16_777_216, "titanium aluminium magnesium");
+        dusts("isotope_a", 8_388_608, "gadolinium samarium enriched_naquadah");
+        dusts("isotope_b", 16_777_216, "zirconium niobium iron");
     }
 
     private static void dusts(String id, long quantity, String metals) {

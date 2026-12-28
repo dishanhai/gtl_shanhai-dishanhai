@@ -1,7 +1,9 @@
 package com.dishanhai.gt_shanhai.client.gui.heliolift;
 
 import org.joml.Matrix4d;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
 
 /** Camera expressed in stellar radii. World, sky and screen markers share this lens. */
 final class HelioliftLens {
@@ -42,9 +44,53 @@ final class HelioliftLens {
     }
 
     private final Matrix4d projection = new Matrix4d(), view = new Matrix4d(), model = new Matrix4d();
+    private final Vector4d corner = new Vector4d();
     final float[] projectionMatrix = new float[16], viewMatrix = new float[16], modelMatrix = new float[16];
     final Vector3f eye = new Vector3f();
     private double size;
+
+    /** World matrices arrive relative to the star centre, in blocks. The optical mesh uses
+     * +Y for the controller tower and -X for the north pole. Rotate the entire camera basis
+     * so material coordinates and stream tangents stay in the original stellar frame. */
+    void world(Matrix4f worldView, Matrix4f worldProjection, float radius) {
+        size = radius;
+        projection.set(worldProjection).get(projectionMatrix);
+        view.set(worldView).rotateZ(-Math.PI * .5).get(viewMatrix);
+        model.scaling(size).get(modelMatrix);
+        // Invert into scratch space. The eye is used for specular reflections and beam widths.
+        view.invert(model);
+        eye.set((float) model.m30(), (float) model.m31(), (float) model.m32());
+    }
+
+    /** Bound the projected hardware, beam sprites and the full footprint of the bloom filters.
+     * A box crossing the camera plane may cover the entire viewport. */
+    void compositeBounds(int[] viewport, int[] bounds, int padding) {
+        projection.mul(view, model);
+        double minX = 1, minY = 1, maxX = -1, maxY = -1;
+        double extent = 2.1 * size;
+        for (int i = 0; i < 8; i++) {
+            double x = (i & 1) == 0 ? -extent : extent;
+            double y = (i & 2) == 0 ? -extent : extent;
+            double z = (i & 4) == 0 ? -extent : extent;
+            model.transform(corner.set(x, y, z, 1));
+            if (corner.w <= 0) {
+                System.arraycopy(viewport, 0, bounds, 0, 4);
+                return;
+            }
+            double u = Math.clamp(corner.x / corner.w, -1., 1.);
+            double v = Math.clamp(corner.y / corner.w, -1., 1.);
+            minX = Math.min(minX, u);
+            minY = Math.min(minY, v);
+            maxX = Math.max(maxX, u);
+            maxY = Math.max(maxY, v);
+        }
+        int left = Math.max(0, (int) Math.floor((1 + minX) * .5 * viewport[2]) - padding);
+        int bottom = Math.max(0, (int) Math.floor((1 + minY) * .5 * viewport[3]) - padding);
+        bounds[0] = viewport[0] + left;
+        bounds[1] = viewport[1] + bottom;
+        bounds[2] = Math.min(viewport[2], (int) Math.ceil((1 + maxX) * .5 * viewport[2]) + padding) - left;
+        bounds[3] = Math.min(viewport[3], (int) Math.ceil((1 + maxY) * .5 * viewport[3]) + padding) - bottom;
+    }
 
     void update(int width, int height, View lens, Spectrum spectrum, HelioliftCamera camera) {
         size = spectrum == Spectrum.O ? 2.4 : 1;

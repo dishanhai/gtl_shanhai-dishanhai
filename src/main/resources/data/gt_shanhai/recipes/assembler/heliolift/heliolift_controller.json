@@ -1,0 +1,30 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 13 },
+  "duration": 800,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:opv_machine_hull"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:opv_sensor"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:opv_field_generator"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:opv_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:fusion_glass"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:naquadah_alloy_ingot"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtlcore:advanced_stellar_containment_casing"}}},
+      {"content":{"type":"gtceu:circuit","configuration":20},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":9216,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_controller"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/heliolift/heliolift_controller",
+    "defaultEnabled": true
+  }]
+}

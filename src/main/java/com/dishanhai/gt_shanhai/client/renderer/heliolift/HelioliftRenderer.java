@@ -1,181 +1,269 @@
 package com.dishanhai.gt_shanhai.client.renderer.heliolift;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftWorldArt;
 import com.dishanhai.gt_shanhai.client.gui.terminal.StellarTerminalVisibility;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleIris;
 import com.dishanhai.gt_shanhai.client.renderer.blackhole.BlackHoleLensRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.machine.OrbitMeshState;
 import com.dishanhai.gt_shanhai.client.time.ShanhaiClientClock;
-import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAnchorEntity;
-import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.dishanhai.sh_better_ui.client.gui.scaled.UiPreferences;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.DimensionSpecialEffects;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterShadersEvent;
+import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.Map;
 
-import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL11.GL_LEQUAL;
 
-/** One polar lens submits the entire optical assembly, even when the lens itself is outside the view. */
+/** One terminal-quality model per formed GT structure. Raw block geometry stays available for repairs. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-public final class HelioliftRenderer implements BlockEntityRenderer<HelioliftAnchorEntity> {
-    private static final Map<HelioliftAnchorEntity, Site> SITES = new IdentityHashMap<>();
+public final class HelioliftRenderer {
+    private static final Map<BlockPos, Site> SITES = new HashMap<>();
+    private static final Matrix4f PROJECTION = new Matrix4f();
+    private static ClientLevel owner, deferred;
     private static ShaderInstance shader;
+    private static HelioliftWorldArt art;
+
+    private HelioliftRenderer() {}
 
     private static final class Site {
-        final HelioliftLightMesh mesh;
-        final Matrix4f view = new Matrix4f(), projection = new Matrix4f();
-        boolean submitted;
+        final HelioliftLayout layout;
+        final BlockPos center, anchor;
+        final AABB bounds;
+        final Matrix4f view = new Matrix4f();
+        HelioliftDockMesh dock;
+        boolean submitted, hidden;
 
-        Site(HelioliftAnchorEntity anchor, HelioliftLayout layout) {
-            mesh = new HelioliftLightMesh(layout, anchor.getBlockPos());
+        Site(BlockPos center, HelioliftLayout layout) {
+            this.layout = layout;
+            this.center = center;
+            anchor = center.offset(layout.anchor());
+            // Include the tips, the equatorial rails and the halo. Always pivot at the actual star.
+            bounds = new AABB(center).inflate(Math.max(layout.buildWidth(), layout.buildDepth()) * .5 + 10);
+        }
+
+        void showBlocks() {
+            if (hidden) HelioliftBlockMask.remove(owner, anchor);
+            hidden = false;
+        }
+
+        void drawDock(ClientLevel level, float seconds) {
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL_LEQUAL);
+            RenderSystem.depthMask(true);
+            RenderSystem.disableCull();
+            RenderSystem.disableBlend();
+            if (dock == null) dock = new HelioliftDockMesh(layout);
+            dock.draw(level, center, view, PROJECTION, shader, seconds);
+        }
+
+        void release() {
+            if (dock != null) dock.close();
+            dock = null;
+            hidden = submitted = false;
         }
     }
 
-    @SubscribeEvent
-    public static void register(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(HelioliftBlocks.ANCHOR.get(), context -> new HelioliftRenderer());
+    /** Opening a local survey may require the layout before the polar chunk enters view. */
+    public static Map<BlockPos, HelioliftLayout> tracked(ClientLevel level) {
+        if (level != owner || Minecraft.getInstance().level != level || SITES.isEmpty()) return Map.of();
+        var result = new HashMap<BlockPos, HelioliftLayout>(SITES.size());
+        SITES.forEach((center, site) -> result.put(center, site.layout));
+        return Map.copyOf(result);
+    }
+
+    public static void update(Connection connection, ResourceLocation dimension, BlockPos center,
+                              @Nullable HelioliftLayout layout) {
+        var game = Minecraft.getInstance();
+        var level = game.level;
+        if (level == null || game.getConnection() == null || game.getConnection().getConnection() != connection
+                || !level.dimension().location().equals(dimension) || level.isOutsideBuildHeight(center)) return;
+        if (owner != level) {
+            reset();
+            owner = level;
+        }
+        var previous = SITES.get(center);
+        if (previous != null && previous.layout == layout) return;
+        var next = layout != null && layout.inWorld(center) ? new Site(center, layout) : null;
+        if (previous != null) {
+            if (previous.hidden && next != null && previous.anchor.equals(next.anchor)
+                    && !HelioliftMaskTransition.terrainSuspended(level)) {
+                HelioliftBlockMask.set(level, next.anchor, next.layout);
+                next.hidden = true;
+            } else previous.showBlocks();
+            previous.release();
+            SITES.remove(center);
+        }
+        if (next != null) SITES.put(center, next);
+        if (SITES.isEmpty()) freeGraphics();
     }
 
     @SubscribeEvent
     public static void shaders(RegisterShadersEvent event) {
-        release();
+        // Keep server formation messages through F3+T, discard only objects from the old context.
+        freeGraphics();
         shader = null;
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "heliolift"),
-                    DefaultVertexFormat.POSITION_COLOR_TEX),
-                    program -> shader = program);
+                    DefaultVertexFormat.POSITION_COLOR_TEX), program -> shader = program);
         } catch (IOException | RuntimeException error) {
             GTDishanhaiMod.LOGGER.warn("Heliolift shader unavailable, keeping assembled blocks", error);
         }
     }
 
-    private static void release() {
-        SITES.values().forEach(site -> site.mesh.close());
-        SITES.clear();
+    private static void freeGraphics() {
+        deferred = null;
+        if (owner != null) HelioliftBlockMask.clear(owner);
+        SITES.values().forEach(Site::release);
+        if (art != null) art.close();
+        art = null;
     }
 
-    @Override public boolean shouldRenderOffScreen(HelioliftAnchorEntity anchor) { return true; }
-    @Override public int getViewDistance() { return 512; }
+    private static void reset() {
+        freeGraphics();
+        SITES.clear();
+        owner = null;
+    }
 
-    @Override
-    public void render(HelioliftAnchorEntity anchor, float partial, PoseStack pose, MultiBufferSource buffers,
-                       int light, int overlay) {
-        if (shader == null || anchor.getLevel() != Minecraft.getInstance().level || !anchor.mounted()) return;
-        HelioliftLayout layout = anchor.layout();
-        if (layout == null) return;
-        Site site = SITES.get(anchor);
-        if (site == null || site.mesh.layout != layout) {
-            if (site != null) site.mesh.close();
-            site = new Site(anchor, layout);
-            SITES.put(anchor, site);
+    static boolean visible(AABB bounds, Frustum frustum) {
+        // Formation messages already limit the sites to watched chunks. Altitude does not
+        // change that set, and the real camera's far plane can extend well beyond 512 blocks.
+        return frustum.isVisible(bounds);
+    }
+
+    private static boolean prepare(RenderLevelStageEvent event) {
+        if (SITES.isEmpty() || StellarTerminalVisibility.coversWorld()) return false;
+        Vec3 eye = event.getCamera().getPosition();
+        boolean any = false;
+        for (var site : SITES.values()) {
+            site.submitted = false;
+            if (!visible(site.bounds, event.getFrustum())) continue;
+            var center = site.bounds.getCenter();
+            site.view.set(event.getPoseStack().last().pose()).translate(
+                    (float) (center.x - eye.x), (float) (center.y - eye.y), (float) (center.z - eye.z));
+            site.submitted = true;
+            any = true;
         }
-        var offset = layout.anchor();
-        site.view.set(RenderSystem.getModelViewMatrix()).mul(pose.last().pose())
-                .translate(.5f - offset.getX(), .5f - offset.getY(), .5f - offset.getZ());
-        site.projection.set(RenderSystem.getProjectionMatrix());
-        site.submitted = true;
+        if (any) PROJECTION.set(event.getProjectionMatrix());
+        return any;
     }
 
     @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
     public static final class World {
         @SubscribeEvent
         public static void unload(LevelEvent.Unload event) {
-            if (event.getLevel() instanceof ClientLevel level) {
-                SITES.entrySet().removeIf(entry -> {
-                    if (entry.getKey().getLevel() != level) return false;
-                    entry.getValue().mesh.close();
-                    return true;
-                });
-            }
+            if (event.getLevel() == owner) reset();
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void outline(RenderHighlightEvent.Block event) {
+            if (owner != null && owner == Minecraft.getInstance().level
+                    && HelioliftBlockMask.hidden(owner, event.getTarget().getBlockPos())) event.setCanceled(true);
         }
 
         @SubscribeEvent
         public static void render(RenderLevelStageEvent event) {
-            if (SITES.isEmpty() || shader == null) return;
             var stage = event.getStage();
             if (stage != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES
                     && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
-            boolean deferred = BlackHoleIris.update(BlackHoleLensRenderer.upcomingFrameSerial());
-            if (deferred != (stage == RenderLevelStageEvent.Stage.AFTER_LEVEL)) return;
+            if (shader == null || owner == null) return;
             var game = Minecraft.getInstance();
-            boolean visible = false;
-            boolean covered = StellarTerminalVisibility.coversWorld();
-            for (var it = SITES.entrySet().iterator(); it.hasNext();) {
-                var entry = it.next();
-                var anchor = entry.getKey();
-                var site = entry.getValue();
-                if (anchor.getLevel() != game.level || !anchor.mounted() || anchor.layout() != site.mesh.layout) {
-                    site.mesh.close();
-                    it.remove();
-                    continue;
+            if (stage == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+                deferred = null;
+                if (game.level != owner || !prepare(event)) return;
+                // Shader packs own the target until composite. Preserve the original camera matrices.
+                if (BlackHoleIris.update(BlackHoleLensRenderer.upcomingFrameSerial())) {
+                    deferred = game.level;
+                    return;
                 }
-                site.submitted &= !covered && event.getFrustum().isVisible(anchor.getRenderBoundingBox());
-                visible |= site.submitted;
+            } else {
+                var pending = deferred;
+                deferred = null;
+                if (pending == null || pending != game.level || pending != owner) return;
+                game.getMainRenderTarget().bindWrite(false);
             }
-            if (!visible || game.level == null) return;
-            // A pack owns the framebuffer until its composite. Use the matrices captured by the block entity.
-            if (deferred) game.getMainRenderTarget().bindWrite(false);
             try (var ignored = new OrbitMeshState()) {
                 try {
-                    draw(game.level, event.getPartialTick());
+                    float seconds = UiPreferences.configured().reducedMotion() ? 0f :
+                            (Math.floorMod(owner.getGameTime(), 72_000) +
+                                    (ShanhaiClientClock.frozen() ? 0 : event.getPartialTick())) * .05f;
+                    draw(owner, seconds);
                 } finally {
                     VertexBuffer.unbind();
                 }
             } catch (RuntimeException error) {
                 shader = null;
-                release();
-                GTDishanhaiMod.LOGGER.error("Heliolift optics disabled until resource reload", error);
+                freeGraphics();
+                GTDishanhaiMod.LOGGER.error("Heliolift model disabled until resource reload", error);
             }
         }
     }
 
-    private static void draw(ClientLevel level, float partial) {
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(GL_LEQUAL);
-        RenderSystem.depthMask(false);
-        RenderSystem.disableCull();
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-        var settings = UiPreferences.configured();
-        shader.safeGetUniform("HelioPhase").set(HelioliftOptics.phase(level.getGameTime(),
-                ShanhaiClientClock.frozen() ? 0 : partial, settings.reducedMotion()));
-        shader.safeGetUniform("Gain").set(settings.highContrast() ? .4f : 1f);
-        boolean sky = level.dimensionType().hasSkyLight()
-                && level.effects().skyType() == DimensionSpecialEffects.SkyType.NORMAL;
-        shader.safeGetUniform("Daylight").set(HelioliftOptics.daylight(sky, level.getSkyDarken(partial)));
-        var tint = shader.safeGetUniform("Tint");
+    // One shared target serves every site. Losing depth during either preparation or
+    // composition must also restore the masks of stations later in the draw order.
+    private static void failedFrame(ClientLevel level) {
+        if (art.requiresReload()) {
+            shader = null;
+            freeGraphics();
+        } else {
+            HelioliftBlockMask.clear(level);
+            for (var current : SITES.values()) current.hidden = false;
+        }
+    }
+
+    private static void draw(ClientLevel level, float seconds) {
+        // A renderer reset can temporarily drop the old section manager before it drops the world.
+        // Restore the blocks here, then republish against the next live manager.
+        if (HelioliftMaskTransition.terrainSuspended(level)) {
+            HelioliftBlockMask.clear(level);
+            for (var site : SITES.values()) site.hidden = false;
+            return;
+        }
+        if (art == null) art = new HelioliftWorldArt();
         for (Site site : SITES.values()) {
             if (!site.submitted) continue;
             site.submitted = false;
-            switch (site.mesh.layout.tier()) {
-                case STANDARD -> tint.set(1f, .63f, .21f);
-                case AB -> tint.set(.28f, .74f, 1f);
-                case O -> tint.set(.55f, .49f, 1f);
+            if (!site.hidden) {
+                if (!art.prepare()) {
+                    failedFrame(level);
+                    return;
+                }
+                HelioliftBlockMask.set(level, site.anchor, site.layout);
+                site.hidden = true;
             }
-            site.mesh.refresh(level);
-            site.mesh.draw(site.view, site.projection, shader);
+            // The terrain pass ran before this event. Never overlay a still-visible pre-mask VBO.
+            if (!HelioliftMaskTransition.ready(level, site.anchor)) continue;
+            // GT requires every single optical path to be clear. An obstruction invalidates the
+            // structure, even if that part of the station is outside this client's chunk radius.
+            int channels = (1 << site.layout.beams().size()) - 1;
+            if (!art.draw(site.layout, site.view, PROJECTION, seconds, channels, () -> site.drawDock(level, seconds))) {
+                failedFrame(level);
+                return;
+            }
         }
     }
 }

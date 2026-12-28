@@ -3,17 +3,51 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAccount.Mode;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Control;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.*;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.*;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class HelioliftPlanServiceTest {
+public class HelioliftPlanServiceTest {
+    /** A checked initial O-station projection for the commissioning client and wire tests. */
+    public static View initial(Target target, long frame, boolean unified) {
+        var price = HelioliftTariff.of(Tier.O);
+        var balances = new HashMap<String, Long>();
+        for (var supply : LiftSupply.values()) balances.put(supply.getId(), 0L);
+        var machine = new HelioliftMachineState(target, target.generation(), frame, 30, 0, 0, false, balances,
+                HelioliftMachineStateTest.ports(Tier.O), null, unified ? 0 : -1);
+        var view = new View("sol", Math.max(7, target.generation()), Tier.O, 0, price.getSlots(), price.getQuota(), false, "PAUSED", -1,
+                Map.of(), List.of(), Collections.nCopies(price.getSlots(), 0), List.of(), "", 0, machine);
+        machine.validate(view);
+        return view;
+    }
+
+    @Test void legacyOperatorSwitchDoesNotDisableAnOwnersUnifiedStationOrEnableCommissionAsAPlanEdit() {
+        var ledger = new HelioliftLedger(UUID.randomUUID());
+        ledger.enabled = true;
+        assertTrue(ledger.issue("sol", "alpha", "O"));
+        var star = ledger.get("sol");
+        var site = new HelioliftSite(HelioliftRegistryTest.WORLD, HelioliftRegistryTest.CENTER, Tier.O, true);
+        var owner = UUID.randomUUID();
+        assertTrue(ledger.bind(star, 0, site, owner));
+        ledger.enabled = false;
+        var before = ledger.save();
+        assertFalse(apply(ledger, star, owner, star.revision, COMMISSION, -1, null));
+        assertFalse(apply(ledger, star, UUID.randomUUID(), star.revision, EXPORT_ON, -1, null));
+        assertEquals(before, ledger.save());
+        assertTrue(apply(ledger, star, owner, star.revision, EXPORT_ON, -1, null));
+        assertTrue(star.station.export);
+    }
+
     private static Plan plan(String key, int mask) {
         return new Plan(key, List.of(new Order(key, List.of(new Group(1, mask)), Policy.BATCHES, 0, 1)));
     }

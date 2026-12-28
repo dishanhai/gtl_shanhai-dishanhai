@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "gt_shanhai:heliolift_controller_standard",
+    "gt_shanhai:heliolift_controller_ab",
+    "gt_shanhai:heliolift_controller_o"
+  ]
+}

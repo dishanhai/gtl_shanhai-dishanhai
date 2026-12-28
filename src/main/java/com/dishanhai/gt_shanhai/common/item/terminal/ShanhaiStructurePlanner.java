@@ -16,8 +16,10 @@ import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerPattern;
 import com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalOrientation;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftConstruction;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftHatches;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.pattern.TraceabilityPredicate;
 import com.gregtechceu.gtceu.api.pattern.predicates.SimplePredicate;
@@ -101,16 +103,18 @@ public final class ShanhaiStructurePlanner {
     /** A non-null snapshot comes from the batched builder's successful site checks, before ordering. */
     public static ShanhaiStructurePlan scanHeliolift(HelioliftControllerMachine machine, BitSet existing) {
         var level = (ServerLevel) machine.getLevel();
-        var layout = machine.layout();
+        var layout = machine.constructionLayout();
         var entries = helioliftEntries(layout, machine.getPos(), existing,
-                (pos, reason) -> readHeliolift(level, pos, reason), index -> HelioliftBlocks.state(layout, index));
+                (pos, reason) -> readHeliolift(level, pos, reason), index -> HelioliftBlocks.state(layout, index),
+                List.of(HelioliftHatches.blocks()));
         return new ShanhaiStructurePlan(GlobalPos.of(level.dimension(), machine.getPos()),
                 machine.getDefinition().getId().toString(), false, 1, entries);
     }
 
     static List<ShanhaiStructurePlan.Entry> helioliftEntries(HelioliftLayout layout, BlockPos host, BitSet existing,
                                                             BiFunction<BlockPos, String, BlockState> read,
-                                                            IntFunction<BlockState> expectedState) {
+                                                            IntFunction<BlockState> expectedState,
+                                                            List<Block> hatches) {
         var center = host.subtract(layout.controller());
         var entries = new ArrayList<ShanhaiStructurePlan.Entry>();
         var materials = new IdentityHashMap<Block, ItemStack>();
@@ -118,6 +122,7 @@ public final class ShanhaiStructurePlanner {
         for (var beam : layout.beams()) {
             requireClear(center, beam.path(), read, "gt_shanhai.heliolift.command.reason.path");
         }
+        requireClear(center, HelioliftConstruction.reservedBays(layout), read, "gt_shanhai.heliolift.command.reason.occupied");
         // Show the local wall and deck before the report's line limit. Orders retain the builder's indices.
         int count = layout.buildSize();
         int first = existing == null ? layout.size() : 0;
@@ -126,17 +131,27 @@ public final class ShanhaiStructurePlanner {
             var pos = center.offset(layout.x(i), layout.y(i), layout.z(i));
             var current = read.apply(pos, "gt_shanhai.heliolift.command.reason.occupied");
             var expected = expectedState.apply(i);
-            if (current == expected) continue;
+            boolean socket = layout.hatch(i);
+            boolean installed = socket && hatches.contains(current.getBlock());
+            boolean matched = current == expected || installed;
+            if (matched && (!socket || existing != null)) continue;
             // The normal lens at the pole is promoted in place after structural verification.
             if (i == layout.anchorIndex() && current == expected.getBlock().defaultBlockState()) continue;
-            var kind = current.isAir() ? ShanhaiStructurePlan.Kind.PLACE : ShanhaiStructurePlan.Kind.BLOCKED;
+            var kind = matched ? ShanhaiStructurePlan.Kind.CHAMBER_HINT
+                    : current.isAir() ? ShanhaiStructurePlan.Kind.PLACE : ShanhaiStructurePlan.Kind.BLOCKED;
             if (existing != null && (existing.get(i) || kind == ShanhaiStructurePlan.Kind.BLOCKED)) {
                 throw new CommandRuntimeException(Component.translatable("gt_shanhai.heliolift.command.reason.changed")
                         .append(" ").append(pos.toShortString()));
             }
             var wanted = materials.computeIfAbsent(expected.getBlock(), ItemStack::new);
-            entries.add(new ShanhaiStructurePlan.Entry(pos, kind, wanted, expected, ItemStack.EMPTY, current,
-                    existing == null ? List.of(wanted) : List.of(), false, false));
+            List<ItemStack> candidates = existing == null ? List.of(wanted) : List.of();
+            if (socket && existing == null) {
+                candidates = new ArrayList<>(candidates);
+                for (var block : hatches) candidates.add(materials.computeIfAbsent(block, ItemStack::new));
+            }
+            entries.add(new ShanhaiStructurePlan.Entry(pos, kind, wanted, expected,
+                    matched ? materials.computeIfAbsent(current.getBlock(), ItemStack::new) : ItemStack.EMPTY, current,
+                    candidates, socket, matched));
         }
         return entries;
     }
@@ -145,7 +160,8 @@ public final class ShanhaiStructurePlanner {
                                      BiFunction<BlockPos, String, BlockState> read, String reason) {
         for (var offset : offsets) {
             var pos = center.offset(offset);
-            if (!read.apply(pos, reason).isAir())
+            var state = read.apply(pos, reason);
+            if (!state.isAir() || !state.getFluidState().isEmpty())
                 throw new CommandRuntimeException(Component.translatable(reason).append(" ").append(pos.toShortString()));
         }
     }

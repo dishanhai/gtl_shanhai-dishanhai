@@ -31,7 +31,7 @@ internal class HelioliftDispatch private constructor(
     private val reserved = HashMap(state.outputs)
     private val stock = hashMapOf<String, Long>()
     private val registered = hashMapOf<String, Boolean>()
-    private val unit = power(tier)
+    private val unit = HelioliftEnergy.perSlot(tier, station.site.unified)
     private var paidLimit = 0
     private var computeLimit = 0
     private var slots = 0
@@ -111,6 +111,7 @@ internal class HelioliftDispatch private constructor(
             bill.forEach { (id, n) -> add(state.inputs, id, -n) }
             state.totals.packs += (bill[STABILIZER] ?: 0L).toInt()
         }
+        state.totals.pay(slots, station.site.unified)
         selected.forEach(state::advance)
         state.cursor = next
         if (state.active() == 0 && (state.mode() == Mode.DRAIN || !state.canResume(account))) {

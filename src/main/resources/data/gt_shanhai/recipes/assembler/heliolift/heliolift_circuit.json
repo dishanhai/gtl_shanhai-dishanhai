@@ -1,0 +1,27 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 13 },
+  "duration": 80,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:niobium_titanium_plate"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:copper_plate"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:starmetal_foil"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:cosmicneutronium_spring"}}},
+      {"content":{"type":"gtceu:circuit","configuration":6},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":32,"ingredient":{"item":"gt_shanhai:heliolift_circuit"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/heliolift/heliolift_circuit",
+    "defaultEnabled": true
+  }]
+}
