@@ -37,6 +37,7 @@ object PersonnelClient {
     private var waitingForWelcome = false
     private var entryPending = true
     private var requestedOpen = false
+
     private var safeTicks = 0
     private var refreshes = 0
     private var pendingSoundAt = 0L
@@ -45,6 +46,10 @@ object PersonnelClient {
     private val seenHonors = mutableSetOf<String>()
     internal data class OnboardingRequest(val action: String, val sentAt: Long)
     private var onboardingRequest: OnboardingRequest? = null
+
+    /** Let time-limited HUD presentations wait for the login screen decision. */
+    internal fun entryScreenPending(connection: Connection): Boolean =
+        (entryPending || requestedOpen) && PersonnelNetwork.supported(connection)
 
     internal fun pendingOnboarding(): OnboardingRequest? =
         onboardingRequest?.takeIf { Util.getMillis() - it.sentAt <= ONBOARDING_TIMEOUT }

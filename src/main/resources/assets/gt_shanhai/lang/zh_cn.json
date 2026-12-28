@@ -13390,5 +13390,12 @@
   "gt_shanhai.millennium.ui.research.details": "查看详情",
   "gt_shanhai.millennium.ui.research.tuning": "调整方案",
   "gt_shanhai.millennium.hazard.lethal": "星核致死区 · 创造模式",
-  "gt_shanhai.millennium.hazard.lethal_near": "距星心不足 %1$s 格会立即死亡。请向外撤离。"
+  "gt_shanhai.millennium.hazard.lethal_near": "距星心不足 %1$s 格会立即死亡。请向外撤离。",
+  "gt_shanhai.new_year.eve.date": "2026　·　跨年夜",
+  "gt_shanhai.new_year.eve.title": "请你看场烟花",
+  "gt_shanhai.new_year.eve.message": "能和你一起跨年，真好。",
+  "gt_shanhai.new_year.day.date": "2027　·　元旦",
+  "gt_shanhai.new_year.day.title": "新年快乐",
+  "gt_shanhai.new_year.day.message": "愿你这一年，常有好消息，\n也有人听你慢慢讲。",
+  "gt_shanhai.new_year.sound": "远处的礼炮声"
 }

@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.common.culture;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.culture.CultureClient;
+import com.dishanhai.gt_shanhai.client.culture.NewYearClient;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.Connection;
@@ -34,9 +35,19 @@ public final class CultureNetwork {
             ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "culture"), () -> VERSION,
             NetworkRegistry.acceptMissingOr(VERSION), NetworkRegistry.acceptMissingOr(VERSION));
 
+    // A peer that only understands the original history channel must never receive a new discriminator.
+    private static final SimpleChannel NEW_YEAR = NetworkRegistry.newSimpleChannel(
+            ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "new_year_2027"), () -> VERSION,
+            NetworkRegistry.acceptMissingOr(VERSION), NetworkRegistry.acceptMissingOr(VERSION));
+
     private CultureNetwork() {}
 
     public static void init() {
+        NEW_YEAR.messageBuilder(Season.class, 0, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Season::write).decoder(Season::read)
+                .consumerMainThread((message, context) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                        NewYearClient.receive(context.get().getNetworkManager(), message.window, message.remaining)))
+                .add();
         CHANNEL.messageBuilder(Request.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder((message, buffer) -> {}).decoder(buffer -> new Request())
                 .consumerMainThread((message, context) -> onRequest(context.get().getSender())).add();
@@ -78,6 +89,29 @@ public final class CultureNetwork {
     private static void send(ServerPlayer player, Update update) {
         if (supported(player.connection.connection)) {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), update);
+        }
+    }
+
+    static void season(ServerPlayer player, NewYearWindow window, long remaining) {
+        if (NEW_YEAR.isRemotePresent(player.connection.connection)) {
+            NEW_YEAR.send(PacketDistributor.PLAYER.with(() -> player), new Season(window, remaining));
+        }
+    }
+
+    private record Season(NewYearWindow window, long remaining) {
+        void write(FriendlyByteBuf buffer) {
+            buffer.writeEnum(window);
+            buffer.writeVarLong(remaining);
+        }
+
+        static Season read(FriendlyByteBuf buffer) {
+            int id = buffer.readVarInt();
+            long remaining = buffer.readVarLong();
+            var windows = NewYearWindow.values();
+            if (id < 0 || id >= windows.length || remaining < 0 || remaining > 5L * 86_400_000 ||
+                    (windows[id] == NewYearWindow.CLOSED) != (remaining == 0) || buffer.isReadable())
+                throw new DecoderException("Invalid New Year window");
+            return new Season(windows[id], remaining);
         }
     }
 

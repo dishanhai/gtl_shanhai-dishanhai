@@ -444,6 +444,10 @@
   "personnel.honor_received": {"sounds": ["gt_shanhai:personnel/honor_received"]},
   "personnel.honor_replay": {"sounds": ["gt_shanhai:personnel/honor_replay"]},
   "personnel.report_chapter": {"sounds": ["gt_shanhai:personnel/report_chapter"]},
+  "culture.new_year": {
+    "subtitle": "gt_shanhai.new_year.sound",
+    "sounds": ["gt_shanhai:culture/new_year"]
+  },
   "culture.care": {
     "subtitle": "gt_shanhai.culture.subtitle.care",
     "sounds": ["gt_shanhai:culture/care"]

@@ -13390,5 +13390,12 @@
   "gt_shanhai.millennium.ui.research.details": "Details",
   "gt_shanhai.millennium.ui.research.tuning": "Tune core",
   "gt_shanhai.millennium.hazard.lethal": "Lethal core · Creative mode",
-  "gt_shanhai.millennium.hazard.lethal_near": "Stay at least %1$s blocks from the center. Moving closer is fatal."
+  "gt_shanhai.millennium.hazard.lethal_near": "Stay at least %1$s blocks from the center. Moving closer is fatal.",
+  "gt_shanhai.new_year.eve.date": "2026   ·   New Year's Eve",
+  "gt_shanhai.new_year.eve.title": "Fireworks for you",
+  "gt_shanhai.new_year.eve.message": "I'm glad we get to see the\nnew year in together.",
+  "gt_shanhai.new_year.day.date": "2027   ·   New Year's Day",
+  "gt_shanhai.new_year.day.title": "Happy New Year",
+  "gt_shanhai.new_year.day.message": "Here's to good news, and\nsomeone who'll listen to it all.",
+  "gt_shanhai.new_year.sound": "Distant fireworks"
 }

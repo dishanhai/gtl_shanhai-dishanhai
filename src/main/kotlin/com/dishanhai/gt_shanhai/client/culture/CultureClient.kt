@@ -264,6 +264,7 @@ object CultureClient {
                 ?: "gt_shanhai.culture.ui.session_rest" else "gt_shanhai.personnel.care.rest"
             localNote(key, "rest", "care")
         }
+        if (NewYearClient.tick(client, shown?.finished != false && !reserveTerminal)) return
         if (reserveTerminal || clock < next || shown?.finished == false ||
             client.overlay != null || client.options.hideGui || queue.isEmpty() ||
             client.screen is SkeletonOpeningScreen) return
@@ -299,6 +300,7 @@ object CultureClient {
             val g = event.guiGraphics
             renderCue(g)
             renderToast(g, worldHud = true)
+            NewYearClient.render(g)
         } else {
             fullscreenCue = null
         }
@@ -351,6 +353,7 @@ object CultureClient {
     @JvmStatic @SubscribeEvent
     fun key(event: InputEvent.Key) {
         if (event.action != GLFW.GLFW_PRESS) return
+        if (event.key == GLFW.GLFW_KEY_BACKSPACE && Minecraft.getInstance().screen == null) NewYearClient.dismiss()
         input = clock
         if (Minecraft.getInstance().screen == null) EasterEggClient.dispatch(Event.KEY, event.key.toString())
     }
@@ -412,6 +415,7 @@ object CultureClient {
 
     @JvmStatic @SubscribeEvent
     fun logout(event: ClientPlayerNetworkEvent.LoggingOut) {
+        NewYearClient.reset()
         shown?.dismissed = true
         shown = null
         fullscreenCue = null
