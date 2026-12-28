@@ -16,9 +16,10 @@ import api
 CST = timezone(timedelta(hours=8))
 TIERS = {"MAX赞助": "max", "超级赞助": "super", "高级赞助": "advanced", "请我来杯奶茶": "tea"}
 FLAGS = {"confirmed", "anonymous", "useNickname", "showAmount", "showDates", "showTier", "showEffects"}
-# Name display is the only default. Amount, dates, tier and effect are separate
-# consent fields and must be explicitly enabled for each sponsor.
-DEFAULT_FIELDS = dict(showAmount=False, showDates=False, showTier=False, showEffects=False)
+
+
+class UnexplainedEmpty(ValueError):
+    """An empty result without sufficient evidence for withdrawing the roster."""
 
 
 def display(value):
@@ -46,18 +47,20 @@ def exclusions(key, strict):
 
 
 def display_rules(strict=False):
-    # An explicit overrides envelope distinguishes an empty exception list from
-    # the original emergency withdrawal {}. Never broaden an existing allowlist.
+    # Both formats are opt-in. Only a literal {} is an unconditional withdrawal.
     consents = json.loads(os.environ["AFDIAN_CONSENTS"], object_pairs_hook=unique_object)
     if not isinstance(consents, dict):
         raise ValueError("invalid consent list")
-    default_visible = "overrides" in consents
-    if default_visible:
+    if "overrides" in consents:
         if consents.keys() != {"overrides"} or not isinstance(consents["overrides"], dict):
             raise ValueError("invalid display overrides")
         consents = consents["overrides"]
-    excluded = exclusions("AFDIAN_EXCLUDE_IDS", strict or default_visible) if default_visible or consents else set()
+        if not consents:
+            raise UnexplainedEmpty()
+        strict = True
+    excluded = exclusions("AFDIAN_EXCLUDE_IDS", strict) if consents else set()
     approved = {}
+    unconfirmed = False
     for uid, policy in consents.items():
         if (not uid or uid != uid.strip() or "," in uid or not isinstance(policy, dict)
                 or policy.keys() - FLAGS - {"displayName"}
@@ -65,22 +68,21 @@ def display_rules(strict=False):
             raise ValueError("invalid consent")
         if "displayName" in policy and not display(policy["displayName"]):
             raise ValueError("empty alias")
-        if uid in excluded or not policy.get("confirmed", default_visible) or policy.get("anonymous"):
-            excluded.add(uid)
+        if uid in excluded or policy.get("anonymous") or policy.get("confirmed") is False:
+            continue
+        if policy.get("confirmed") is not True:
+            unconfirmed = True
             continue
         if "displayName" in policy and policy.get("useNickname"):
             raise ValueError("ambiguous name choice")
-        if default_visible:
-            if policy.get("useNickname") is False and "displayName" not in policy:
-                excluded.add(uid)
-                continue
-            policy = DEFAULT_FIELDS | policy
-            if not policy["showTier"]:
-                policy["showEffects"] = False
-        elif strict and "displayName" not in policy and not policy.get("useNickname"):
+        if "displayName" not in policy and not policy.get("useNickname"):
             raise ValueError("unconfirmed nickname")
+        if not policy.get("showTier"):
+            policy["showEffects"] = False
         approved[uid] = policy
-    return approved, excluded, default_visible
+    if not approved and unconfirmed:
+        raise UnexplainedEmpty()
+    return approved, strict
 
 
 def plan_ids():
@@ -114,7 +116,17 @@ def tier_for(order, plans):
         return "custom"
     if not isinstance(pid, str):
         raise ValueError("invalid plan")
-    name = display(order.get("plan_name") or plans.get(pid, ""))
+    if order.get("plan_name"):
+        name = display(order["plan_name"])
+    else:
+        # An order label is authoritative. A fallback needs one unambiguous
+        # catalog label and evidence from this account, regardless of page order.
+        labels = plans.get(pid, {})
+        if len(labels) != 1:
+            return "unknown"
+        name, owners = next(iter(labels.items()))
+        if order["user_id"] not in owners:
+            return "unknown"
     if not name:
         return "unknown"
     return TIERS.get(name, {"label": name})
@@ -125,15 +137,16 @@ def credits(orders, sponsors, approved, allowed_plans=None, excluded_orders=froz
     users = {}
     plans = {}
     for sponsor in sponsors:
-        users[sponsor["user"]["user_id"]] = sponsor
+        uid = sponsor["user"]["user_id"]
+        users[uid] = sponsor
         for plan in [*sponsor.get("sponsor_plans", []), sponsor.get("current_plan") or {}]:
             if plan.get("plan_id") and plan.get("name"):
-                plans[plan["plan_id"]] = plan["name"]
+                labels = plans.setdefault(plan["plan_id"], {})
+                labels.setdefault(display(plan["name"]), set()).add(uid)
 
     groups = {}
+    accounts_with_excluded_payments = set()
     for order in orders:
-        if order["out_trade_no"] in excluded_orders:
-            continue
         if str(order["status"]) != "2" or str(order["product_type"]) != "0":
             continue
         uid = order["user_id"]
@@ -144,7 +157,19 @@ def credits(orders, sponsors, approved, allowed_plans=None, excluded_orders=froz
         amount = paid_fen(order["total_amount"])
         if not amount:
             continue
+        if order["out_trade_no"] in excluded_orders:
+            accounts_with_excluded_payments.add(uid)
+            continue
+        # An explicit order label can contradict a catalog entry, but it
+        # must never become a fallback label for a different order.
+        if order.get("plan_name") and order["plan_id"] in plans:
+            plans[order["plan_id"]].setdefault(display(order["plan_name"]), set())
         groups.setdefault(uid, []).append((order, amount))
+
+    # Pages starts in a fresh directory. Guard before encoding even when no
+    # previous file exists. Each approved account needs an in-scope exclusion.
+    if not groups and accounts_with_excluded_payments != approved.keys():
+        raise UnexplainedEmpty()
 
     result = []
     for uid, payments in groups.items():
@@ -215,7 +240,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="write one snapshot and exit")
     mode.add_argument("--check", action="store_true", help="reconcile in memory once without writing a file")
-    parser.add_argument("--pages", action="store_true", help="require explicit project, exclusions and name choices")
+    parser.add_argument("--pages", action="store_true", help="require explicit project and exclusions")
     args = parser.parse_args()
     user_id = os.environ.get("AFDIAN_USER_ID", "").strip()
     token = os.environ.get("AFDIAN_TOKEN", "").strip()
@@ -226,31 +251,26 @@ def main():
     while True:
         stage = "consent configuration"
         try:
-            approved, hidden, default_visible = display_rules(args.pages)
+            approved, require_scope = display_rules(args.pages)
             rows = []
-            if default_visible or approved:
+            if approved:
                 stage = "project scope and exclusions"
                 allowed = plan_ids()
-                if (args.pages or default_visible) and allowed is None:
+                if require_scope and allowed is None:
                     raise ValueError("missing project scope")
-                excluded = exclusions("AFDIAN_EXCLUDE_ORDERS", args.pages or default_visible)
+                excluded = exclusions("AFDIAN_EXCLUDE_ORDERS", require_scope)
                 stage = "Afdian credentials or pagination"
                 orders, sponsors = api.fetch_all(user_id, token)
                 stage = "order reconciliation"
-                if default_visible:
-                    for order in orders:
-                        uid = order["user_id"]
-                        if uid not in hidden:
-                            approved.setdefault(uid, DEFAULT_FIELDS)
                 rows = credits(orders, sponsors, approved, allowed, excluded)
             stage = "snapshot encoding"
             body = snapshot_bytes(rows)
             if args.check:
-                if default_visible and not rows:
-                    print("API checked. No visible eligible orders. No file written.")
-                elif not approved:
+                if not approved:
                     print("Empty consent set. No API query. Credentials not verified.")
-                elif not default_visible and len(rows) < len(approved):
+                elif not rows:
+                    print("All eligible orders explicitly excluded. No file written.")
+                elif len(rows) < len(approved):
                     print("Some approvals have no eligible orders. Verify scope, refunds and account IDs privately.")
                     return 1
                 else:
@@ -261,6 +281,8 @@ def main():
             print("Snapshot written locally", flush=True)
         except Exception as error:
             # Do not print responses, exceptions with request data, or private fields.
+            if isinstance(error, UnexplainedEmpty):
+                stage = "empty result (no confirmed entries or no eligible orders)"
             print(f"Sync failed at {stage} ({type(error).__name__}), snapshot unchanged", file=sys.stderr)
             if args.once or args.check:
                 return 1
