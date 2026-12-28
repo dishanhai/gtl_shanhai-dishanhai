@@ -1,0 +1,27 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 8 },
+  "duration": 400,
+  "tickInputs": { "eu": [{ "content": 491520 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:integrated_ore_processor"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:uv_machine_hull"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:uv_electric_motor"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uv_electric_pump"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uv_conveyor_module"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"tag":"gtceu:circuits/uv"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":1152,"value":[{"fluid":"gtceu:soldering_alloy"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:cascade_ore_processor"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/ore_line/cascade_ore_processor",
+    "defaultEnabled": true
+  }]
+}

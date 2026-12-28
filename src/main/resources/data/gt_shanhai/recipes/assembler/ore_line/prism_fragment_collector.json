@@ -1,0 +1,27 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 8 },
+  "duration": 400,
+  "tickInputs": { "eu": [{ "content": 491520 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:gantry_fragment_collector"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:uv_machine_hull"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:uv_field_generator"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uv_sensor"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uv_robot_arm"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"tag":"gtceu:circuits/uv"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":1152,"value":[{"fluid":"gtceu:soldering_alloy"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:prism_fragment_collector"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/ore_line/prism_fragment_collector",
+    "defaultEnabled": true
+  }]
+}

@@ -23,6 +23,10 @@ public final class OreLineMachines {
                 "block/multiblock/large_miner", 4, true);
         register("compact_ore_processor", GTLRecipeTypes.INTEGRATED_ORE_PROCESSOR,
                 "block/machines/ore_washer", 16, false);
+        UvOreLineMachine.register("prism_fragment_collector", GTLRecipeTypes.FRAGMENT_WORLD_COLLECTION,
+                "block/multiblock/large_miner", UvOreProfile.PRISM);
+        UvOreLineMachine.register("cascade_ore_processor", GTLRecipeTypes.INTEGRATED_ORE_PROCESSOR,
+                "block/machines/ore_washer", UvOreProfile.CASCADE);
     }
 
     private static void register(String id, GTRecipeType recipes, String overlay, int parallel, boolean fluidOutput) {
