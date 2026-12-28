@@ -1,4 +1,12 @@
 {
+  "block.gt_shanhai.gantry_fragment_collector": "弦环·碎片世界采集机",
+  "block.gt_shanhai.compact_ore_processor": "轴流·集成矿石处理机",
+  "gt_shanhai.machine.gantry_fragment_collector.process": "空岛采矿时，放入世界碎片并按配方设置电路。",
+  "gt_shanhai.machine.gantry_fragment_collector.routing": "将粗矿分拣至轴流处理机，另行收集副产物。",
+  "gt_shanhai.machine.compact_ore_processor.process": "按集成矿石处理配方加工粗矿与矿石。",
+  "gt_shanhai.machine.compact_ore_processor.routing": "粗矿可用电路 1 干选，电路 2、3 按配方接入蒸馏水。",
+  "gt_shanhai.machine.ore_line.limits": "基础并行上限 %1$s，最高 HV（%2$s EU/t）。",
+  "gt_shanhai.machine.ore_line.ports": "仅限 GT 仓室，最高 UV。至少保留 9 个洁净不锈钢机械方块。",
   "gt_shanhai.production.open": "生产计划 · P",
   "gt_shanhai.production.title": "生产计划",
   "gt_shanhai.production.modeWarning": "切换模式将取消所选配方与目标，在途批次仍会完成。",

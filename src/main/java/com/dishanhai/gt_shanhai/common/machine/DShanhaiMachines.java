@@ -235,6 +235,7 @@ public class DShanhaiMachines {
 
     public static void init() {
         STEAM_GENERATOR = com.dishanhai.gt_shanhai.common.machine.steam.ShanhaiSteamGeneratorMachine.register();
+        com.dishanhai.gt_shanhai.common.machine.oreline.OreLineMachines.register();
         AE_STEAM_BINDER_BLOCK = com.dishanhai.gt_shanhai.common.machine.steam.ShanhaiAeSteamBinderMachine.register();
         NYARLATHOTEPS_TENTACLE_PREVIEW = com.dishanhai.gt_shanhai.common.machine.preview.ShanhaiNyarlathotepPreviewMachine.register();
         NYARLATHOTEPS_ECHO = com.dishanhai.gt_shanhai.common.machine.preview.ShanhaiNyarlathotepEchoMachine.register();

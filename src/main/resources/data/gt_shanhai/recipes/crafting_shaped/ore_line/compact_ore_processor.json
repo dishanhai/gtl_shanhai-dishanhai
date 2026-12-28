@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["PIP", "MCW", "FHF"],
+  "key": {
+    "P": {"item": "gtceu:hv_electric_pump"},
+    "I": {"tag": "gtceu:circuits/hv"},
+    "M": {"item": "gtceu:hv_macerator"},
+    "C": {"item": "gtceu:hv_centrifuge"},
+    "W": {"item": "gtceu:hv_ore_washer"},
+    "F": {"item": "gtceu:filter_casing"},
+    "H": {"item": "gtceu:hv_machine_hull"}
+  },
+  "result": {"item": "gt_shanhai:compact_ore_processor", "count": 1}
+}

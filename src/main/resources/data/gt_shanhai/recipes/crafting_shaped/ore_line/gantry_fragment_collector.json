@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["PIP", "MCM", "GHG"],
+  "key": {
+    "P": {"item": "gtceu:hv_electric_piston"},
+    "I": {"tag": "gtceu:circuits/hv"},
+    "M": {"item": "gtceu:hv_electric_motor"},
+    "C": {"item": "gtceu:ulv_fragment_world_collection_machine"},
+    "G": {"item": "gtceu:steel_gearbox"},
+    "H": {"item": "gtceu:hv_machine_hull"}
+  },
+  "result": {"item": "gt_shanhai:gantry_fragment_collector", "count": 1}
+}

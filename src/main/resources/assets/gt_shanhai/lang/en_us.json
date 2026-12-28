@@ -1,4 +1,12 @@
 {
+  "block.gt_shanhai.gantry_fragment_collector": "Arc Ring Fragment World Collector",
+  "block.gt_shanhai.compact_ore_processor": "Axial Integrated Ore Processor",
+  "gt_shanhai.machine.gantry_fragment_collector.process": "For Skyblock mining, insert a world fragment and set the recipe circuit.",
+  "gt_shanhai.machine.gantry_fragment_collector.routing": "Route raw ores to the Axial Processor. Collect byproducts separately.",
+  "gt_shanhai.machine.compact_ore_processor.process": "Processes raw ores and ores using integrated ore processing recipes.",
+  "gt_shanhai.machine.compact_ore_processor.routing": "Circuit 1 runs dry. Supply distilled water for raw ore recipes 2 and 3.",
+  "gt_shanhai.machine.ore_line.limits": "Up to %1$s parallel operations at HV (%2$s EU/t max).",
+  "gt_shanhai.machine.ore_line.ports": "GT ports up to UV only. Keep at least 9 clean stainless steel casings.",
   "gt_shanhai.production.open": "Production · P",
   "gt_shanhai.production.title": "Production Plan",
   "gt_shanhai.production.modeWarning": "Switching modes clears the recipe and target. The current batch will finish.",
