@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.asteria;
 import com.dishanhai.gt_shanhai.common.machine.ParallelPowerBudget;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.google.gson.JsonParser;
+import net.minecraft.nbt.CompoundTag;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,51 @@ class AsteriaResearchTest {
         AsteriaResearch.save(first,0x4000);
         assertEquals(0x4000,AsteriaResearch.load(first.copy()));
         assertFalse(AsteriaResearch.available(AsteriaResearch.load(first),156,0));
+    }
+
+    @Test void opaqueResearchSurvivesResavesWithoutUnlockingOrSharingMutableTags() {
+        String key = "AsteriaResearch";
+        var state = new AsteriaResearch.State();
+        var numeric = new CompoundTag();
+        numeric.putLong(key, 31L);
+        var text = new CompoundTag();
+        text.putString(key, "31");
+        var nested = new CompoundTag();
+        nested.putInt("future", 31);
+        var compound = new CompoundTag();
+        compound.put(key, nested);
+        for (var source : new CompoundTag[]{numeric, text, compound}) {
+            var expected = source.copy();
+            state.load(source);
+            source.getCompound(key).putInt("future", 99);
+            assertEquals(-1, state.mask());
+            assertFalse(state.unlock(Long.MAX_VALUE, 0));
+            var first = new CompoundTag();
+            state.save(first);
+            assertEquals(expected, first);
+            first.getCompound(key).putInt("future", 100);
+            var second = new CompoundTag();
+            state.save(second);
+            assertEquals(expected, second);
+        }
+
+        var future = new CompoundTag();
+        future.putInt(key, 0x4000);
+        state.load(future);
+        assertFalse(state.unlock(Long.MAX_VALUE, 0));
+        var saved = new CompoundTag();
+        state.save(saved);
+        assertEquals(future, saved);
+        state.load(compound);
+        state.load(new CompoundTag());
+        assertEquals(0, state.mask());
+        assertFalse(state.unlock(11, 0));
+        assertTrue(state.unlock(12, 0));
+        assertFalse(state.unlock(24, 0));
+        state.save(saved);
+        assertEquals(1, saved.getInt(key));
+        state.load(saved);
+        assertEquals(0, AsteriaResearch.points(12, state.mask()));
     }
 
     @Test void actualAdmissionStillFitsInputsPowerAndOutputsThenChargesOnlyExternalBoost() {

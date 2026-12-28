@@ -746,7 +746,7 @@ internal class ConsoleFrame(private val s: MiningConsole, private val l: Console
                 Minecraft.getInstance().narrator.sayNow(title(i).copy().append(" · ").append(state))
             }
             text(Box(b.x+5,b.y+3,b.width-10,14),title(i),9,ink,bold=true)
-            text(Box(b.x+5,b.y+18,b.width-10,11),literal("${n.cost()} · ").append(state),8,if(learned)GREEN else if(ready)GOLD else muted)
+            text(Box(b.x+5,b.y+18,b.width-10,11),literal("${nodes[i].cost()} · ").append(state),8,if(learned)GREEN else if(ready)GOLD else muted)
             if(b.contains(mx,my))tip=title(i).copy().append(" · ").append(state)
         }
 

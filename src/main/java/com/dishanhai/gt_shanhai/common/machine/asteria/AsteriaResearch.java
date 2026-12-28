@@ -24,7 +24,32 @@ public final class AsteriaResearch {
 
     private static final String SAVE_KEY = "AsteriaResearch";
 
-    // Not present in legacy saves. A present but malformed tag must not reset the bank to unspent.
+    /** Keep an unrecognized wire type opaque and disabled until a compatible reader loads it. */
+    static final class State {
+        private int mask;
+        private Tag opaque;
+
+        void load(CompoundTag tag) {
+            mask = AsteriaResearch.load(tag);
+            Tag original = tag.get(SAVE_KEY);
+            opaque = original != null && !tag.contains(SAVE_KEY, Tag.TAG_INT) ? original.copy() : null;
+        }
+
+        void save(CompoundTag tag) {
+            if (opaque != null) tag.put(SAVE_KEY, opaque.copy());
+            else AsteriaResearch.save(tag, mask);
+        }
+
+        int mask() { return mask; }
+
+        boolean unlock(long delivered, int node) {
+            if (!available(mask, delivered, node)) return false;
+            mask |= 1 << node;
+            return true;
+        }
+    }
+
+    // Integer projection for gameplay only. Persist the full State to retain opaque tags.
     static int load(CompoundTag tag) {
         if (!tag.contains(SAVE_KEY)) return 0;
         return tag.contains(SAVE_KEY, Tag.TAG_INT) ? tag.getInt(SAVE_KEY) : -1;

@@ -54,7 +54,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
     @Persisted private long lastCompletionTick = -1;
     @Persisted private CompoundTag deliveries = new CompoundTag();
     private final AsteriaSurvey survey = new AsteriaSurvey();
-    private int research;
+    private final AsteriaResearch.State research = new AsteriaResearch.State();
     private AsteriaLedger ledger = new AsteriaLedger();
     private AsteriaBatches.Quote quote = AsteriaBatches.Quote.unavailable("", "unknown");
     private int pendingRebuilds;
@@ -76,7 +76,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
         if (forDrop) return;
         tag.put("AsteriaProduction", ledger.save());
         tag.put("AsteriaSurvey", survey.save());
-        AsteriaResearch.save(tag, research);
+        research.save(tag);
     }
 
     @Override
@@ -85,7 +85,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
         ledger = tag.contains("AsteriaProduction") ? AsteriaLedger.load(tag.getCompound("AsteriaProduction"))
                 : new AsteriaLedger();
         survey.load(tag.getCompound("AsteriaSurvey"));
-        research = AsteriaResearch.load(tag);
+        research.load(tag);
         quote = AsteriaBatches.Quote.unavailable(ledger.plan().recipe(), "unknown");
     }
 
@@ -235,14 +235,14 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
 
     int researchMask() {
         // Fail closed on an unknown future mask. Retain the raw value for a later reader.
-        return AsteriaResearch.points(deliveredBatches(), research) < 0 ? -1 : research;
+        int mask = research.mask();
+        return AsteriaResearch.points(deliveredBatches(), mask) < 0 ? -1 : mask;
     }
 
     boolean unlockResearch(int node) {
         if (!(getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
                 || !isFormed() || pendingRebuilds != 0 || disconnecting
-                || !AsteriaResearch.available(research, deliveredBatches(), node)) return false;
-        research |= 1 << node;
+                || !research.unlock(deliveredBatches(), node)) return false;
         refreshPlan(); // A paid recipe keeps its original counts; invalidate only future lookups.
         return true;
     }
