@@ -128,13 +128,14 @@ class SeriesOverlay(
         val active = source.active
         val wasSeparate = source.drawSeparate
         source.drawSeparate = false
-        source.suspended = !accepts(client.screen)
+        // Forge Opening runs before Minecraft switches screens. JEI already has the target properties.
+        val properties = screens.guiProperties.orElse(null)
+        source.suspended = !acceptsScreenClass(properties?.screenClass)
         if (active == null || !source.available() || source.suspended) {
             grid.updateBounds(area, exclusions, mouse)
             if (wasSeparate) directoryGrid.close()
             return
         }
-        val properties = screens.guiProperties.orElse(null)
         val candidate = if (properties != null && JeiSeriesConfig.LAYOUT.get() != JeiSeriesConfig.Layout.INLINE) {
             source.drawSeparate = true
             grid.updateBounds(area, exclusions, mouse)
@@ -252,9 +253,17 @@ class SeriesOverlay(
             }
             if (!source.available()) return
             source.active?.let { current ->
-                if (!source.hasMembers(current)) dismiss()
-                else if (source.slots.getValue(current).counts != visibleCounts) {
-                    if (source.category !in source.slots.getValue(current).counts) {
+                if (!source.hasMembers(current)) {
+                    dismiss()
+                    return@let
+                }
+                val counts = source.slots.getValue(current).counts
+                val selected = source.category
+                // AUTO layout may already have published the new counts before this tick.
+                val staleSelection = selected != null && selected !in counts &&
+                    source.filtersAvailable && ENABLE_CATEGORY_BAR.enabled()
+                if (counts != visibleCounts || staleSelection) {
+                    if (selected !in counts) {
                         source.category = null
                         filterDirectory()
                     }
@@ -867,7 +876,9 @@ class SeriesOverlay(
     }
 
     private fun textFocused(): Boolean = jei.hasKeyboardFocus() || (client.screen?.focused as? EditBox)?.isFocused == true
-    private fun accepts(screen: Screen?): Boolean = screen != null && screen !is RecipesGui && screen !is SeriesSettingsScreen
+    private fun accepts(screen: Screen?) = acceptsScreenClass(screen?.javaClass)
+    private fun acceptsScreenClass(type: Class<out Screen>?) = type != null &&
+        !RecipesGui::class.java.isAssignableFrom(type) && !SeriesSettingsScreen::class.java.isAssignableFrom(type)
     private fun active() = source.available() && accepts(client.screen) && jei.isListDisplayed
     private inline fun input(allowDisabled: Boolean = false, action: () -> Boolean): Boolean {
         if ((com.dishanhai.gt_shanhai.client.gui.millennium.MillenniumTerminal.active(client.screen) || com.dishanhai.gt_shanhai.client.gui.asteria.AsteriaTerminal.active(client.screen))) return false
