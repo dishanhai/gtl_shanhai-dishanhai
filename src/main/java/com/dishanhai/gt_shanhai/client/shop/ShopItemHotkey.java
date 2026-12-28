@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.shop;
 
 import com.dishanhai.gt_shanhai.client.ShanhaiKeyMappings;
 import com.dishanhai.gt_shanhai.client.gui.shop.ShopScreenOpener;
+import com.dishanhai.gt_shanhai.common.machine.part.HatchGuide;
 import com.dishanhai.gt_shanhai.common.shop.CurrencyRateConfig;
 import com.dishanhai.gt_shanhai.common.shop.ShopGoodsIdentity;
 
@@ -74,7 +75,7 @@ public final class ShopItemHotkey {
                 ShopScreenOpener.requestOpenAt(entryKey);
             }
         }
-        addTooltip(tooltip, mapping, held, "gt_shanhai:ultimate_terminal".equals(id));
+        addTooltip(tooltip, mapping, held, id);
     }
 
     public static void onClientTick(TickEvent.ClientTickEvent event) {
@@ -101,8 +102,11 @@ public final class ShopItemHotkey {
         return InputConstants.isKeyDown(window, mapping.getKey().getValue());
     }
 
-    private static void addTooltip(List<Component> tooltip, KeyMapping mapping, boolean held, boolean terminal) {
-        MutableComponent prompt = terminal
+    private static void addTooltip(List<Component> tooltip, KeyMapping mapping, boolean held, String id) {
+        MutableComponent prompt = HatchGuide.find(ResourceLocation.tryParse(id)) != null
+                ? Component.translatable(HatchGuide.TEXT + "action.shop", mapping.getTranslatedKeyMessage())
+                        .withStyle(ChatFormatting.GRAY)
+                : "gt_shanhai:ultimate_terminal".equals(id)
                 ? Component.translatable("tooltip.gt_shanhai.ultimate_terminal.shop_key", mapping.getTranslatedKeyMessage())
                         .withStyle(ChatFormatting.GRAY)
                 : Component.literal("按住 [").withStyle(ChatFormatting.DARK_GRAY)

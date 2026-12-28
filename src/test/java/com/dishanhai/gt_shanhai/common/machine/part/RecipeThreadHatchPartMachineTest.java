@@ -72,8 +72,11 @@ class RecipeThreadHatchPartMachineTest {
         int registration = machines.indexOf("\"recipe_thread_hatch\"");
         int nextRegistration = machines.indexOf("\n        // ========== 山海维护仓", registration);
         String registrationBlock = machines.substring(registration, nextRegistration);
-        assertTrue(registrationBlock.contains("DShanhaiTextUtil.createElectricText(\"配方线程仓\")"));
-        assertTrue(registrationBlock.contains("for (int line = 0; line < 7; line++)"));
+        assertTrue(registrationBlock.contains("RECIPE_THREAD_HATCH.setTooltipBuilder(HatchGuide::append)"));
+        var hatchGuide = HatchGuide.find(new net.minecraft.resources.ResourceLocation("gt_shanhai", "recipe_thread_hatch"));
+        assertEquals(HatchGuide.Kind.THREAD, hatchGuide.kind());
+        assertEquals(5, hatchGuide.operation().size());
+        assertEquals(1, hatchGuide.connection().size());
 
         var zh = JsonParser.parseString(Files.readString(LANG.resolve("zh_cn.json"))).getAsJsonObject();
         var en = JsonParser.parseString(Files.readString(LANG.resolve("en_us.json"))).getAsJsonObject();

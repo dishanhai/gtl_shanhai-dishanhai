@@ -347,6 +347,11 @@ public class ProgrammableHatchPartMachine extends DualHatchPartMachine {
         return selectedRecipeTypeId == null || selectedRecipeTypeId.isEmpty() || HATCH_COMBINED_ID.equals(selectedRecipeTypeId);
     }
 
+    /** Local selection only. Resolving a host's active type would traverse other machines. */
+    public String getConfiguredRecipeTypeId() {
+        return isCombinedMode() ? HATCH_COMBINED_ID : selectedRecipeTypeId;
+    }
+
     public boolean hasSelectedRecipeType() {
         return getSelectedRecipeType() != null;
     }

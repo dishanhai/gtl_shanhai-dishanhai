@@ -49,7 +49,7 @@ class HelioliftTooltipTest {
         var toolbar = new Rect(0, 0, 70, 53);
         var jei = new Rect(328, 0, 152, 270);
         var slot = new Rect(slotX, 134, 18, 18);
-        var layout = HelioliftTooltip.SlotLayout.of(slot, viewport, List.of(toolbar, jei));
+        var layout = SeriesTooltipSlot.of(slot, viewport, List.of(toolbar, jei));
         int reserved = SeriesTooltipPages.topClearance(layout.area(), slot, 140, 360, layout.exclusions());
         assertEquals(51, reserved);
         var page = layout.place(viewport, 140, layout.area().height() - reserved);
@@ -71,7 +71,7 @@ class HelioliftTooltipTest {
         for (var panels : List.of(List.of(ingredients), List.of(bookmarks), List.of(ingredients, bookmarks))) {
             for (int column = 0; column < 9; column++) {
                 var slot = new Rect(left + 7 + column * 18, (height - 166) / 2 + 83, 18, 18);
-                var layout = HelioliftTooltip.SlotLayout.of(slot, viewport, panels);
+                var layout = SeriesTooltipSlot.of(slot, viewport, panels);
                 var theme = layout.fit(base);
                 int available = SeriesTooltips.width(theme, width);
                 assertTrue(available >= 64);
@@ -95,7 +95,7 @@ class HelioliftTooltipTest {
         var viewport = TooltipSurface.viewport(960, 540);
         var base = TooltipTheme.material(TooltipTypes.Density.ENGINEERING, 0xfffedcba, true);
         var slot = new Rect(424, 262, 18, 18);
-        var layout = HelioliftTooltip.SlotLayout.of(slot, viewport, List.of(new Rect(570, 0, 390, 540)));
+        var layout = SeriesTooltipSlot.of(slot, viewport, List.of(new Rect(570, 0, 390, 540)));
         assertSame(base, layout.fit(base));
         assertEquals(26, HelioliftTooltip.badgeSize(SeriesTooltips.width(base, 960)));
         var image = layout.place(viewport, 600, 120);

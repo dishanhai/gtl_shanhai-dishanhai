@@ -5,13 +5,18 @@ import com.dishanhai.gt_shanhai.common.item.WildcardPatternRecipeTypeBinding;
 import com.dishanhai.gt_shanhai.common.machine.part.RecipeTypePatternBufferPartMachine;
 import com.dishanhai.gt_shanhai.common.machine.part.RecipeTypePatternBufferProxyPartMachine;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 
+import org.jetbrains.annotations.Nullable;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IBlockComponentProvider;
 import snownee.jade.api.IServerDataProvider;
@@ -22,6 +27,7 @@ import snownee.jade.api.ui.IElementHelper;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * 星律样板总成 Jade 文本信息。
@@ -41,39 +47,33 @@ public enum RecipeTypePatternBufferInfoProvider implements IBlockComponentProvid
     @Override
     public void appendServerData(CompoundTag data, BlockAccessor accessor) {
         try {
-            if (accessor == null || accessor.getBlockEntity() == null) return;
-            if (!(accessor.getBlockEntity() instanceof MetaMachineBlockEntity mbe)) return;
-
-            Object metaMachine = mbe.getMetaMachine();
-            RecipeTypePatternBufferPartMachine machine = null;
-            RecipeTypePatternBufferProxyPartMachine proxy = null;
-            if (metaMachine instanceof RecipeTypePatternBufferPartMachine targetMachine) {
-                machine = targetMachine;
-            } else if (metaMachine instanceof RecipeTypePatternBufferProxyPartMachine targetProxy) {
-                proxy = targetProxy;
-                Object buffer = targetProxy.getBuffer();
-                if (buffer instanceof RecipeTypePatternBufferPartMachine targetMachine) {
-                    machine = targetMachine;
-                }
-            } else {
+            if (accessor == null || !(accessor.getLevel() instanceof ServerLevel level) || accessor.isFakeBlock()
+                    || !(accessor.getBlockEntity() instanceof MetaMachineBlockEntity mbe)
+                    || mbe.isRemoved() || mbe.getLevel() != level || !mbe.getBlockPos().equals(accessor.getPosition())) {
                 return;
             }
 
             CompoundTag tag = new CompoundTag();
-            tag.putBoolean("proxy", proxy != null);
-            if (proxy != null) {
-                tag.putBoolean("bound", machine != null);
-                if (machine != null) {
-                    BlockPos pos = machine.getPos();
-                    tag.putIntArray("boundPos", new int[] {pos.getX(), pos.getY(), pos.getZ()});
-                }
+            Object metaMachine = mbe.getMetaMachine();
+            RecipeTypePatternBufferPartMachine machine;
+            if (metaMachine instanceof RecipeTypePatternBufferPartMachine targetMachine) {
+                tag.putBoolean("proxy", false);
+                machine = targetMachine;
+            } else if (metaMachine instanceof RecipeTypePatternBufferProxyPartMachine proxy) {
+                // GTLCore's lazy buffer getter rebinds the proxy. Inspect only the stored position.
+                BlockPos pos = proxy.getBufferPos();
+                machine = pos != null && HatchJadeData.loadedMachine(level, pos) instanceof RecipeTypePatternBufferPartMachine target
+                        ? target : null;
+                writeProxy(tag, pos, machine != null);
+            } else {
+                return;
             }
 
             if (machine != null) {
                 var node = machine.getMainNode();
                 tag.putBoolean("formed", machine.isFormed());
                 tag.putInt("patternSlots", machine.getPatternInventory().getSlots());
-                tag.putInt("proxyCount", machine.getProxies().size());
+                tag.putInt("proxyCount", machine.getBoundProxyPositions().size());
                 tag.putBoolean("nodeOnline", node != null && node.isOnline());
                 tag.putBoolean("nodePowered", node != null && node.isPowered());
                 tag.putBoolean("nodeActive", node != null && node.isActive());
@@ -85,8 +85,12 @@ public enum RecipeTypePatternBufferInfoProvider implements IBlockComponentProvid
                     strongMatchError = strongMatchError.substring(0, 80);
                 }
                 tag.putString("strongMatchError", strongMatchError);
-                tag.putString("hostTypes", joinRecipeTypeNames(collectHostRecipeTypeIds(machine)));
-                tag.putString("patternTypes", joinRecipeTypeNames(machine.gtShanhai$getJadeRecipeTypeIds()));
+                var hosts = collectHostRecipeTypeIds(level, machine);
+                writeRecipeTypes(tag, hosts.ids(), machine.gtShanhai$getJadeRecipeTypeIds(), hosts.partial(),
+                        RecipeTypePatternBufferInfoProvider::recipeTypeDisplayName);
+            } else {
+                writeRecipeTypes(tag, List.of(), List.of(), tag.getBoolean("configured"),
+                        RecipeTypePatternBufferInfoProvider::recipeTypeDisplayName);
             }
 
             data.put(DATA_KEY, tag);
@@ -155,27 +159,67 @@ public enum RecipeTypePatternBufferInfoProvider implements IBlockComponentProvid
         }
     }
 
-    private static List<String> collectHostRecipeTypeIds(RecipeTypePatternBufferPartMachine machine) {
-        List<GTRecipeType> types = WildcardPatternRecipeTypeBinding.collectHostRecipeTypes(machine.getControllers());
-        if (types.isEmpty()) return List.of();
+    static void writeProxy(CompoundTag tag, @Nullable BlockPos pos, boolean resolved) {
+        tag.putBoolean("proxy", true);
+        boolean bound = pos != null && resolved;
+        tag.putBoolean("bound", bound);
+        if (bound) {
+            tag.putIntArray("boundPos", new int[] {pos.getX(), pos.getY(), pos.getZ()});
+        } else {
+            tag.putBoolean("configured", pos != null);
+        }
+    }
+
+    private record HostTypes(List<String> ids, boolean partial) {}
+
+    private static HostTypes collectHostRecipeTypeIds(ServerLevel level, RecipeTypePatternBufferPartMachine machine) {
+        var positions = machine.gtShanhai$getJadeControllerPositions();
+        var controllers = new ArrayList<IMultiController>(positions.size());
+        for (BlockPos pos : positions) {
+            if (HatchJadeData.loadedMachine(level, pos) instanceof IMultiController controller && controller.isFormed()) {
+                controllers.add(controller);
+            }
+        }
+        List<GTRecipeType> types = WildcardPatternRecipeTypeBinding.peekSupportedHostRecipeTypes(controllers);
         List<String> result = new ArrayList<>(types.size());
         for (GTRecipeType type : types) {
             if (type != null && type.registryName != null) {
                 result.add(type.registryName.toString());
             }
         }
-        return result;
+        return new HostTypes(result, controllers.size() != positions.size());
     }
 
-    private static String joinRecipeTypeNames(List<String> recipeTypeIds) {
-        if (recipeTypeIds == null || recipeTypeIds.isEmpty()) return "";
+    static void writeRecipeTypes(CompoundTag tag, List<String> hosts, List<String> patterns, boolean hostTypesPartial,
+            Function<String, String> displayName) {
+        tag.putBoolean("hostTypesPartial", hostTypesPartial);
+        writeTypes(tag, "hostTypeIds", "hiddenHostTypes", "hostTypes", hosts, displayName);
+        writeTypes(tag, "patternTypeIds", "hiddenPatternTypes", "patternTypes", patterns, displayName);
+    }
+
+    private static void writeTypes(CompoundTag tag, String idsKey, String hiddenKey, String legacyKey,
+            List<String> recipeTypeIds, Function<String, String> displayName) {
+        var ids = new LinkedHashSet<String>();
+        var visible = new ListTag();
         LinkedHashSet<String> displayNames = new LinkedHashSet<>();
-        for (String recipeTypeId : recipeTypeIds) {
-            String display = recipeTypeDisplayName(recipeTypeId);
-            if (!display.isEmpty()) {
-                displayNames.add(display);
+        for (String raw : recipeTypeIds) {
+            if (raw == null || raw.length() > 256) continue;
+            String id = PatternRecipeTypeHelper.canonicalRecipeTypeId(raw);
+            var location = ResourceLocation.tryParse(id);
+            if (location == null || location.getPath().isEmpty() || !id.equals(location.toString()) || !ids.add(id)) {
+                continue;
             }
+            if (visible.size() < MAX_VISIBLE_TYPES) visible.add(StringTag.valueOf(id));
+            String display = displayName.apply(id);
+            if (!display.isEmpty()) displayNames.add(display);
         }
+        tag.put(idsKey, visible);
+        tag.putInt(hiddenKey, ids.size() - visible.size());
+        // Keep the server-rendered fields for older clients, including their display-name deduplication.
+        tag.putString(legacyKey, joinRecipeTypeNames(displayNames));
+    }
+
+    private static String joinRecipeTypeNames(LinkedHashSet<String> displayNames) {
         if (displayNames.isEmpty()) return "";
         StringBuilder builder = new StringBuilder();
         int shown = 0;
@@ -193,7 +237,7 @@ public enum RecipeTypePatternBufferInfoProvider implements IBlockComponentProvid
         return builder.toString();
     }
 
-    private static String recipeTypeDisplayName(String recipeTypeId) {
+    static String recipeTypeDisplayName(String recipeTypeId) {
         GTRecipeType type = PatternRecipeTypeHelper.resolveRecipeType(recipeTypeId);
         if (type == null || type.registryName == null) return recipeTypeId == null ? "" : recipeTypeId;
         for (String key : recipeTypeLanguageKeys(type)) {

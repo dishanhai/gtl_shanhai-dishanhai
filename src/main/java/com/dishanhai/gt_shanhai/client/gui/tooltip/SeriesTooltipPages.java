@@ -27,6 +27,7 @@ import net.minecraftforge.fml.common.Mod;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class SeriesTooltipPages {
@@ -52,7 +53,7 @@ public final class SeriesTooltipPages {
                                                 List<Rect> exclusions, Rect viewport, @Nullable Rect slot) {
         var rows = event.getComponents();
         if (rows.size() <= 1) return rows;
-        int body = rows.stream().mapToInt(ClientTooltipComponent::getHeight).sum() + 2;
+        int body = height(rows) + 2;
         var font = event.getFont();
         // Resolve against the same anchor and free area used to place the rendered page.
         var anchor = slot == null ? new Rect(event.getX(), event.getY(), 1, 1) : slot;
@@ -65,19 +66,40 @@ public final class SeriesTooltipPages {
 
         int width = Math.max(1, Math.min(theme.maximumWidth(), event.getScreenWidth() - TooltipSurface.SAFE_MARGIN * 2)
                 - theme.padding() * 2);
-        var previous = ShanhaiKeyMappings.TOOLTIP_PREVIOUS_PAGE;
-        var next = ShanhaiKeyMappings.TOOLTIP_NEXT_PAGE;
-        var keys = Component.translatable(SeriesTooltipCatalog.TEXT + "page_keys", label(previous), label(next));
-        int footerHeight = (font.split(keys, width).size() + 1) * (font.lineHeight + 1) + 3;
-        int limit = area - rows.getFirst().getHeight() - footerHeight - 2;
-        var slices = partition(rows, limit);
-        if (slices.size() < 2) return rows;
+        var hints = new ArrayList<ClientTooltipComponent>();
+        var previous = label(ShanhaiKeyMappings.TOOLTIP_PREVIOUS_PAGE);
+        var next = label(ShanhaiKeyMappings.TOOLTIP_NEXT_PAGE);
+        for (var command : commands(previous, next, width, font::width)) {
+            for (var line : font.split(command, width)) hints.add(ClientTooltipComponent.create(line));
+        }
+        // Account for the native title gap and the existing three-pixel footer clearance.
+        int room = area - rows.getFirst().getHeight() - 2 - height(hints) - 3;
 
         // Adjacent slots may contain the same item with different names and pages.
         var target = new Hover(Minecraft.getInstance().screen, id, SeriesTooltipInput.details(),
                 SeriesTooltipInput.topology(), slot);
+        int counterHeight = font.lineHeight + 1;
+        int current;
+        List<List<ClientTooltipComponent>> slices;
+        List<ClientTooltipComponent> counter;
+        while (true) {
+            slices = partition(rows, room - counterHeight);
+            if (slices.size() < 2) return rows;
+            current = target.pageAfter(lastSeen < frame - 1 ? null : hover, page, slices.size());
+            var number = Component.translatable(SeriesTooltipCatalog.TEXT + "page", current + 1, slices.size());
+            counter = font.split(number, width).stream().map(ClientTooltipComponent::create).toList();
+            int measured = height(counter);
+            // Reserve the last page's digits from page one so crossing from 9 to 10 keeps the same slices.
+            if (slices.size() >= 10 && current + 1 < slices.size()) {
+                var last = Component.translatable(SeriesTooltipCatalog.TEXT + "page", slices.size(), slices.size());
+                measured = Math.max(measured, font.split(last, width).size() * (font.lineHeight + 1));
+            }
+            if (measured <= counterHeight) break;
+            // Long translations can wrap the counter too. Only grow the reservation.
+            counterHeight = measured;
+        }
         pageCount = slices.size();
-        page = target.pageAfter(lastSeen < frame - 1 ? null : hover, page, pageCount);
+        page = current;
         hover = target;
         lastSeen = frame;
         anchorX = event.getX();
@@ -85,10 +107,26 @@ public final class SeriesTooltipPages {
         var visible = new ArrayList<ClientTooltipComponent>();
         visible.add(rows.getFirst());
         visible.addAll(slices.get(page));
-        visible.addAll(font.split(Component.translatable(SeriesTooltipCatalog.TEXT + "page", page + 1, pageCount), width)
-                .stream().map(ClientTooltipComponent::create).toList());
-        visible.addAll(font.split(keys, width).stream().map(ClientTooltipComponent::create).toList());
+        visible.addAll(counter);
+        visible.addAll(hints);
         return visible;
+    }
+
+    private static int height(List<ClientTooltipComponent> rows) {
+        return rows.stream().mapToInt(ClientTooltipComponent::getHeight).sum();
+    }
+
+    static List<Component> commands(@Nullable Component previous, @Nullable Component next,
+                                    int width, ToIntFunction<Component> measure) {
+        String prefix = SeriesTooltipCatalog.TEXT;
+        if (previous == null && next == null) return List.of(Component.translatable(prefix + "page_unbound"));
+        if (previous == null || next == null) {
+            return List.of(Component.translatable(prefix + "page_cycle", previous == null ? next : previous));
+        }
+        var both = Component.translatable(prefix + "page_keys", previous, next);
+        if (measure.applyAsInt(both) <= width) return List.of(both);
+        return List.of(Component.translatable(prefix + "page_previous", previous),
+                Component.translatable(prefix + "page_next", next));
     }
 
     static int topClearance(Rect viewport, Rect anchor, int width, int height, List<Rect> exclusions) {
@@ -132,24 +170,51 @@ public final class SeriesTooltipPages {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void keys(ScreenEvent.KeyPressed.Pre event) {
-        if (hover == null || hover.screen() != event.getScreen() || lastSeen < frame - 1) return;
+        if (!active(event.getScreen())) return;
         var client = Minecraft.getInstance();
         var window = client.getWindow();
         int x = (int) (client.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth());
         int y = (int) (client.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight());
+        press(x, y, InputConstants.getKey(event.getKeyCode(), event.getScanCode()));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void mouse(ScreenEvent.MouseButtonPressed.Pre event) {
+        if (!active(event.getScreen())) return;
+        press((int) event.getMouseX(), (int) event.getMouseY(), InputConstants.Type.MOUSE.getOrCreate(event.getButton()));
+    }
+
+    private static boolean active(Screen screen) {
+        return hover != null && hover.screen() == screen && lastSeen >= frame - 1;
+    }
+
+    // Observe both input sources without consuming the inventory's press or release.
+    private static void press(int x, int y, InputConstants.Key key) {
         if (Math.abs(x - anchorX) > 8 || Math.abs(y - anchorY) > 8) return;
-        var key = InputConstants.getKey(event.getKeyCode(), event.getScanCode());
-        if (matches(ShanhaiKeyMappings.TOOLTIP_PREVIOUS_PAGE, key)) page = Math.max(0, page - 1);
-        if (matches(ShanhaiKeyMappings.TOOLTIP_NEXT_PAGE, key)) page = Math.min(pageCount - 1, page + 1);
+        page = turn(page, pageCount, binding(ShanhaiKeyMappings.TOOLTIP_PREVIOUS_PAGE, key),
+                binding(ShanhaiKeyMappings.TOOLTIP_NEXT_PAGE, key));
     }
 
-    private static Component label(KeyMapping mapping) {
-        return mapping == null ? UiShortcutKeycaps.unbound() : UiShortcutKeycaps.binding(mapping);
+    enum Binding { UNBOUND, IDLE, PRESSED }
+
+    static int turn(int current, int count, Binding previous, Binding next) {
+        if (count < 2 || previous == next) return current;
+        int step = previous == Binding.PRESSED ? -1 : next == Binding.PRESSED ? 1 : 0;
+        if (step == 0) return current;
+        if (previous == Binding.UNBOUND || next == Binding.UNBOUND) return Math.floorMod(current + step, count);
+        return Math.max(0, Math.min(count - 1, current + step));
     }
 
-    private static boolean matches(KeyMapping mapping, InputConstants.Key key) {
-        return mapping != null && !mapping.isUnbound() && (mapping.getKeyModifier() == KeyModifier.NONE
+    @Nullable
+    private static Component label(@Nullable KeyMapping mapping) {
+        return mapping == null || mapping.isUnbound() ? null : UiShortcutKeycaps.binding(mapping);
+    }
+
+    private static Binding binding(@Nullable KeyMapping mapping, InputConstants.Key key) {
+        if (mapping == null || mapping.isUnbound()) return Binding.UNBOUND;
+        boolean matches = mapping.getKeyModifier() == KeyModifier.NONE
                 ? mapping.getKey().equals(key) && mapping.getKeyConflictContext().isActive()
-                : mapping.isActiveAndMatches(key));
+                : mapping.isActiveAndMatches(key);
+        return matches ? Binding.PRESSED : Binding.IDLE;
     }
 }

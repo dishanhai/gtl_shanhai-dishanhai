@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.api;
 
+import com.dishanhai.gt_shanhai.client.gui.tooltip.HatchTooltip;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog;
+import com.dishanhai.gt_shanhai.common.machine.part.HatchGuide;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -96,9 +98,11 @@ public final class DShanhaiAttributionAPI {
         List<Component> tooltip = event.getToolTip();
         if (containsAttribution(tooltip)) return;
         var device = SeriesTooltipCatalog.device(stack);
-        if (device != null && ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()) {
+        boolean hatch = DEFAULT_STYLE.equals(style) && HatchGuide.find(ForgeRegistries.ITEMS.getKey(stack.getItem())) != null;
+        if ((hatch || device != null) && ShanhaiUiClientConfig.SERIES_TOOLTIP.settings().themed()) {
             String key = MODE_ADDED.equals(mode) ? LANG_ADDED : LANG_MODIFIED;
-            tooltip.add(Component.translatable(key).withStyle(text -> text.withColor(device.style().light() & 0xffffff)));
+            int color = hatch ? HatchTooltip.ACCENT : device.style().light();
+            tooltip.add(Component.translatable(key).withStyle(text -> text.withColor(color & 0xffffff)));
         } else {
             tooltip.add(createTag(mode));
         }

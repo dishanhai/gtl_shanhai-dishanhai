@@ -67,7 +67,6 @@ import com.gtladd.gtladditions.common.recipe.GTLAddRecipesTypes;
 import com.gregtechceu.gtceu.GTCEu;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.dishanhai.gt_shanhai.api.DShanhaiTextUtil;
-import com.dishanhai.gt_shanhai.api.ShanhaiTextAPI;
 import com.dishanhai.gt_shanhai.common.item.DShanhaiMaintenanceHatchItem;
 import com.dishanhai.gt_shanhai.common.item.SeventyTwoChangesItem;
 import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiMaintenanceHatchMachine;
@@ -75,6 +74,7 @@ import com.dishanhai.gt_shanhai.common.machine.part.RecipeThreadHatchPartMachine
 import com.dishanhai.gt_shanhai.common.machine.part.CosmicCleanGravityMaintenanceHatchMachine;
 import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiDivergenceEngineMachine;
 import com.dishanhai.gt_shanhai.common.machine.part.DShanhaiOverclockHatchMachine;
+import com.dishanhai.gt_shanhai.common.machine.part.HatchGuide;
 import com.dishanhai.gt_shanhai.common.machine.part.LogicalComputeHatchMachine;
 import com.dishanhai.gt_shanhai.common.machine.part.ProgrammableHatchPartMachine;
 import com.dishanhai.gt_shanhai.common.machine.part.MEDiskHatchPartMachine;
@@ -1251,15 +1251,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/big_tag_filter_stock_bus")))
                 .register();
 
-        BIG_TAG_FILTER_STOCK_BUS.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("山海特大号标签过滤库存总线"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7基于标签匹配自动从 ME 网络拉取物品"));
-            tooltips.add(Component.literal("§7支持白名单/黑名单标签过滤，支持通配符"));
-            tooltips.add(Component.literal("§a白名单: forge:ores/* @gtceu  §c黑名单: *raw*"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(DShanhaiTextUtil.createUltimateRainbow("拉取种类与UI槽位可在配置文件中调整"));
-        });
+        BIG_TAG_FILTER_STOCK_BUS.setTooltipBuilder(HatchGuide::append);
 
         // ── ME可请求输入总线 ──────────────────────────────────────────
         ME_REQUESTABLE_INPUT_BUS = GTDishanhaiRegistration.REGISTRATE
@@ -1270,19 +1262,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/me_requestable_input_bus")))
                 .register();
 
-        ME_REQUESTABLE_INPUT_BUS.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("ME可请求输入总线"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7仓室类型: §e物品输入总线 §8(IMPORT_ITEMS)"));
-            tooltips.add(Component.literal("§7可作为多方块输入仓室使用，机器会从本总线读取物品"));
-            tooltips.add(Component.literal("§7将物品从 ME 网络中提取出来，放入机器中进行加工"));
-            tooltips.add(Component.literal("§b每个槽位按配置的目标物品与数量补齐库存"));
-            tooltips.add(Component.literal("§b优先抽取 ME 库存；库存不足时提交缺口合成请求"));
-            tooltips.add(Component.literal("§e需要在线 ME 网络、可用合成 CPU、样板与原料"));
-            tooltips.add(Component.literal("§c仅处理物品，不处理流体；流体请使用输入仓"));
-            tooltips.add(Component.literal("§d在机器 GUI 中收藏网络后，按 Shift 放置可自动连接收藏的网络"));
-            tooltips.add(Component.literal("§6可共享：§c✕"));
-        });
+        ME_REQUESTABLE_INPUT_BUS.setTooltipBuilder(HatchGuide::append);
 
         // ── ME可请求输入仓 ────────────────────────────────────────────
         ME_REQUESTABLE_INPUT_HATCH = GTDishanhaiRegistration.REGISTRATE
@@ -1293,19 +1273,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/me_requestable_input_hatch")))
                 .register();
 
-        ME_REQUESTABLE_INPUT_HATCH.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("ME可请求输入仓"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7仓室类型: §e流体输入仓室 §8(IMPORT_FLUIDS)"));
-            tooltips.add(Component.literal("§7可作为多方块输入仓室使用，机器会从本仓读取流体"));
-            tooltips.add(Component.literal("§7将流体从 ME 网络中提取出来，放入机器中进行加工"));
-            tooltips.add(Component.literal("§b每个槽位按配置的目标流体与数量补齐库存"));
-            tooltips.add(Component.literal("§b优先抽取 ME 库存；库存不足时提交缺口合成请求"));
-            tooltips.add(Component.literal("§e需要在线 ME 网络、可用合成 CPU、样板与原料"));
-            tooltips.add(Component.literal("§c仅处理流体，不处理物品；物品请使用输入总线"));
-            tooltips.add(Component.literal("§d在机器 GUI 中收藏网络后，按 Shift 放置可自动连接收藏的网络"));
-            tooltips.add(Component.literal("§6可共享：§c✕"));
-        });
+        ME_REQUESTABLE_INPUT_HATCH.setTooltipBuilder(HatchGuide::append);
 
         ME_STELLAR_STOCK_PART = GTDishanhaiRegistration.REGISTRATE
                 .machine("me_stellar_stock_part_machine", MEStellarStockPartMachine::new)
@@ -1315,12 +1283,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/me_stellar_stock_part_machine"), false))
                 .register();
 
-        ME_STELLAR_STOCK_PART.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(Component.translatable("gt_shanhai.machine.me_stellar_stock_part_machine.tooltip.0"));
-            tooltips.add(Component.translatable("gt_shanhai.machine.me_stellar_stock_part_machine.tooltip.1"));
-            tooltips.add(Component.translatable("gt_shanhai.machine.me_stellar_stock_part_machine.tooltip.2"));
-            tooltips.add(Component.translatable("gt_shanhai.machine.me_stellar_stock_part_machine.tooltip.3"));
-        });
+        ME_STELLAR_STOCK_PART.setTooltipBuilder(HatchGuide::append);
 
         // ── 可请求输入总成 ────────────────────────────────────────────
         INPUT_DUAL_HATCH = GTDishanhaiRegistration.REGISTRATE
@@ -1331,20 +1294,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/input_dual_hatch")))
                 .register();
 
-        INPUT_DUAL_HATCH.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("可请求输入总成"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7仓室类型: §eME可请求物品输入总线 + ME可请求流体输入仓"));
-            tooltips.add(Component.literal("§7一个方块同时提供 §bIMPORT_ITEMS §7与 §bIMPORT_FLUIDS"));
-            tooltips.add(Component.literal("§7适合同时吃物品和流体配方的多方块机器"));
-            tooltips.add(Component.literal("§f物品槽位: §e4 §7个"));
-            tooltips.add(Component.literal("§f流体槽位: §e2 §7个"));
-            tooltips.add(Component.literal("§b按配置的目标物品/流体与数量补齐库存"));
-            tooltips.add(Component.literal("§b优先抽取 ME 库存；库存不足时提交缺口合成请求"));
-            tooltips.add(Component.literal("§e需要在线 ME 网络、可用合成 CPU、样板与原料"));
-            tooltips.add(Component.literal("§d在机器 GUI 中收藏网络后，按 Shift 放置可自动连接收藏的网络"));
-            tooltips.add(Component.literal("§6可共享：§c✕"));
-        });
+        INPUT_DUAL_HATCH.setTooltipBuilder(HatchGuide::append);
 
         // 山海：配方執行緒倉可安裝於並行倉及物品輸入倉位，配置物不參與配方輸入。
         RECIPE_THREAD_HATCH = MachineBuilder.create(
@@ -1361,13 +1311,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/casings/hub_casing"),
                         new ResourceLocation(MOD_ID, "block/machine/part/recipe_thread_hatch")))
                 .register();
-        RECIPE_THREAD_HATCH.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("配方线程仓"));
-            tooltips.add(Component.literal(""));
-            for (int line = 0; line < 7; line++) {
-                tooltips.add(Component.translatable("gt_shanhai.recipe_threads.hatch.tooltip." + line));
-            }
-        });
+        RECIPE_THREAD_HATCH.setTooltipBuilder(HatchGuide::append);
 
         // ========== 山海维护仓 ==========
         MAINTENANCE_HATCH = MachineBuilder.create(
@@ -1385,34 +1329,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/hub_overlay")))
                 .register();
 
-        MAINTENANCE_HATCH.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createRainbowText("终焉聚合枢纽——空想至高造物"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(ShanhaiTextAPI.inline("{ultimateRainbow}蓝星空想时代造物{/}{body_silver}，{/}{sakura}投放于多世线的重影，无垠的终极衍生{/}"));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{ice}光学{/}、{ice}算力{/}、{ice}电源{/}、{ice}维护{/}、{ice}天球分歧{/}、{ice}并行{/}——"));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_silver}所有仓室的职能在此{/}{ice}汇聚{/}{body_silver}为{/}{ice}单一节点{/}{body_silver}。{/}"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_silver}它不是替代，是{/}{water}统合{/}{body_silver}；不是妥协，是{/}{golden}超越{/}{body_silver}。{/}"));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_silver}安装至多方块后，现实规则被{/}{ice}暂时挂起{/}{body_silver}，{/}"));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_silver}如同被请出{/}{ice}会议室{/}{body_silver}的旁观者。{/}"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_fire}维护的不只是机器，是{/}{fire}宇宙对蓝星文明的让步{/}{body_fire}；{/}"));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_electric}运算的不只是数据，是{/}{electric}因果对指令的沉默{/}{body_electric}。{/}"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_silver}我们的意志{/}{aurora}即是宇宙之意志{/}{body_silver}，我们无所不能{/}{aurora}，{/}{body_silver}我们无所不在{/}{aurora}。{/}"));
-            tooltips.add(ShanhaiTextAPI.inline(
-                    "{body_silver}我们即是宇宙的独裁者{/}{water}{/}{body_silver}——{/}"));
-            tooltips.add(DShanhaiTextUtil.createRainbowText(
-                    "祂戏弄着无尽的可能性，祂玩弄着无数的分支，祂在蓝星文明的终焉中，维持着一切"));
-        });
+        MAINTENANCE_HATCH.setTooltipBuilder(HatchGuide::append);
 
         // ========== 寰宇洁净重力维护仓 ==========
         COSMIC_CLEAN_GRAVITY_MAINTENANCE_HATCH = MachineBuilder.create(
@@ -1430,14 +1347,7 @@ public class DShanhaiMachines {
                                 "block/machine/part/cosmic_clean_gravity_maintenance_hatch")))
                 .register();
 
-        COSMIC_CLEAN_GRAVITY_MAINTENANCE_HATCH.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(Component.literal("§7提供全自动维护，不产生维护故障"));
-            tooltips.add(Component.literal("§b提供普通、无菌与法则洁净环境"));
-            tooltips.add(Component.literal("§d同时满足无重力与强重力配方条件"));
-            tooltips.add(Component.literal("§e可映射维护仓、物品输入仓与流体输入仓结构位置"));
-            tooltips.add(Component.literal("§8仅作结构兼容，不提供实际物品或流体容量"));
-            tooltips.add(Component.literal("§8不包含终焉聚合枢纽的高级功能"));
-        });
+        COSMIC_CLEAN_GRAVITY_MAINTENANCE_HATCH.setTooltipBuilder(HatchGuide::append);
 
         // ========== 可编程仓（虚拟不消耗物品槽） ==========
         for (int tier = GTValues.ULV; tier <= GTValues.MAX; tier++) {
@@ -1461,17 +1371,10 @@ public class DShanhaiMachines {
                             new ResourceLocation(MOD_ID, "block/machine/part/programmable_hatch")))
                     .register();
 
-            PROGRAMMABLE_HATCH[tier].setTooltipBuilder((stack, tooltips) -> {
-                tooltips.add(DShanhaiTextUtil.createRainbowText(GTValues.VN[finalTier] + "可编程仓"));
-                tooltips.add(Component.literal(""));
-                tooltips.add(DShanhaiTextUtil.createElectricText("可选择多方块当前搜索的配方类型"));
-                tooltips.add(DShanhaiTextUtil.createMagicText("虚拟物品/流体仅满足 chance=0 输入，不会被消耗"));
-                tooltips.add(Component.literal("§7物品槽: " + Math.max(1, finalTier * finalTier) + " | 流体槽: " + Math.max(1, finalTier)));
-                tooltips.add(Component.literal("§7普通物品/流体仍作为输入仓参与消耗配方"));
-            });
+            PROGRAMMABLE_HATCH[tier].setTooltipBuilder(HatchGuide::append);
         }
 
-        // ========== 超频仓（先注册，后续接入机器超频逻辑） ==========
+        // ========== 超频仓 ==========
         for (int tier = GTValues.LV; tier <= GTValues.MAX; tier++) {
             int finalTier = tier;
             String suffix = GTValues.VN[tier].toLowerCase();
@@ -1496,14 +1399,7 @@ public class DShanhaiMachines {
                             new ResourceLocation(MOD_ID, "block/machine/part/overclock_hatch")))
                     .register();
 
-            OVERCLOCK_HATCH[tier].setTooltipBuilder((stack, tooltips) -> {
-                long maxDivisor = DShanhaiOverclockHatchMachine.getMaxDivisorForTier(finalTier);
-                tooltips.add(DShanhaiTextUtil.createElectricText(GTValues.VN[finalTier] + "超频仓"));
-                tooltips.add(Component.literal(""));
-                tooltips.add(Component.literal("§7可放入标准输入仓位，为运行配方提供可调耗时除数"));
-                tooltips.add(Component.literal("§f可调除数: §e2 §7- §e" + maxDivisor));
-                tooltips.add(Component.literal("§f最大耗时倍率: §b1/" + maxDivisor));
-            });
+            OVERCLOCK_HATCH[tier].setTooltipBuilder(HatchGuide::append);
         }
 
         // ========== ME 磁盘仓室（AE2 存储元件挂载点） ==========
@@ -1537,33 +1433,7 @@ public class DShanhaiMachines {
                         new ResourceLocation("gt_shanhai", "block/machine/part/recipe_type_pattern_buffer")))
                 .register();
 
-        RECIPE_TYPE_PATTERN_BUFFER.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("星律样板总成"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7带有虚拟执行链功能，允许单配方类型切换的机器同时运行其所有的配方类型"));
-            tooltips.add(Component.literal("§7分页样板仓。不同配方类型的样板一起跑，不用先切宿主的主类型"));
-            tooltips.add(Component.literal("§a原料相同的样板也不会互相串单，每个槽的库存互相隔开"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§6样板"));
-            tooltips.add(Component.literal("§7· 中键催化剂槽：多张样板共用一组催化剂和电路"));
-            tooltips.add(Component.literal("§7· 写进样板的虚拟电路优先，下单不消耗，也能盖过共享电路"));
-            tooltips.add(Component.literal("§7· 每槽默认记住一种配方，数量在界面里改"));
-            tooltips.add(Component.literal("§7· 通配符槽放入星律通配样板，按记录的配方展开（槽数在配置里改）"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§6供料"));
-            tooltips.add(Component.literal("§7· 库存输入在界面里指定物品和流体，真正扣料时才从 ME 提取"));
-            tooltips.add(Component.literal("§7· 标签拉取按白名单/黑名单补进空槽；左键已拉取的物品或流体可改维持量和批量"));
-            tooltips.add(Component.literal("§7· 支持虚拟物品系统(虚拟物品供应器)，允许将不消耗物虚拟化供应"));
-            tooltips.add(Component.literal("§7· 产物可以直接写回 ME。吞吐大时另接星轨输出矩阵"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§6接入"));
-            tooltips.add(Component.literal("§7· 装在宿主的输入仓位，执行这台机器支持的配方(破限模式无视主机配方类型无条件运行)"));
-            tooltips.add(Component.literal("§7· 星律样板代理把同一组样板延伸到结构的其他面"));
-            tooltips.add(Component.literal("§7· 山海无线样板管理终端(特殊适配)可远程管理；原初模块可给这里的样板单独倍率"));
-            tooltips.add(Component.literal("§8和宿主配方类型对不上、或槽位卡死时，对应槽会亮红框"));
-            tooltips.add(Component.literal("§8行列和页数在配置里改，重启后已放置的总成也会采用；调小前先清空高位槽"));
-            tooltips.add(Component.literal("§8无线供电的宿主要先绑定无线网络"));
-        });
+        RECIPE_TYPE_PATTERN_BUFFER.setTooltipBuilder(HatchGuide::append);
 
         RECIPE_TYPE_PATTERN_BUFFER_PROXY = MachineBuilder.create(
                 GTDishanhaiRegistration.REGISTRATE,
@@ -1582,12 +1452,7 @@ public class DShanhaiMachines {
                         new ResourceLocation("gt_shanhai", "block/machine/part/recipe_type_pattern_buffer_proxy")))
                 .register();
 
-        RECIPE_TYPE_PATTERN_BUFFER_PROXY.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("星律样板代理"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7只能绑定星律样板总成"));
-            tooltips.add(Component.literal("§b用于把同一组超级样板输入能力延伸到结构其他位置"));
-        });
+        RECIPE_TYPE_PATTERN_BUFFER_PROXY.setTooltipBuilder(HatchGuide::append);
 
         // ========== ME 相位输出矩阵（先落盘 buffer，再批量写入 ME） ==========
         RELIABLE_ME_ASYNC_OUTPUT_BUFFER = MachineBuilder.create(
@@ -1605,14 +1470,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/reliable_me_async_output_buffer")))
                 .register();
 
-        RELIABLE_ME_ASYNC_OUTPUT_BUFFER.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("ME 相位输出矩阵"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7直接将产物存入本机持久化缓冲，再批量写入 ME 网络"));
-            tooltips.add(Component.literal("§b保留增广输出总成的优先级与过滤配置"));
-            tooltips.add(Component.literal("§a避免 GTLCore 异步输出总成的非持久化累计窗口吞物品"));
-            tooltips.add(Component.literal("§e适合跨配方机器；比原异步略慢，但以可靠性优先"));
-        });
+        RELIABLE_ME_ASYNC_OUTPUT_BUFFER.setTooltipBuilder(HatchGuide::append);
 
         // ========== ME 星轨输出矩阵（持久化确认 + 多轮星轨刷写） ==========
         ME_STARRAIL_OUTPUT_MATRIX = MachineBuilder.create(
@@ -1630,18 +1488,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/me_starrail_output_matrix")))
                 .register();
 
-        ME_STARRAIL_OUTPUT_MATRIX.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createRainbowText("ME 星轨输出矩阵").copy().withStyle(s -> s.withBold(true)));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7产物先进入本机持久化缓冲，再沿星轨批量写入 ME 网络"));
-            tooltips.add(Component.literal("§b每次 AE tick 执行多轮刷写，吞吐高于 ME 相位输出矩阵"));
-            tooltips.add(Component.literal("§a网络满载或断线时，未写入内容仍保留在本机缓冲"));
-            tooltips.add(Component.literal("§e螺丝刀右键切换输出模式: 均衡 / 物品优先 / 流体优先 / 小堆优先"));
-            tooltips.add(Component.literal("§7物品/流体优先会先处理目标类型，剩余预算继续均衡输出"));
-            tooltips.add(Component.literal("§7小堆优先会在扫描窗口内先清理最小堆，减少缓存条目"));
-            tooltips.add(Component.literal("§bJade 可查看刷写预算、失败 key 冷却、全网冷却与 AE 缓存状态"));
-            tooltips.add(Component.literal("§d适合终局跨配方机器与高并行产线的稳定输出"));
-        });
+        ME_STARRAIL_OUTPUT_MATRIX.setTooltipBuilder(HatchGuide::append);
 
         // ========== 虚拟物品供应机（AE2 虚拟不消耗物品挂载点） ==========
         VIRTUAL_ITEM_SUPPLY_MACHINE = VirtualItemSupplyMachine.register();
@@ -1668,16 +1515,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/logical_compute_hatch")))
                 .register();
 
-        LOGICAL_COMPUTE_HATCH.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createElectricText("逻辑算力仓").copy().withStyle(s -> s.withBold(true)));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§b门与门堆叠，晶振无声跳动。"));
-            tooltips.add(Component.literal("§b它不懂因果，只会逐条执行。"));
-            tooltips.add(Component.literal("§b每一个\"真\"与\"假\"在这里反复撞击，直到答案浮出暗涌。"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7提供无限算力(CWU)，绕过配方算力需求"));
-            tooltips.add(Component.literal("§7可作为算力源仓/靶仓、光学源仓/靶仓"));
-        });
+        LOGICAL_COMPUTE_HATCH.setTooltipBuilder(HatchGuide::append);
 
         // ========== 太初分歧引擎 ==========
         DIVERGENCE_ENGINE = MachineBuilder.create(
@@ -1695,21 +1533,7 @@ public class DShanhaiMachines {
                         new ResourceLocation(MOD_ID, "block/machine/part/divergence_engine")))
                 .register();
 
-        DIVERGENCE_ENGINE.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(DShanhaiTextUtil.createNatureText("太初分歧引擎").copy().withStyle(s -> s.withBold(true)));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7混沌尚未退场，秩序还未成形。"));
-            tooltips.add(Component.literal("§7太初之际，第一条世线从虚无中探出头来。"));
-            tooltips.add(Component.literal("§7它不知道哪条分支更优，只负责制造分岔。"));
-            tooltips.add(Component.literal("§7天球还未被命名，但分歧已经发生。"));
-            tooltips.add(Component.literal("§7因果尚未学会走路，每一个方向都是第一次。"));
-            tooltips.add(Component.literal("§7没有一条路径被标记为\"正确\"——"));
-            tooltips.add(DShanhaiTextUtil.createGoldenText("因为正确本身就是分岔的产物。"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7槽位1: 放入太初并行子 → +32并行/个"));
-            tooltips.add(Component.literal("§7槽位2: 放入太初世线之种 → +2线程/个"));
-            tooltips.add(Component.literal("§7UI可开关并行/线程并调整数量"));
-        });
+        DIVERGENCE_ENGINE.setTooltipBuilder(HatchGuide::append);
 
         // ========== 山海超级并行核心（分子操纵者并行 MAX_VALUE） ==========
         SUPER_PARALLEL_CORE = com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder.create(
@@ -1727,6 +1551,7 @@ public class DShanhaiMachines {
                         new net.minecraft.resources.ResourceLocation(MOD_ID, "block/casings/super_parallel_core"),
                         new net.minecraft.resources.ResourceLocation(MOD_ID, "block/machine/part/super_parallel_core")))
                 .register();
+        SUPER_PARALLEL_CORE.setTooltipBuilder(HatchGuide::append);
 
         // ========== 引力波天线发射器 ==========
         Block gwsCasing = ForgeRegistries.BLOCKS.getValue(

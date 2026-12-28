@@ -21,11 +21,15 @@ public class DShanhaiOverclockHatchMachine extends TieredPartMachine {
     }
 
     public long getCurrentDivisor() {
+        long effective = getConfiguredDivisor();
+        if (divisor != effective) divisor = effective;
+        return effective;
+    }
+
+    /** Read the effective setting without initializing or repairing the saved value. */
+    public long getConfiguredDivisor() {
         long max = getMaxDivisor();
-        if (divisor < MIN_DIVISOR || divisor > max) {
-            divisor = max;
-        }
-        return divisor;
+        return divisor < MIN_DIVISOR || divisor > max ? max : divisor;
     }
 
     public double getCurrentMultiplier() {

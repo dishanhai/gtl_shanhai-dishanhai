@@ -37,6 +37,7 @@ import java.util.List;
 
 /** Separate front-side GT receiver. Neither power nor installed boards are production recipe inputs. */
 public final class MillenniumMinerHatch extends EnergyHatchPartMachine implements IInteractedMachine, IMachineLife {
+    public static final int BOARD_SLOTS = 4;
     private static final String TEXT = "gt_shanhai.millennium_miner_hatch.";
     private final Rack rack = new Rack();
 
@@ -138,11 +139,10 @@ public final class MillenniumMinerHatch extends EnergyHatchPartMachine implement
     // Private physical inventory. No Forge item handler, no inventory transfer via the dropped block.
     static final class Rack {
         private static final String KEY = "MillenniumMiningBoards";
-        private static final int SLOTS = 4;
-        private final List<ItemStack> boards = new ArrayList<>(SLOTS);
+        private final List<ItemStack> boards = new ArrayList<>(BOARD_SLOTS);
 
         boolean install(ItemStack held, Item board) {
-            if (held.isEmpty() || !held.is(board) || boards.size() >= SLOTS) return false;
+            if (held.isEmpty() || !held.is(board) || boards.size() >= BOARD_SLOTS) return false;
             boards.add(held.split(1));
             return true;
         }
@@ -160,7 +160,7 @@ public final class MillenniumMinerHatch extends EnergyHatchPartMachine implement
         void load(CompoundTag tag, Item board) {
             boards.clear();
             var list = tag.getList(KEY, Tag.TAG_COMPOUND);
-            for (int i = 0; i < Math.min(SLOTS, list.size()); i++) {
+            for (int i = 0; i < Math.min(BOARD_SLOTS, list.size()); i++) {
                 var stack = ItemStack.of(list.getCompound(i));
                 if (stack.getCount() == 1 && stack.is(board)) boards.add(stack);
             }

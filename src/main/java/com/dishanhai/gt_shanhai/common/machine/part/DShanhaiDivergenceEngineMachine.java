@@ -15,6 +15,7 @@ import com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced;
 import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -29,6 +30,9 @@ import java.util.List;
  */
 public class DShanhaiDivergenceEngineMachine extends MultiblockPartMachine
         implements IParallelHatch, IThreadModifierPart, IMachineLife {
+
+    public static final int PARALLEL_PER_ITEM = 32;
+    public static final int THREADS_PER_SEED = 8;
 
     private static final ManagedFieldHolder MANAGED_FIELD_HOLDER = new ManagedFieldHolder(
             DShanhaiDivergenceEngineMachine.class, MultiblockPartMachine.MANAGED_FIELD_HOLDER);
@@ -66,7 +70,7 @@ public class DShanhaiDivergenceEngineMachine extends MultiblockPartMachine
     private int getMaxParallelFromSlot() {
         var stack = itemStorage.getStackInSlot(0);
         if (stack.isEmpty()) return 0;
-        if (isParallelItem(stack)) return 32 * stack.getCount();
+        if (isParallelItem(stack)) return PARALLEL_PER_ITEM * stack.getCount();
         return 0;
     }
 
@@ -74,7 +78,7 @@ public class DShanhaiDivergenceEngineMachine extends MultiblockPartMachine
     private int getMaxThreadFromSlot() {
         var stack = itemStorage.getStackInSlot(1);
         if (stack.isEmpty()) return 0;
-        if (isSeedItem(stack)) return 8 * stack.getCount();
+        if (isSeedItem(stack)) return THREADS_PER_SEED * stack.getCount();
         return 0;
     }
 
@@ -168,6 +172,13 @@ public class DShanhaiDivergenceEngineMachine extends MultiblockPartMachine
     @Override
     public void onMachineRemoved() {
         // 槽位物品弹出到世界由父类处理
+    }
+
+    /** The slot limits describe installed items, even when their contribution is switched off. */
+    public record ControlSlots(int parallelLimit, boolean parallelEnabled, int threadLimit, boolean threadEnabled) {}
+
+    public ControlSlots controlSlots() {
+        return new ControlSlots(getMaxParallelFromSlot(), parallelEnabled, getMaxThreadFromSlot(), threadEnabled);
     }
 
     // ========== IParallelHatch ==========
@@ -265,12 +276,12 @@ public class DShanhaiDivergenceEngineMachine extends MultiblockPartMachine
         if (!itemStorage.getStackInSlot(0).isEmpty()) {
             var stack = itemStorage.getStackInSlot(0);
             if (isParallelItem(stack)) {
-                list.add(Component.literal("§a太初并行子: +" + (32 * stack.getCount()) + "并行"));
+                list.add(HatchGuide.text("particle_limit", getMaxParallelFromSlot()).withStyle(ChatFormatting.GREEN));
             } else {
                 list.add(Component.literal("§7" + stack.getHoverName().getString()));
             }
         } else {
-            list.add(Component.literal("§8槽位1: 放入并行子解锁并行"));
+            list.add(HatchGuide.text("particle_slot", PARALLEL_PER_ITEM).withStyle(ChatFormatting.DARK_GRAY));
         }
         list.add(Component.literal(""));
 
@@ -287,12 +298,12 @@ public class DShanhaiDivergenceEngineMachine extends MultiblockPartMachine
         if (!itemStorage.getStackInSlot(1).isEmpty()) {
             var stack = itemStorage.getStackInSlot(1);
             if (isSeedItem(stack)) {
-                list.add(Component.literal("§a太初世线之种: +" + (8 * stack.getCount()) + "线程"));
+                list.add(HatchGuide.text("seed_limit", getMaxThreadFromSlot()).withStyle(ChatFormatting.GREEN));
             } else {
                 list.add(Component.literal("§7" + stack.getHoverName().getString()));
             }
         } else {
-            list.add(Component.literal("§8槽位2: 放入世线种子解锁16线程"));
+            list.add(HatchGuide.text("seed_slot", THREADS_PER_SEED).withStyle(ChatFormatting.DARK_GRAY));
         }
         list.add(Component.literal(""));
         list.add(Component.literal("§8Ctrl+点=×1000  Shift+点=×100  Ctrl+Shift=×100w"));

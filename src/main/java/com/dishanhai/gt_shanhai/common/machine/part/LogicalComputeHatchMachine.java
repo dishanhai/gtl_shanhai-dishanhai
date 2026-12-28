@@ -59,6 +59,10 @@ public class LogicalComputeHatchMachine extends MultiblockPartMachine {
         });
     }
 
+    public boolean isComputationBypassEnabled() {
+        return bypassCWU;
+    }
+
     @Override
     public void addedToController(IMultiController controller) {
         super.addedToController(controller);

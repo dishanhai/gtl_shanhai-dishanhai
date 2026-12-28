@@ -7,11 +7,15 @@ import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
+import com.gtladd.gtladditions.api.machine.wireless.GTLAddWirelessWorkableElectricMultipleTypeRecipesMachine;
 import com.dishanhai.gt_shanhai.api.machine.SelectableRecipeTypeSetMachine;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+
+import org.gtlcore.gtlcore.common.machine.multiblock.generator.GeneratorArrayMachine;
 
 import java.util.ArrayList;
 import java.util.ArrayDeque;
@@ -80,6 +84,30 @@ public final class WildcardPatternRecipeTypeBinding {
             // 星律的控制器才是配方類型的擁有者；掛載模組與其他零件不屬於這個星律。
             collectMachineRecipeTypes(types, controller.self());
         }
+        return new ArrayList<>(types.values());
+    }
+
+    /** Jade reports supported types, including unselected options, without initializing a player's selection. */
+    public static List<GTRecipeType> peekSupportedHostRecipeTypes(Iterable<IMultiController> controllers) {
+        Map<ResourceLocation, GTRecipeType> types = new LinkedHashMap<>();
+        for (IMultiController controller : controllers) {
+            if (controller == null || !controller.isFormed()) continue;
+            var owner = controller.self();
+            if (owner instanceof SelectableRecipeTypeSetMachine selectable) {
+                // Both getRecipeTypes and getRecipeType can prune, initialize and sync the selected set.
+                addExpandedTypes(types, selectable.getAllSelectableRecipeTypes());
+            } else if (owner instanceof GeneratorArrayMachine array) {
+                // The regular getters populate the array's runtime cache, even when its machine slot is empty.
+                var definition = array.getMachineDefinition();
+                if (definition != null) addExpandedTypes(types, definition.getRecipeTypes());
+            } else if (owner instanceof GTLAddWirelessWorkableElectricMultipleTypeRecipesMachine multi) {
+                // The singular type can just be a mode display name, e.g. Nine Industrial.
+                addExpandedTypes(types, multi.getRecipeTypes());
+            } else {
+                collectMachineRecipeTypes(types, owner);
+            }
+        }
+        if (!types.isEmpty()) types.remove(GTRecipeTypes.DUMMY_RECIPES.registryName);
         return new ArrayList<>(types.values());
     }
 

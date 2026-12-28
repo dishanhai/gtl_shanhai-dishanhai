@@ -17,8 +17,11 @@ import com.lowdragmc.lowdraglib.gui.widget.custom.PlayerInventoryWidget;
 import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import com.lowdragmc.lowdraglib.utils.Position;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
+
+import java.util.List;
 
 /** 山海：只提供批次容量，执行绪物品不进入配方输入，也不增加整机并行额度。 */
 public class RecipeThreadHatchPartMachine extends MultiblockPartMachine
@@ -46,6 +49,11 @@ public class RecipeThreadHatchPartMachine extends MultiblockPartMachine
 
     public NotifiableItemStackHandler getThreadSlot() { return threadSlot; }
     public boolean isRecipeThreadsEnabled() { return recipeThreadsEnabled; }
+
+    /** Count all attached controllers even when only some are loaded for a Jade sample. */
+    public List<BlockPos> gtShanhai$getJadeControllerPositions() {
+        return List.copyOf(controllerPositions);
+    }
 
     public void setRecipeThreadsEnabled(boolean enabled) {
         if (recipeThreadsEnabled == enabled) return;

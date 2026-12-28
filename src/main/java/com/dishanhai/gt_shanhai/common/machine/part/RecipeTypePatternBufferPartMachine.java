@@ -4572,6 +4572,11 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         Arrays.fill(inferredPatternStackHashes, Integer.MIN_VALUE);
     }
 
+    /** Let Jade look up already loaded hosts without getControllers() loading their chunks. */
+    public List<BlockPos> gtShanhai$getJadeControllerPositions() {
+        return List.copyOf(controllerPositions);
+    }
+
     /** Keeps Jade observers on the same ordinary-slot summary; a short lease also catches in-place NBT changes. */
     public List<String> gtShanhai$getJadeRecipeTypeIds() {
         Level level = getLevel();

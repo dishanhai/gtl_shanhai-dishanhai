@@ -64,8 +64,10 @@ class CosmicCleanGravityMaintenanceHatchSourceTest {
         assertTrue(source.contains("PartAbility.MAINTENANCE.register(0, cosmicHatchBlock)"));
         assertTrue(source.contains("PartAbility.IMPORT_ITEMS.register(0, cosmicHatchBlock)"));
         assertTrue(source.contains("PartAbility.IMPORT_FLUIDS.register(0, cosmicHatchBlock)"));
-        assertTrue(source.contains("不提供实际物品或流体容量"));
-        assertTrue(source.contains("不包含终焉聚合枢纽的高级功能"));
+        assertTrue(source.contains("COSMIC_CLEAN_GRAVITY_MAINTENANCE_HATCH.setTooltipBuilder(HatchGuide::append)"));
+        String lang = Files.readString(ZH_CN);
+        assertTrue(lang.contains("\"gt_shanhai.hatch.fit.clean\"") && lang.contains("不提供实际物品或流体容量"));
+        assertTrue(lang.contains("不包含终焉聚合枢纽的高级功能"));
     }
 
     @Test

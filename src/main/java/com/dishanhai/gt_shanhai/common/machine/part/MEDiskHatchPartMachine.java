@@ -1504,14 +1504,7 @@ public class MEDiskHatchPartMachine extends MultiblockPartMachine
                         new ResourceLocation(MOD_ID, "block/machine/part/me_disk_hatch")))
                 .register();
 
-        def.setTooltipBuilder((stack, tooltips) -> {
-            tooltips.add(Component.literal("§6§lME 磁盘仓室"));
-            tooltips.add(Component.literal(""));
-            tooltips.add(Component.literal("§7ME存储元件挂载点 槽位通过配置文件配置"));
-            tooltips.add(Component.literal("默认配置下为108槽，最大为256槽，更改后需要重放磁盘仓室"));
-            tooltips.add(Component.literal("§b放入 ME 存储元件后接入 AE 网络"));
-            tooltips.add(Component.literal("§a任何面接 ME 线缆均可连接"));
-        });
+        def.setTooltipBuilder(HatchGuide::append);
 
         return def;
     }

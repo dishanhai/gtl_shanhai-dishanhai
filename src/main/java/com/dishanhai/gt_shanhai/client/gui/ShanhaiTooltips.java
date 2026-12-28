@@ -4,6 +4,7 @@ package com.dishanhai.gt_shanhai.client.gui;
 import com.dishanhai.gt_shanhai.client.gui.primordial.OmegaFrame;
 import com.dishanhai.gt_shanhai.client.gui.primordial.PrimordialTooltip;
 import com.dishanhai.gt_shanhai.client.gui.starlifter.StarLifterTooltip;
+import com.dishanhai.gt_shanhai.client.gui.tooltip.HatchTooltip;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.HelioliftTooltip;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltipCatalog;
 import com.dishanhai.gt_shanhai.client.gui.tooltip.SeriesTooltips;
@@ -14,6 +15,7 @@ import com.dishanhai.gt_shanhai.client.renderer.HaloEndTooltipRenderer;
 import com.dishanhai.gt_shanhai.client.renderer.preview.AstralPalette;
 import com.dishanhai.gt_shanhai.common.branding.BrandRegistry;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPart;
+import com.dishanhai.gt_shanhai.common.machine.part.HatchGuide;
 import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
 import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock;
 import com.dishanhai.gt_shanhai.config.ShanhaiUiClientConfig;
@@ -63,6 +65,11 @@ public final class ShanhaiTooltips {
             HelioliftTooltip.compose(event, part.material());
             return;
         }
+        var hatch = stack.isEmpty() ? null : HatchGuide.find(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        if (hatch != null) {
+            HatchTooltip.compose(event, hatch);
+            return;
+        }
         var device = SeriesTooltipCatalog.device(stack);
         var theme = device == null ? theme(stack, screen, event.getScreenWidth(), event.getScreenHeight())
                 : SeriesTooltips.material(device.style(), event.getScreenWidth(), event.getScreenHeight());
@@ -88,6 +95,11 @@ public final class ShanhaiTooltips {
         if (!engineeringRecipe && !emiRecipe && !applies(stack, screen)) return;
         if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof HelioliftPart part) {
             if (HelioliftTooltip.item(event, part.material())) event.setCanceled(true);
+            return;
+        }
+        var id = stack.isEmpty() ? null : ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (HatchGuide.find(id) != null) {
+            if (HatchTooltip.item(event, id)) event.setCanceled(true);
             return;
         }
         int width = event.getScreenWidth(), height = event.getScreenHeight();
