@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Worldline materials backdrop</title>
+<polyline points="6 35 16 35 27 46 37 46 48 35 57 35" fill="none" stroke="#9776c2" stroke-width="1"/>
+<polyline points="6 12 16 12 26 2 38 2 48 12 57 12" fill="none" stroke="#72a5d6" stroke-width="1"/>
+<polyline points="60.72 19.96 59.99 21.9 57.36 23.97 53 26.05 47.2 27.99 40.37 29.65 32.97 30.93 25.51 31.74 18.48 32.02 12.38 31.76 7.62 30.96 4.51 29.69 3.28 28.04 4.01 26.1 6.64 24.03 11 21.95 16.8 20.01 23.63 18.35 31.03 17.07 38.49 16.26 45.52 15.98 51.62 16.24 56.38 17.04 59.49 18.31 60.72 19.96" fill="none" stroke="#a58adb" stroke-width="0.9"/>
+</svg>

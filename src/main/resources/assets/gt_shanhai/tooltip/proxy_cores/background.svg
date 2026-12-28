@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Proxy cores backdrop</title>
+<polyline points="3 23 14 9 22 9" fill="none" stroke="#849aec" stroke-width="1"/>
+<polyline points="61 23 50 9 42 9" fill="none" stroke="#849aec" stroke-width="1"/>
+<polyline points="24 42 40 42" fill="none" stroke="#9283ca" stroke-width="1"/>
+<polyline points="61.5 27 60.49 29.98 57.55 32.75 52.86 35.13 46.75 36.96 39.64 38.11 32 38.5 24.36 38.11 17.25 36.96 11.14 35.13 6.45 32.75 3.51 29.98 2.5 27 3.51 24.02 6.45 21.25 11.14 18.87 17.25 17.04 24.36 15.89 32 15.5 39.64 15.89 46.75 17.04 52.86 18.87 57.55 21.25 60.49 24.02 61.5 27" fill="none" stroke="#857fc7" stroke-width="0.8"/>
+</svg>

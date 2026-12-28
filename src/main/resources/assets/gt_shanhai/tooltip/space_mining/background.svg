@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Space mining backdrop</title>
+<polyline points="8 7 8 30 13 35" fill="none" stroke="#8b9eb7" stroke-width="1"/>
+<polyline points="56 7 56 30 51 35" fill="none" stroke="#8b9eb7" stroke-width="1"/>
+<polyline points="3 40 11 40 16 46 24 46" fill="none" stroke="#d59141" stroke-width="1"/>
+<polyline points="61 40 53 40 48 46 40 46" fill="none" stroke="#d59141" stroke-width="1"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Five endings backdrop</title>
+<polyline points="45.45 32.95 43.13 37.24 39.98 40.85 36.17 43.6 31.89 45.35 27.35 46 22.8 45.52 18.46 43.94 14.56 41.34 11.3 37.85 8.84 33.64 7.32 28.95 6.8 24 7.32 19.05 8.84 14.36 11.3 10.15 14.56 6.66 18.46 4.06 22.8 2.48 27.35 2 31.89 2.65 36.17 4.4 39.98 7.15 43.13 10.76 45.45 15.05" fill="none" stroke="#5aaaae" stroke-width="1.1"/>
+<polyline points="39 24 48 18 59 18" fill="none" stroke="#61bcb6" stroke-width="0.95"/>
+<polyline points="39 24 48 30 59 30" fill="none" stroke="#d89c58" stroke-width="0.95"/>
+<polygon points="55 20.5 58.5 24 55 27.5 51.5 24" fill="#b9eced"/>
+</svg>

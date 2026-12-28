@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Light voyage</title>
+<polygon points="14 36 30 5 41 9 51 33 43 40" fill="#43365a"/>
+<polygon points="30 5 41 9 51 33 43 40" fill="#8e7748"/>
+<polygon points="30 5 43 40 14 36" fill="#574878"/>
+<polygon points="30 12 39 36 19 33" fill="#7c7591"/>
+<polyline points="14 36 30 5 41 9 51 33 43 40 14 36" fill="none" stroke="#f0ca68" stroke-width="1.55"/>
+<polyline points="14 36 30 5 43 40" fill="none" stroke="#fff2b8" stroke-width="1.55"/>
+<polyline points="19 33 30 12 39 36 19 33" fill="none" stroke="#dab961" stroke-width="1"/>
+<polygon points="3 20 21 22 21 25 3 26" fill="#f1ba46"/>
+<polyline points="3 23 21 23 37 20" fill="none" stroke="#fffbbc" stroke-width="1.7"/>
+<polyline points="37 20 60 8" fill="none" stroke="#ffcb57" stroke-width="1.8"/>
+<polyline points="37 20 61 18" fill="none" stroke="#fff9c4" stroke-width="2"/>
+<polyline points="37 20 60 27" fill="none" stroke="#ed9e51" stroke-width="1.75"/>
+<polygon points="37 15.5 41.5 20 37 24.5 32.5 20" fill="#ffc153"/>
+<polygon points="37 11.6 38.1 20 37 28.4 35.9 20" fill="#fffce3"/>
+<polygon points="37 18.65 44.4 20 37 21.35 29.6 20" fill="#fffce3"/>
+<g data-flow="1.6">
+  <polygon points="13 6 14.1 10 13 14 11.9 10" fill="#ffe589"/>
+  <polygon points="13 8.65 16.1 10 13 11.35 9.9 10" fill="#ffe589"/>
+  <polygon points="54 32 55.1 37 54 42 52.9 37" fill="#ffde87"/>
+  <polygon points="54 35.65 57.8 37 54 38.35 50.2 37" fill="#ffde87"/>
+  <polygon points="28 26.8 30.2 29 28 31.2 25.8 29" fill="#ffe8af"/>
+</g>
+</svg>

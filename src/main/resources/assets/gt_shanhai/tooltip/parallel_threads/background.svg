@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Parallel threads backdrop</title>
+<polyline points="7 11 19 11 27 19 40 6" fill="none" stroke="#8d75bb" stroke-width="1"/>
+<polyline points="7 37 19 37 27 29 40 42" fill="none" stroke="#8d75bb" stroke-width="1"/>
+<polyline points="33 21 37 17 40 17" fill="none" stroke="#7e6fb1" stroke-width="1"/>
+<polyline points="33 27 37 31 40 31" fill="none" stroke="#7e6fb1" stroke-width="1"/>
+<polygon points="14 8 25 24 14 40 3 24" fill="#ab8ee0"/>
+</svg>

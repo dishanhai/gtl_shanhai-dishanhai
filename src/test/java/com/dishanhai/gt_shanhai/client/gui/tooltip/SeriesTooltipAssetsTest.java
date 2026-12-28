@@ -1,6 +1,7 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.gui.tooltip;
 
+import com.dishanhai.gt_shanhai.client.jei.series.SeriesRegistry;
 import com.dishanhai.gt_shanhai.common.machine.chaos.ChaosDeviceBlock;
 import com.google.gson.JsonParser;
 import com.dishanhai.sh_better_ui.kernel.api.tooltip.TooltipPositionResolver.Rect;
@@ -41,11 +42,13 @@ final class SeriesTooltipAssetsTest {
 
     @Test
     void seriesAndHorizonModesUseDistinctVectorAssets() throws Exception {
-        for (String key : List.of("star_harvester/series", "star_harvester/capture", "guixu/series", "guixu/black", "guixu/white",
-                "guixu/kerr", "aetherphase/series", "aetherphase/fold", "aetherphase/structure", "aetherphase/transfer",
-                "chaos_computation/series", "millennium/series", "millennium/background",
-                "asteria/series", "asteria/background", "primordial/series", "primordial/background",
-                "nyarlathotep/series", "nyarlathotep/background")) {
+        for (var series : SeriesRegistry.INSTANCE.getDefinitions()) {
+            var style = SeriesTooltipCatalog.style(series);
+            checkVector("tooltip/" + style.path() + "/series.svg");
+            checkVector("tooltip/" + style.backgroundArt() + ".svg");
+        }
+        for (String key : List.of("star_harvester/capture", "guixu/black", "guixu/white", "guixu/kerr",
+                "aetherphase/fold", "aetherphase/structure", "aetherphase/transfer")) {
             checkVector("tooltip/" + key + ".svg");
         }
     }
@@ -109,7 +112,9 @@ final class SeriesTooltipAssetsTest {
             var svg = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                     .parse(new java.io.ByteArrayInputStream(bytes)).getDocumentElement();
             assertEquals("0 0 64 48", svg.getAttribute("viewBox"), path);
-            assertTrue(svg.getChildNodes().getLength() > 3, path);
+            // A background can put every shape in one animated group.
+            assertTrue(List.of("polyline", "polygon", "circle", "ellipse", "rect").stream()
+                    .anyMatch(tag -> svg.getElementsByTagName(tag).getLength() > 0), path);
             assertDoesNotThrow(() -> { SeriesTooltipArt.parse(new java.io.ByteArrayInputStream(bytes)); }, path);
         }
     }

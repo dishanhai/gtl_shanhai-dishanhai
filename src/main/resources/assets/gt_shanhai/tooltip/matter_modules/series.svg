@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Matter modules</title>
+<g data-spin="3.5">
+  <polygon points="32 19 27 14 28 8 32 2 36 9 36 14" fill="#1c605f"/>
+  <polygon points="32 19 27 14 28 8 32 2" fill="#51c6af"/>
+  <polygon points="32 19 28 8 32 12" fill="#8ff1cf"/>
+  <polygon points="28 8 32 2 32 12" fill="#379e92"/>
+  <polyline points="27 14 28 8 32 2" fill="none" stroke="#cbfff1" stroke-width="1.14"/>
+  <polygon points="36.33 21.5 38.16 14.67 43.86 12.54 51.05 13 46.99 19.96 42.66 22.46" fill="#1c605f"/>
+  <polygon points="36.33 21.5 38.16 14.67 43.86 12.54 51.05 13" fill="#51c6af"/>
+  <polygon points="36.33 21.5 43.86 12.54 42.39 18" fill="#8ff1cf"/>
+  <polygon points="43.86 12.54 51.05 13 42.39 18" fill="#379e92"/>
+  <polyline points="38.16 14.67 43.86 12.54 51.05 13" fill="none" stroke="#cbfff1" stroke-width="1.14"/>
+  <polygon points="36.33 26.5 43.16 24.67 47.86 28.54 51.05 35 42.99 34.96 38.66 32.46" fill="#1c605f"/>
+  <polygon points="36.33 26.5 43.16 24.67 47.86 28.54 51.05 35" fill="#51c6af"/>
+  <polygon points="36.33 26.5 47.86 28.54 42.39 30" fill="#8ff1cf"/>
+  <polygon points="47.86 28.54 51.05 35 42.39 30" fill="#379e92"/>
+  <polyline points="43.16 24.67 47.86 28.54 51.05 35" fill="none" stroke="#cbfff1" stroke-width="1.14"/>
+  <polygon points="32 29 37 34 36 40 32 46 28 39 28 34" fill="#1c605f"/>
+  <polygon points="32 29 37 34 36 40 32 46" fill="#51c6af"/>
+  <polygon points="32 29 36 40 32 36" fill="#8ff1cf"/>
+  <polygon points="36 40 32 46 32 36" fill="#379e92"/>
+  <polyline points="37 34 36 40 32 46" fill="none" stroke="#cbfff1" stroke-width="1.14"/>
+  <polygon points="27.67 26.5 25.84 33.33 20.14 35.46 12.95 35 17.01 28.04 21.34 25.54" fill="#1c605f"/>
+  <polygon points="27.67 26.5 25.84 33.33 20.14 35.46 12.95 35" fill="#51c6af"/>
+  <polygon points="27.67 26.5 20.14 35.46 21.61 30" fill="#8ff1cf"/>
+  <polygon points="20.14 35.46 12.95 35 21.61 30" fill="#379e92"/>
+  <polyline points="25.84 33.33 20.14 35.46 12.95 35" fill="none" stroke="#cbfff1" stroke-width="1.14"/>
+  <polygon points="27.67 21.5 20.84 23.33 16.14 19.46 12.95 13 21.01 13.04 25.34 15.54" fill="#1c605f"/>
+  <polygon points="27.67 21.5 20.84 23.33 16.14 19.46 12.95 13" fill="#51c6af"/>
+  <polygon points="27.67 21.5 16.14 19.46 21.61 18" fill="#8ff1cf"/>
+  <polygon points="16.14 19.46 12.95 13 21.61 18" fill="#379e92"/>
+  <polyline points="20.84 23.33 16.14 19.46 12.95 13" fill="none" stroke="#cbfff1" stroke-width="1.14"/>
+</g>
+<g data-spin="3.5" data-flow="1.55">
+  <polygon points="38 13.61 38.37 10.36 41 8.41 40.63 11.66" fill="#ffda8b"/>
+  <polygon points="44 24 47 22.7 50 24 47 25.3" fill="#ffda8b"/>
+  <polygon points="38 34.39 40.63 36.34 41 39.59 38.37 37.64" fill="#ffda8b"/>
+  <polygon points="26 34.39 25.63 37.64 23 39.59 23.37 36.34" fill="#ffda8b"/>
+  <polygon points="20 24 17 25.3 14 24 17 22.7" fill="#ffda8b"/>
+  <polygon points="26 13.61 23.37 11.66 23 8.41 25.63 10.36" fill="#ffda8b"/>
+</g>
+<circle cx="32" cy="24" r="9.3" fill="#183744"/>
+<circle cx="32" cy="24" r="9.1" fill="none" stroke="#7dd7bb" stroke-width="1"/>
+<circle cx="32" cy="24" r="6.6" fill="#c27741"/>
+<polygon points="32 15 38 24 32 33 26 24" fill="#ffda6f"/>
+<polygon points="32 18 41 24 32 30 23 24" fill="#ffda6f"/>
+<circle cx="32" cy="24" r="4.3" fill="#fff6bc"/>
+<polygon points="32 17 33.1 24 32 31 30.9 24" fill="#fffdee"/>
+<polygon points="32 22.65 39 24 32 25.35 25 24" fill="#fffdee"/>
+</svg>

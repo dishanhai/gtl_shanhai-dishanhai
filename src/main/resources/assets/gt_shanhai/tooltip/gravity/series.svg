@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Gravity wave antenna</title>
+<polygon points="20 31 27 31 34 42 15 42" fill="#3a619a"/>
+<polygon points="20 31 23 31 19 42 15 42" fill="#79aedc"/>
+<polyline points="10 43 38 43" fill="none" stroke="#a2d8ff" stroke-width="1.8"/>
+<polygon points="12 11 39 34 28 36 20 34 14 28 11 21" fill="#3766a6"/>
+<polyline points="12 11 11 21 14 28 20 34 28 36 39 34" fill="none" stroke="#7fb2e6" stroke-width="1.5"/>
+<polygon points="39.38 34.54 37.48 35.33 34.46 34.86 30.61 33.19 26.32 30.46 21.99 26.96 18.05 23.02 14.89 19.03 12.82 15.38 12.04 12.42 12.62 10.46 14.52 9.67 17.54 10.14 21.39 11.81 25.68 14.54 30.01 18.04 33.95 21.98 37.11 25.97 39.18 29.62 39.96 32.58" fill="#142d54"/>
+<polyline points="39.38 34.54 37.48 35.33 34.46 34.86 30.61 33.19 26.32 30.46 21.99 26.96 18.05 23.02 14.89 19.03 12.82 15.38 12.04 12.42 12.62 10.46 14.52 9.67 17.54 10.14 21.39 11.81 25.68 14.54 30.01 18.04 33.95 21.98 37.11 25.97 39.18 29.62 39.96 32.58 39.38 34.54" fill="none" stroke="#99d7ff" stroke-width="1.8"/>
+<polyline points="17 17 36 12 33 30" fill="none" stroke="#cbd7ff" stroke-width="1.3"/>
+<polyline points="25 24 36 12" fill="none" stroke="#689ae8" stroke-width="1.6"/>
+<polygon points="36 7.4 40.6 12 36 16.6 31.4 12" fill="#86c7ff"/>
+<g data-flow="1.4">
+  <polygon points="36 9.5 38.5 12 36 14.5 33.5 12" fill="#f2fbff"/>
+</g>
+<polyline points="42.12 8.61 42.64 9.79 42.93 11.04 42.99 12.33 42.81 13.61 42.4 14.83 41.77 15.96 40.95 16.95" fill="none" stroke="#76b9ed" stroke-width="2.2"/>
+<polyline points="46.93 5.94 47.86 8.05 48.38 10.29 48.49 12.59 48.17 14.87 47.43 17.06 46.31 19.07 44.84 20.84" fill="none" stroke="#5482cb" stroke-width="2.2"/>
+<polyline points="51.74 3.27 53.08 6.31 53.83 9.54 53.98 12.85 53.52 16.14 52.46 19.28 50.85 22.18 48.73 24.73" fill="none" stroke="#486ab1" stroke-width="2.2"/>
+<g data-flow="1.4">
+  <polyline points="42.64 9.79 42.93 11.04 42.99 12.33 42.81 13.61 42.4 14.83 41.77 15.96" fill="none" stroke="#bcf5ff" stroke-width="2.2"/>
+  <polyline points="47.86 8.05 48.38 10.29 48.49 12.59 48.17 14.87 47.43 17.06 46.31 19.07" fill="none" stroke="#81bcfd" stroke-width="2.2"/>
+  <polyline points="53.08 6.31 53.83 9.54 53.98 12.85 53.52 16.14 52.46 19.28 50.85 22.18" fill="none" stroke="#7190e6" stroke-width="2.2"/>
+</g>
+</svg>

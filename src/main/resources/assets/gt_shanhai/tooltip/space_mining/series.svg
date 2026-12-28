@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Space mining</title>
+<polygon points="47 5 51 7 51 36 47 40" fill="#43556b"/>
+<polyline points="47 5 47 38" fill="none" stroke="#acbbcc" stroke-width="1.6"/>
+<polyline points="51 10 51 17" fill="none" stroke="#f1b960" stroke-width="1.9"/>
+<polygon points="44 15 53 15 53 22 44 22" fill="#854e26"/>
+<polygon points="44 15 53 15 50 19 44 19" fill="#d68632"/>
+<polyline points="45 15 53 15" fill="none" stroke="#ffcf82" stroke-width="1.3"/>
+<polygon points="17 5 13 7 13 36 17 40" fill="#43556b"/>
+<polyline points="17 5 17 38" fill="none" stroke="#acbbcc" stroke-width="1.6"/>
+<polyline points="13 10 13 17" fill="none" stroke="#f1b960" stroke-width="1.9"/>
+<polygon points="20 15 11 15 11 22 20 22" fill="#854e26"/>
+<polygon points="20 15 11 15 14 19 20 19" fill="#d68632"/>
+<polyline points="19 15 11 15" fill="none" stroke="#ffcf82" stroke-width="1.3"/>
+<polygon points="22 8 26 4 38 4 42 8 42 14 22 14" fill="#687386"/>
+<polygon points="24 9 40 9 40 14 24 14" fill="#344559"/>
+<polyline points="24 6 40 6" fill="none" stroke="#cddfed" stroke-width="1.5"/>
+<polyline points="28 11.5 36 11.5" fill="none" stroke="#efb65d" stroke-width="2.35"/>
+<polygon points="18 14 46 14 46 20 42 24 22 24 18 20" fill="#a55d2d"/>
+<polygon points="18 14 46 14 46 19 18 19" fill="#e89033"/>
+<polygon points="20 18 22 14 25 14 23 18" fill="#ffdd86"/>
+<polygon points="26 18 28 14 31 14 29 18" fill="#ffdd86"/>
+<polygon points="32 18 34 14 37 14 35 18" fill="#ffdd86"/>
+<polygon points="38 18 40 14 43 14 41 18" fill="#ffdd86"/>
+<polygon points="21 21 43 21 32 45" fill="#8a4726"/>
+<polygon points="21 21 32 21 32 45" fill="#c3702c"/>
+<polygon points="43 21 41 25 24 28 22 24" fill="#e08c30"/>
+<polyline points="43 21 22 24" fill="none" stroke="#ffe39a" stroke-width="1.7"/>
+<polygon points="40.05 27.9 38.05 31.9 26.95 34.9 24.95 30.9" fill="#e08c30"/>
+<polyline points="40.05 27.9 24.95 30.9" fill="none" stroke="#ffe39a" stroke-width="1.7"/>
+<polygon points="37.1 34.8 35.1 38.8 29.9 41.8 27.9 37.8" fill="#e08c30"/>
+<polyline points="37.1 34.8 27.9 37.8" fill="none" stroke="#ffe39a" stroke-width="1.7"/>
+<g data-flow="1.75">
+  <polygon points="26 36.4 27.6 38 26 39.6 24.4 38" fill="#ffe391"/>
+  <polygon points="20 39.4 21.6 41 20 42.6 18.4 41" fill="#ffd36e"/>
+  <polygon points="42 37.3 43.7 39 42 40.7 40.3 39" fill="#efb454"/>
+  <polygon points="38 41.7 39.3 43 38 44.3 36.7 43" fill="#ffe48a"/>
+</g>
+</svg>

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Proxy cores</title>
+<polyline points="32 12 15 34 49 34 32 12" fill="none" stroke="#9882dd" stroke-width="2"/>
+<polygon points="32 14 41 30 23 30" fill="#3b477e"/>
+<polygon points="32 22.4 35.6 26 32 29.6 28.4 26" fill="#cdc3ff"/>
+<polygon points="21 8 32 2 43 8 43 18 32 24 21 18" fill="#22325d"/>
+<polyline points="21 10 21 18 32 24 43 18 43 10" fill="none" stroke="#6274ae" stroke-width="1.8"/>
+<polyline points="21 12 21 8 28 4" fill="none" stroke="#bacdff" stroke-width="1.4"/>
+<polyline points="36 4 43 8 43 12" fill="none" stroke="#abaae8" stroke-width="1.4"/>
+<polygon points="32 4 39 13 32 22 25 13" fill="#8d84ed"/>
+<polygon points="32 4 39 13 32 15 25 13" fill="#d6c6ff"/>
+<polygon points="32 15 39 13 32 22" fill="#615fae"/>
+<polygon points="25 13 32 4 30 13" fill="#fbfaff"/>
+<polygon points="32 9.2 34.8 13 32 16.8 29.2 13" fill="#fbfaff"/>
+<polygon points="4 28 15 22 26 28 26 38 15 44 4 38" fill="#22325d"/>
+<polyline points="4 30 4 38 15 44 26 38 26 30" fill="none" stroke="#6274ae" stroke-width="1.8"/>
+<polyline points="4 32 4 28 11 24" fill="none" stroke="#bacdff" stroke-width="1.4"/>
+<polyline points="19 24 26 28 26 32" fill="none" stroke="#abaae8" stroke-width="1.4"/>
+<polygon points="15 24 22 33 15 42 8 33" fill="#528acb"/>
+<polygon points="15 24 22 33 15 35 8 33" fill="#adecff"/>
+<polygon points="15 35 22 33 15 42" fill="#615fae"/>
+<polygon points="8 33 15 24 13 33" fill="#fbfaff"/>
+<polygon points="15 29.2 17.8 33 15 36.8 12.2 33" fill="#fbfaff"/>
+<polygon points="38 28 49 22 60 28 60 38 49 44 38 38" fill="#22325d"/>
+<polyline points="38 30 38 38 49 44 60 38 60 30" fill="none" stroke="#6274ae" stroke-width="1.8"/>
+<polyline points="38 32 38 28 45 24" fill="none" stroke="#bacdff" stroke-width="1.4"/>
+<polyline points="53 24 60 28 60 32" fill="none" stroke="#abaae8" stroke-width="1.4"/>
+<polygon points="49 24 56 33 49 42 42 33" fill="#8b6ed6"/>
+<polygon points="49 24 56 33 49 35 42 33" fill="#f4c1ff"/>
+<polygon points="49 35 56 33 49 42" fill="#615fae"/>
+<polygon points="42 33 49 24 47 33" fill="#fbfaff"/>
+<polygon points="49 29.2 51.8 33 49 36.8 46.2 33" fill="#fbfaff"/>
+<g data-flow="1.4">
+  <polygon points="32 23.3 34.7 26 32 28.7 29.3 26" fill="#e5efff"/>
+  <polygon points="23.5 20.25 25.25 22 23.5 23.75 21.75 22" fill="#c7daff"/>
+  <polygon points="40.5 20.25 42.25 22 40.5 23.75 38.75 22" fill="#dfbeff"/>
+  <polygon points="32 32.25 33.75 34 32 35.75 30.25 34" fill="#bacaff"/>
+</g>
+</svg>

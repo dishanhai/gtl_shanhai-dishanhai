@@ -153,6 +153,156 @@
         {"id": "broadcast", "items": ["gt_shanhai:nyarlathoteps_echo"]},
         {"id": "remote_link", "items": ["gt_shanhai:nyarlathotep_echo_link_module"]}
       ]
+    },
+    {
+      "id": "gtsh:endings",
+      "theme": "solar_shell",
+      "priority": 900,
+      "aliases": ["gt_shanhai.jei.series.endings.alias"],
+      "categories": [
+        {"id": "crossings", "optional": ["dishanhai:gate_and_bridg", "dishanhai:bridge_and_gate"]},
+        {"id": "cosmic_endings", "optional": ["dishanhai:big_tear", "dishanhai:csj", "dishanhai:collapse_tear"]}
+      ]
+    },
+    {
+      "id": "gtsh:taixu",
+      "theme": "dual_horizon",
+      "priority": 1000,
+      "aliases": ["gt_shanhai.jei.series.taixu.alias"],
+      "categories": [
+        {"id": "taixu_base", "items": ["dishanhai:taixu_dust", "dishanhai:taixu_crystal_core", "dishanhai:taixu_liquid_droplet"]},
+        {"id": "beyond_taixu", "optional": ["dishanhai:ideal_ashes", "dishanhai:beyond_taixu_thread", "dishanhai:finality_certificate"]}
+      ]
+    },
+    {
+      "id": "gtsh:matter_modules",
+      "theme": "solar_shell",
+      "priority": 1100,
+      "aliases": ["gt_shanhai.jei.series.matter_modules.alias"],
+      "categories": [
+        {"id": "module_1_4", "optional": ["dishanhai:wzrm", "dishanhai:wzjc", "dishanhai:wzcz1", "dishanhai:wzxc"]},
+        {"id": "module_5_8", "optional": ["dishanhai:wzsb", "dishanhai:wzax", "dishanhai:wzcz2", "dishanhai:wzqs"]},
+        {"id": "module_9_12", "optional": ["dishanhai:wzgl", "dishanhai:wzhy", "dishanhai:wzsw", "dishanhai:wzcx"]},
+        {"id": "module_13_15", "optional": ["dishanhai:wzdf", "dishanhai:wzyh", "dishanhai:wzcz3"]},
+        {"id": "module_16_17", "optional": ["dishanhai:reality_anchor_module", "dishanhai:create_mk"]}
+      ]
+    },
+    {
+      "id": "gtsh:parallel_threads",
+      "theme": "echo_link",
+      "priority": 1200,
+      "aliases": ["gt_shanhai.jei.series.parallel_threads.alias"],
+      "categories": [
+        {"id": "thread_shards", "optional": [
+          "dishanhai:thread_shard_1", "dishanhai:thread_shard_2",
+          "dishanhai:thread_shard_3", "dishanhai:thread_shard_4",
+          "dishanhai:thread_shard_5", "dishanhai:thread_shard_6",
+          "dishanhai:thread_shard_7"
+        ]},
+        {"id": "overdrive_parts", "optional": ["dishanhai:universal_parallel_core", "dishanhai:judgment_limiter", "dishanhai:prologue_of_the_end"]},
+        {"id": "overdriver", "optional": ["dishanhai:universal_parallel_overdriver"]}
+      ]
+    },
+    {
+      "id": "gtsh:worldline_circuits",
+      "theme": "phase_lattice",
+      "priority": 1300,
+      "aliases": ["gt_shanhai.jei.series.worldline_circuits.alias"],
+      "categories": [
+        {"id": "board_ulv_hv", "optional": ["dishanhai:wl_board_ulv", "dishanhai:wl_board_lv", "dishanhai:wl_board_mv", "dishanhai:wl_board_hv"]},
+        {"id": "board_ev_zpm", "optional": ["dishanhai:wl_board_ev", "dishanhai:wl_board_iv", "dishanhai:wl_board_luv", "dishanhai:wl_board_zpm"]},
+        {"id": "board_uv_uiv", "optional": ["dishanhai:wl_board_uv", "dishanhai:wl_board_uhv", "dishanhai:wl_board_uev", "dishanhai:wl_board_uiv"]},
+        {"id": "board_uxv_et", "optional": ["dishanhai:wl_board_uxv", "dishanhai:wl_board_opv", "dishanhai:wl_board_max", "dishanhai:wl_board_eternal"]},
+        {"id": "etching", "optional": ["dishanhai:wem_1", "dishanhai:wem_2", "dishanhai:wem_3", "dishanhai:wem_4"]}
+      ]
+    },
+    {
+      "id": "gtsh:gravity",
+      "theme": "recursive_matrix",
+      "priority": 1400,
+      "aliases": ["gt_shanhai.jei.series.gravity.alias"],
+      "categories": [
+        {"id": "wave_parts", "items": ["dishanhai:gravitational_medium", "dishanhai:gravitational_antenna", "dishanhai:gravitational_vibration_string"]},
+        {"id": "wave_focus", "items": ["dishanhai:artificial_neutron_star", "dishanhai:gravitational_lens"]},
+        {"id": "droplet", "items": ["dishanhai:strong_interaction_droplet"]}
+      ]
+    },
+    {
+      "id": "gtsh:worldline_materials",
+      "theme": "dual_horizon",
+      "priority": 1500,
+      "aliases": ["gt_shanhai.jei.series.worldline_materials.alias"],
+      "categories": [
+        {"id": "origins", "optional": ["dishanhai:primordial_worldline_seed", "dishanhai:primordial_parallel_particle"]},
+        {"id": "fragments", "optional": ["dishanhai:dimensional_worldline_fragment", "dishanhai:worldline_residual_fragment"]},
+        {"id": "divergence", "optional": ["dishanhai:worldline_divergent_core", "dishanhai:worldline_boundless_singularity"]},
+        {"id": "genesis", "optional": ["dishanhai:worldline_imaginary_string", "dishanhai:worldline_genesis_embryo"]}
+      ]
+    },
+    {
+      "id": "gtsh:light_voyage",
+      "theme": "stellar_engineering",
+      "priority": 1600,
+      "aliases": ["gt_shanhai.jei.series.light_voyage.alias"],
+      "categories": [
+        {"id": "navigation", "optional": ["dishanhai:first_light", "dishanhai:navigate_prism"]},
+        {"id": "voyage", "optional": ["dishanhai:light_voyage", "dishanhai:star_spark", "dishanhai:blue_son"]}
+      ]
+    },
+    {
+      "id": "gtsh:gt_coins",
+      "theme": "stellar_engineering",
+      "priority": 1700,
+      "aliases": ["gt_shanhai.jei.series.gt_coins.alias"],
+      "categories": [
+        {"id": "base_coins", "items": [
+          "dishanhai:copper_coin", "dishanhai:cupronickel_coin",
+          "dishanhai:silver_coin", "dishanhai:gold_coin",
+          "dishanhai:platinum_coin"
+        ]},
+        {"id": "advanced_coins", "items": [
+          "dishanhai:osmium_coin",
+          "dishanhai:naquadah_coin", "dishanhai:neutronium_coin"
+        ], "optional": [
+          "dishanhai:degenerate_rhenium_coin", "dishanhai:vibranium_coin",
+          "dishanhai:spacetime_coin", "dishanhai:coin_secondary",
+          "dishanhai:neutron_coin", "dishanhai:infinite_coin",
+          "dishanhai:transcendentmetal_coin", "dishanhai:chaos_coin",
+          "dishanhai:cosmic_coin", "dishanhai:magmatter_coin",
+          "dishanhai:primordialmatter_coin", "dishanhai:eternity_coin",
+          "dishanhai:magnetohydrodynamicallyconstrainedstarmatter_coin", "dishanhai:star_gate_crystal_slurry_coin"
+        ]}
+      ]
+    },
+    {
+      "id": "gtsh:proxy_cores",
+      "theme": "echo_link",
+      "priority": 1800,
+      "aliases": ["gt_shanhai.jei.series.proxy_cores.alias"],
+      "categories": [
+        {"id": "mk1", "optional": ["dishanhai:proxy_resonance_core_mk1", "dishanhai:proxy_resonance_core_mk1a", "dishanhai:proxy_resonance_core_mk1b"]},
+        {"id": "mk2", "optional": ["dishanhai:proxy_resonance_core_mk2", "dishanhai:proxy_resonance_core_mk2a", "dishanhai:proxy_resonance_core_mk2b"]},
+        {"id": "mk3", "optional": ["dishanhai:proxy_resonance_core_mk3", "dishanhai:proxy_resonance_core_mk3a", "dishanhai:proxy_resonance_core_mk3b"]},
+        {"id": "mk4", "optional": ["dishanhai:proxy_resonance_core_mk4", "dishanhai:proxy_resonance_core_mk4a", "dishanhai:proxy_resonance_core_mk4b"]},
+        {"id": "mk5", "optional": ["dishanhai:proxy_resonance_core_mk5", "dishanhai:proxy_resonance_core_mk5a", "dishanhai:proxy_resonance_core_mk5b"]},
+        {"id": "mk6", "optional": ["dishanhai:proxy_resonance_core_mk6", "dishanhai:proxy_resonance_core_mk6a", "dishanhai:proxy_resonance_core_mk6b"]}
+      ]
+    },
+    {
+      "id": "gtsh:space_mining",
+      "theme": "binary_orbit",
+      "priority": 1900,
+      "aliases": ["gt_shanhai.jei.series.space_mining.alias"],
+      "categories": [
+        {"id": "mk1_3", "optional": [
+          "dishanhai:space_elevator_miner_module_mk1", "dishanhai:space_elevator_miner_module_mk2",
+          "dishanhai:space_elevator_miner_module_mk3"
+        ]},
+        {"id": "mk4_6", "optional": [
+          "dishanhai:space_elevator_miner_module_mk4", "dishanhai:space_elevator_miner_module_mk5",
+          "dishanhai:space_elevator_miner_module_mk6"
+        ]}
+      ]
     }
   ]
 }

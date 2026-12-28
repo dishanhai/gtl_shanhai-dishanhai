@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Parallel threads</title>
+<polyline points="6 16 15 16 23 24 34 13 42 13" fill="none" stroke="#7253aa" stroke-width="2.3"/>
+<polyline points="4 24 27 24 43 8 49 8" fill="none" stroke="#b88efa" stroke-width="1.5"/>
+<polyline points="6 32 15 32 23 24 34 35 42 35" fill="none" stroke="#8754cf" stroke-width="2.3"/>
+<polyline points="23 24 27 24 43 40 49 40" fill="none" stroke="#cc9dff" stroke-width="1.5"/>
+<polyline points="9 24 46 24" fill="none" stroke="#e4d5ff" stroke-width="2.7"/>
+<polygon points="24 17 31 24 24 31 17 24" fill="#4a306f"/>
+<polygon points="24 18.4 29.6 24 24 29.6 18.4 24" fill="#d1b1ff"/>
+<polygon points="24 21.35 26.65 24 24 26.65 21.35 24" fill="#fff6ff"/>
+<polygon points="49 8 53.32 3.68 59.8 5.84 55.48 10.88 51.88 11.6" fill="#784baf"/>
+<polygon points="49 8 53.32 3.68 59.8 5.84 52.6 8" fill="#bb93f9"/>
+<polygon points="52.6 8 59.8 5.84 55.48 10.88" fill="#9766e4"/>
+<polygon points="49 8 53.32 3.68 52.6 8" fill="#efe0ff"/>
+<polyline points="53.32 3.68 59.8 5.84" fill="none" stroke="#faf2ff" stroke-width="1"/>
+<polygon points="45 24 51 18 60 21 54 28 49 29" fill="#784baf"/>
+<polygon points="45 24 51 18 60 21 50 24" fill="#bb93f9"/>
+<polygon points="50 24 60 21 54 28" fill="#9766e4"/>
+<polygon points="45 24 51 18 50 24" fill="#efe0ff"/>
+<polyline points="51 18 60 21" fill="none" stroke="#faf2ff" stroke-width="1"/>
+<polygon points="49 40 53.32 35.68 59.8 37.84 55.48 42.88 51.88 43.6" fill="#784baf"/>
+<polygon points="49 40 53.32 35.68 59.8 37.84 52.6 40" fill="#bb93f9"/>
+<polygon points="52.6 40 59.8 37.84 55.48 42.88" fill="#9766e4"/>
+<polygon points="49 40 53.32 35.68 52.6 40" fill="#efe0ff"/>
+<polyline points="53.32 35.68 59.8 37.84" fill="none" stroke="#faf2ff" stroke-width="1"/>
+<g data-flow="1.9">
+  <polygon points="7 14 9 16 7 18 5 16" fill="#e7cfff"/>
+  <polygon points="7 30 9 32 7 34 5 32" fill="#e7cfff"/>
+  <polygon points="35 21.4 37.6 24 35 26.6 32.4 24" fill="#f9eeff"/>
+  <polygon points="40 18 46 15 44 19" fill="#c19aff"/>
+  <polygon points="43 30 49 32 45 34" fill="#bf86fb"/>
+</g>
+</svg>

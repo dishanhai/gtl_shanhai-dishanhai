@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Taixu crystal</title>
+<polygon points="32 2 43 16 41 33 31 46 21 30 22 15" fill="#7769bd"/>
+<polygon points="22 15 32 2 29 19" fill="#cdd5f5"/>
+<polygon points="32 2 37 17 29 19" fill="#eef8ff"/>
+<polygon points="32 2 43 16 37 17" fill="#ad9fe9"/>
+<polygon points="22 15 29 19 27 34 21 30" fill="#a4a2e7"/>
+<polygon points="29 19 37 17 35 30 27 34" fill="#614b9c"/>
+<polygon points="37 17 43 16 41 33 35 30" fill="#c2b8ee"/>
+<polygon points="27 34 35 30 31 46" fill="#968ee6"/>
+<polygon points="35 30 41 33 31 46" fill="#edeafa"/>
+<polyline points="32 2 37 17 35 30 27 34" fill="none" stroke="#fbf9ff" stroke-width="1.2"/>
+<polyline points="21 30 22 15 32 2" fill="none" stroke="#dad6ff" stroke-width="1"/>
+<polyline points="56.6 16.17 57.05 17.34 56.45 18.78 54.85 20.43 52.29 22.24 48.89 24.12 44.8 25.99 40.17 27.78 35.2 29.42 30.1 30.82 25.08 31.95 20.35 32.75 16.1 33.18 12.51 33.23 9.73 32.9 7.87 32.21 7.01 31.17" fill="none" stroke="#af9ae8" stroke-width="1.3"/>
+<polygon points="32 16.8 35.2 24 32 31.2 28.8 24" fill="#c9c9ff"/>
+<polygon points="32 19.7 34 24 32 28.3 30 24" fill="#fcf6ff"/>
+<g data-slide-y="-1.2">
+  <polygon points="12 13 17 16 15 23 12 20" fill="#aea1e7"/>
+  <polygon points="12 13 17 16 15 18" fill="#e0e4ff"/>
+  <polygon points="47 24 53 29 47 38 44 31" fill="#a493d8"/>
+  <polygon points="47 24 53 29 47 31" fill="#dfddff"/>
+  <polygon points="18 32 20 36 18 40 16 36" fill="#dac8ff"/>
+  <polygon points="48 5 49.1 10 48 15 46.9 10" fill="#eeeeff"/>
+  <polygon points="48 8.65 52 10 48 11.35 44 10" fill="#eeeeff"/>
+</g>
+</svg>

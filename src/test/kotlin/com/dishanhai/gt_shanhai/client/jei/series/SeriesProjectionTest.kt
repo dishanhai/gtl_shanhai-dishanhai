@@ -9,6 +9,12 @@ import java.nio.file.Path
 import javax.imageio.ImageIO
 
 class SeriesProjectionTest {
+    private val packCounts = mapOf(
+        "matter_modules" to 17, "parallel_threads" to 11, "worldline_circuits" to 20,
+        "worldline_materials" to 8, "gt_coins" to 22, "proxy_cores" to 18, "endings" to 5,
+        "space_mining" to 6, "gravity" to 6, "taixu" to 6, "light_voyage" to 5
+    )
+
     @Test
     fun `counts follow current matches while the visible total survives filtering`() {
         val slot = SeriesGridSource.SeriesSlot(SeriesRegistry.definitions.first())
@@ -34,6 +40,8 @@ class SeriesProjectionTest {
         assertFalse(matches("stellar"))
         assertFalse(matches("@gt_shanhai"))
         assertFalse(matches(""))
+        assertTrue(SeriesGridSource.exactQuery("dishanhai:wl_board_ulv", "世线胚芽板", "dishanhai:wl_board_ulv"))
+        assertFalse(SeriesGridSource.exactQuery("世线", "世线胚芽板", "dishanhai:wl_board_ulv"))
     }
 
     @Test
@@ -121,10 +129,52 @@ class SeriesProjectionTest {
     }
 
     @Test
+    fun `pack series require only migrated items and keep script families separate`() {
+        val assets = Path.of("src/main/resources/assets")
+        fun models(path: String) = Files.newDirectoryStream(assets.resolve(path), "*.json").use { files ->
+            files.map { "dishanhai:" + it.fileName.toString().removeSuffix(".json") }.toSet()
+        }
+        val categories = packCounts.keys.associateWith { key ->
+            SeriesRegistry.definitions.single { it.id == "gtsh:$key" }.categories
+        }
+        val required = categories.mapValues { (_, groups) -> groups.flatMap { it.items.orEmpty() }.toSet() }
+        val migrated = models("dishanhai/models/item")
+        assertEquals(migrated, required.values.flatten().toSet())
+        assertEquals(migrated.filter { it.endsWith("_coin") }.toSet(), required.getValue("gt_coins"))
+        assertEquals(migrated.filter { it.startsWith("dishanhai:taixu_") }.toSet(), required.getValue("taixu"))
+        assertEquals(6, required.getValue("gravity").size)
+        val families = categories.mapValues { (key, groups) ->
+            assertEquals(groups.size, groups.distinctBy { it.id }.size, key)
+            assertTrue(groups.all { it.shared.isNullOrEmpty() }, key)
+            val ids = required.getValue(key) + groups.flatMap { it.optional.orEmpty() }
+            assertTrue(ids.all { it.startsWith("dishanhai:") }, key)
+            assertEquals(packCounts.getValue(key), ids.size, key)
+            ids
+        }
+        assertEquals(models("gt_shanhai/models/item/matter_module"), families.getValue("matter_modules"))
+        assertEquals((1..6).flatMap { mk -> listOf("", "a", "b").map { "dishanhai:proxy_resonance_core_mk$mk$it" } }
+            .toSet(), families.getValue("proxy_cores"))
+        assertEquals((1..6).map { "dishanhai:space_elevator_miner_module_mk$it" }.toSet(), families.getValue("space_mining"))
+        assertTrue((1..7).all { "dishanhai:thread_shard_$it" in families.getValue("parallel_threads") })
+        val circuits = families.getValue("worldline_circuits")
+        assertTrue((1..4).all { "dishanhai:wem_$it" in circuits })
+        assertTrue("dishanhai:wl_board_ulv" in circuits && "dishanhai:wl_board_eternal" in circuits)
+        val coins = families.getValue("gt_coins")
+        val coinGroups = categories.getValue("gt_coins")
+        assertEquals(listOf("copper", "cupronickel", "silver", "gold", "platinum").map { "dishanhai:${it}_coin" },
+            coinGroups.single { it.id == "base_coins" }.items)
+        assertEquals("dishanhai:osmium_coin", coinGroups.single { it.id == "advanced_coins" }.items?.first())
+        assertTrue(coins.containsAll(listOf("dishanhai:neutronium_coin", "dishanhai:neutron_coin", "dishanhai:coin_secondary")))
+        assertFalse("dishanhai:dog_coins" in coins || "dishanhai:stupid_coin" in coins)
+        assertEquals(setOf("dishanhai:gate_and_bridg", "dishanhai:bridge_and_gate", "dishanhai:big_tear",
+            "dishanhai:csj", "dishanhai:collapse_tear"), families.getValue("endings"))
+    }
+
+    @Test
     fun `every shipped series has translated labels and transparent native size artwork`() {
         val assets = Path.of("src/main/resources/assets/gt_shanhai")
         val ids = setOf("star_harvester", "guixu", "aetherphase", "chaos_computation", "millennium", "asteria",
-            "primordial", "nyarlathotep")
+            "primordial", "nyarlathotep") + packCounts.keys
         val manifest = Files.newBufferedReader(assets.resolve("jei/series/collections.json")).use {
             JsonParser.parseReader(it).asJsonObject.getAsJsonArray("series")
         }
@@ -148,7 +198,10 @@ class SeriesProjectionTest {
             }
             val keys = listOf(key, "$key.description", "$key.short", "$key.department") +
                 definition.getAsJsonArray("aliases").map { it.asString } + categories
-            for (language in languages) assertTrue(keys.all(language::has))
+            assertTrue(definition.getAsJsonArray("aliases").size() > 0, path)
+            for (language in languages) for (label in keys) {
+                assertFalse(language.get(label)?.asString.isNullOrBlank(), label)
+            }
             val textures = assets.resolve("textures/gui/jei/series")
             for ((file, size) in listOf("$path.png" to 16, "${path}_32.png" to 32,
                 "themes/${definition.get("theme").asString}.png" to 64)) {

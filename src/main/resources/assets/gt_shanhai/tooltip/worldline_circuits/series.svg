@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48">
+<title>Worldline circuit boards</title>
+<polygon points="10 12 16 6 50 6 55 11 55 35 48 42 14 42 10 38" fill="#21426c"/>
+<polyline points="10 31 10 12 16 6 44 6" fill="none" stroke="#7ec9ff" stroke-width="1.4"/>
+<polyline points="55 14 55 35 48 42 23 42" fill="none" stroke="#547fba" stroke-width="1.6"/>
+<polygon points="13 14 18 9 47 9 52 14 52 33 46 39 17 39 13 35" fill="#152f4e"/>
+<polyline points="38 20 43 20 51 12" fill="none" stroke="#efba6b" stroke-width="1.5"/>
+<polyline points="41 24 51 24" fill="none" stroke="#628ac0" stroke-width="1.25"/>
+<polyline points="38 28 44 28 51 35" fill="none" stroke="#e1b567" stroke-width="1.55"/>
+<polygon points="51 10.35 52.65 12 51 13.65 49.35 12" fill="#ffe0a4"/>
+<polygon points="51 33.4 52.6 35 51 36.6 49.4 35" fill="#ffdf9b"/>
+<polyline points="36 30 36 35 39 38" fill="none" stroke="#efba6b" stroke-width="1.5"/>
+<polyline points="32 33 32 38" fill="none" stroke="#628ac0" stroke-width="1.25"/>
+<polyline points="28 30 28 36 26 38" fill="none" stroke="#e1b567" stroke-width="1.55"/>
+<polygon points="39 36.35 40.65 38 39 39.65 37.35 38" fill="#ffe0a4"/>
+<polygon points="26 36.4 27.6 38 26 39.6 24.4 38" fill="#ffdf9b"/>
+<polyline points="26 28 21 28 13 36" fill="none" stroke="#efba6b" stroke-width="1.5"/>
+<polyline points="23 24 13 24" fill="none" stroke="#628ac0" stroke-width="1.25"/>
+<polyline points="26 20 20 20 13 13" fill="none" stroke="#e1b567" stroke-width="1.55"/>
+<polygon points="13 34.35 14.65 36 13 37.65 11.35 36" fill="#ffe0a4"/>
+<polygon points="13 11.4 14.6 13 13 14.6 11.4 13" fill="#ffdf9b"/>
+<polyline points="28 18 28 13 25 10" fill="none" stroke="#efba6b" stroke-width="1.5"/>
+<polyline points="32 15 32 10" fill="none" stroke="#628ac0" stroke-width="1.25"/>
+<polyline points="36 18 36 12 38 10" fill="none" stroke="#e1b567" stroke-width="1.55"/>
+<polygon points="25 8.35 26.65 10 25 11.65 23.35 10" fill="#ffe0a4"/>
+<polygon points="38 8.4 39.6 10 38 11.6 36.4 10" fill="#ffdf9b"/>
+<polygon points="23 15 41 15 41 33 23 33" fill="#b68146"/>
+<polygon points="24.5 16.5 39.5 16.5 39.5 31.5 24.5 31.5" fill="#124377"/>
+<polygon points="26 18 38 18 38 30 26 30" fill="#377cc3"/>
+<polygon points="26 18 38 18 26 30" fill="#61b6ee"/>
+<polygon points="32 19 37 24 32 29 27 24" fill="#b4e6ff"/>
+<g data-flow="1.8">
+  <polygon points="32 21 35 24 32 27 29 24" fill="#fffef5"/>
+  <polyline points="17 38 17 42" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="20.3 38 20.3 42" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="23.6 38 23.6 42" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="26.9 38 26.9 42" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="36 6 36 10" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="39.3 6 39.3 10" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="42.6 6 42.6 10" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+  <polyline points="45.9 6 45.9 10" fill="none" stroke="#ffdc8d" stroke-width="1.9"/>
+</g>
+</svg>
