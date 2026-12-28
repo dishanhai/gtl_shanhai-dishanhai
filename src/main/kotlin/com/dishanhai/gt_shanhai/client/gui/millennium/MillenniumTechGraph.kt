@@ -159,7 +159,7 @@ internal class MillenniumChartLight private constructor(private val now: Long) {
 }
 
 /** Tapered, feathered strokes in the same GUI batch as ResearchInk. */
-private class ChartLines(g: GuiGraphics) {
+internal class ChartLines(g: GuiGraphics) {
     private val matrix = g.pose().last().pose()
     private val buffer = g.bufferSource().getBuffer(RenderType.gui())
 

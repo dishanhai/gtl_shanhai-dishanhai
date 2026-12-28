@@ -183,7 +183,8 @@ internal class HelioliftCanvas(
     }
 
     fun frame(page: StationPage, tier: Tier, anchor: BlockPos?, status: Component?, warning: Boolean,
-              paths: Component?, zoom: Float?, saved: Component?, actions: Int, editing: Boolean) = with(d) {
+              paths: Component?, zoom: Float?, saved: Component?, actions: Int, editing: Boolean,
+              showEmblem: Boolean = true) = with(d) {
         val p = palette
         pane(margin, margin, width - 2 * margin, headerHeight)
         pane(margin, railTop, navWidth, navHeight)
@@ -191,12 +192,11 @@ internal class HelioliftCanvas(
         if (editing) pane(paneX, skyTop, paneWidth, skyBottom - skyTop)
         val size = if (narrow) 10 else 12
         val small = if (narrow) 8 else 9
-        val mark = u(if (narrow) 13 else 16)
+        val mark = emblemSize
         val tx = margin + pad + mark + u(5)
-        val top = margin + if (roomy && anchor == null) (headerHeight - u(size + small + 1)) / 2
-            else u(if (short) 2 else 3)
+        val top = emblemY(anchor != null)
         val end = (if (paired) skyX else if (bridged) toolX else statusX) - u(5)
-        glyph("ring", margin + pad + u(1), top, mark, p.accent)
+        if (showEmblem) glyph("ring", emblemX, top, mark, p.accent)
         val heading = label("head." + page.key)
         text(heading, tx, top, end - tx, size, p.text)
         val subtitle = saved ?: if (narrow) HelioliftArt.tier(tier) else label("terminal")

@@ -146,6 +146,36 @@ class HelioliftObservatoryGlTest {
         }
     }
 
+    private static int[] sweep(HelioliftObservatory renderer, float layer) throws IOException {
+        // Freeze the camera and emitters so only the moving band can change the pixels.
+        return render(renderer, new Frame(View.OVERVIEW, Spectrum.O, 6, true, false, 255, -1, layer), 512, 444);
+    }
+
+    @Test void surveyEntersAndLeavesOutsideTheHullWithoutFlashingTheEquator() throws IOException {
+        try (var renderer = new HelioliftObservatory()) {
+            int[] idle = sweep(renderer, -128);
+            assertArrayEquals(idle, sweep(renderer, -.59f * 3.6f));
+            int[] before = sweep(renderer, -.03f);
+            int[] centre = sweep(renderer, 0);
+            int[] after = sweep(renderer, .03f);
+            int dimmed = 0, lit = 0, jump = 0;
+            for (int i = 0; i < idle.length; i++) {
+                int red = centre[i] >> 16 & 255;
+                int dr = red - (idle[i] >> 16 & 255);
+                int dg = (centre[i] >> 8 & 255) - (idle[i] >> 8 & 255);
+                if (dr < -8 || dg < -8) dimmed++;
+                if (dr > 15 && dg > 6) lit++;
+                jump = Math.max(jump, Math.abs(red - (before[i] >> 16 & 255)));
+                jump = Math.max(jump, Math.abs(red - (after[i] >> 16 & 255)));
+            }
+            assertTrue(lit > 200, "missing warm sweep: " + lit);
+            assertTrue(dimmed < idle.length / 100, "darkened the unscanned hull: " + dimmed);
+            assertTrue(jump < 85, "peak red change across .03 stellar radii: " + jump);
+            assertArrayEquals(idle, sweep(renderer, .59f * 3.6f));
+            assertArrayEquals(idle, sweep(renderer, -128));
+        }
+    }
+
     @Test void nativeResolutionAndMotion() throws IOException {
         try (var renderer = new HelioliftObservatory()) {
             int[] red = render(renderer, RED, 1131, 833);

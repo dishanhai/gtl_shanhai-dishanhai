@@ -196,7 +196,7 @@ public final class HelioliftSurvey {
 
         private final Site site;
         private final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        private int checked, unloaded, mismatched;
+        private int previousCursor, checked, unloaded, mismatched;
         @Nullable private BlockPos issue;
         @Nullable private String expected;
 
@@ -208,6 +208,13 @@ public final class HelioliftSurvey {
         public int mismatched() { return mismatched; }
         @Nullable public BlockPos issue() { return issue; }
         @Nullable public String expected() { return expected; }
+
+        // Interpolate the last real batch in thirds of a tick so high FPS can reuse the shell.
+        float sweepLayer(float partialTick) {
+            int step = Math.clamp((int) (partialTick * 3), 0, 3);
+            float visited = previousCursor + (checked - previousCursor) * step / 3f;
+            return (2f * visited / site.layout().size() - 1f) * (.59f * site.layout().tier().height());
+        }
 
         public void advance(ClientLevel level, int budget) {
             var layout = site.layout();
@@ -222,6 +229,8 @@ public final class HelioliftSurvey {
 
         void advance(int budget, Check check) {
             var layout = site.layout();
+            if (budget <= 0 || checked >= layout.size()) return;
+            previousCursor = checked;
             while (budget > 0 && checked < layout.size()) {
                 probe.setWithOffset(site.center(), layout.x(checked), layout.y(checked), layout.z(checked));
                 switch (check.visit(probe, checked)) {

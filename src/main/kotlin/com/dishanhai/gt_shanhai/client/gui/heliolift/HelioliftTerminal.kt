@@ -19,6 +19,7 @@ import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalFeedback
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography
 import com.dishanhai.gt_shanhai.client.renderer.preview.StellarSceneGlass
 import com.dishanhai.gt_shanhai.client.gui.tooltip.HelioliftTooltip
+import com.dishanhai.gt_shanhai.client.loading.BrandLoading
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftBlocks
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout
@@ -80,6 +81,7 @@ internal class HelioliftTerminal private constructor(
 
     private val art = HelioliftArt()
     private val glass = StellarSceneGlass()
+    private val opening = HelioliftOpening(preferences().reducedMotion() || BrandLoading.reducedMotion())
     private var slim = false
     private var actions = 0
     private var pin: HelioliftCanvas.Pin? = null
@@ -387,6 +389,7 @@ internal class HelioliftTerminal private constructor(
 
     override fun isPauseScreen() = false
     override fun getNarrationMessage(): Component {
+        if (opening.active) return opening.narration()
         planner?.let { return it.narration() }
         checkReadings()
         return spoken
@@ -430,6 +433,7 @@ internal class HelioliftTerminal private constructor(
         }
         val focusedWindow = client.isWindowActive && client.overlay == null
         if (!focusedWindow) {
+            opening.lostFocus()
             held = null
             cancelDrag()
             cancelHeld = false
@@ -1352,13 +1356,19 @@ internal class HelioliftTerminal private constructor(
         return current.firstFault() < 0 && scan?.issue() != null
     }
 
-    override fun render(g: GuiGraphics, mx: Int, my: Int, dt: Float) {
+    override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, dt: Float) {
         if (stopped(Minecraft.getInstance())) return
         checkReadings()
         val now = Util.getMillis()
-        preview?.let { return renderPreview(g, mx, my, dt, it, now) }
         val prefs = preferences()
         val quiet = prefs.reducedMotion()
+        if (opening.active) {
+            opening.frame(now, quiet || BrandLoading.reducedMotion())
+            if (!opening.active) announce = true
+        }
+        val mx = if (opening.active) -1 else mouseX
+        val my = if (opening.active) -1 else mouseY
+        preview?.let { return renderPreview(g, mx, my, dt, it, now) }
         val d = desk
         d.positionInspector(drawer.sample(now, quiet))
         val overPin = page == SITE && pin?.hit(mx.toDouble(), my.toDouble()) == true
@@ -1379,13 +1389,12 @@ internal class HelioliftTerminal private constructor(
             it.render(HelioliftCanvas(g, font, letters, d, mx, my, prefs, 0f, glass), dt)
             return
         }
-        val checked = scan?.checked() ?: 0
-        val layer = if (page == SITE && !quiet && checked in 1 until blueprint.size())
-            blueprint.y(checked - 1).toFloat() else -128f
+        val layer = if (page == SITE && !quiet && scanning && !opening.opaque)
+            scan!!.sweepLayer(dt) else -128f
         val segment = if (fresh && panel.section == Section.BUILD)
             session?.detail?.calibration()?.quote()?.segment() ?: 0 else 0
         val blocks = needsBlocks()
-        val selectable = actual && !blocks && !picker.editing && reading?.mounted() == true &&
+        val selectable = !opening.active && actual && !blocks && !picker.editing && reading?.mounted() == true &&
             held == null && !camera.dragging && !overPin
         hoverX = mx
         hoverY = my
@@ -1424,7 +1433,8 @@ internal class HelioliftTerminal private constructor(
             val saved = if (tickAge < skySavedUntil) label("sky.saved") else null
             val summary = if (actual) reading?.summary() else null
             c.frame(page, tier, if (actual) site?.anchor() else null, status, warning,
-                summary, camera.zoom.takeIf { hasModel }, saved, actions, picker.editing)
+                summary, camera.zoom.takeIf { hasModel }, saved, actions, picker.editing,
+                showEmblem = !opening.active)
             if (showRack) c.parts(parts().indexOf(part), parts().size)
             if (hasModel && mx in d.toolStart(3) - d.percentWidth until d.toolStart(3) &&
                 my in d.toolY until d.toolY + d.toolSize) {
@@ -1439,6 +1449,11 @@ internal class HelioliftTerminal private constructor(
         } finally {
             frame = null
             g.pose().popPose()
+        }
+        if (opening.active) {
+            opening.draw(c, glass, scanStatus())
+            opening.painted(Util.getMillis())
+            return
         }
         c.hover?.let { g.renderTooltip(font, it, mx, my) }
         if (announce) {
@@ -1472,6 +1487,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseClicked(x: Double, y: Double, button: Int): Boolean {
+        if (opening.click(button)) return true
         planner?.let { return it.click(x, y, button) }
         checkReadings()
         held = null
@@ -1531,6 +1547,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseDragged(x: Double, y: Double, button: Int, dx: Double, dy: Double): Boolean {
+        if (opening.active) return true
         planner?.let { return it.drag(x, y, button, dx, dy) }
         if (button == GLFW_MOUSE_BUTTON_LEFT && held?.code == -1) {
             if (held?.key?.isMouseOver(x, y) != true) held = null
@@ -1555,6 +1572,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseReleased(x: Double, y: Double, button: Int): Boolean {
+        if (opening.active) return true
         planner?.let { return it.release(x, y, button) }
         if (button == GLFW_MOUSE_BUTTON_LEFT && release(-1, x, y)) return true
         if (camera.dragging && button == GLFW_MOUSE_BUTTON_LEFT) {
@@ -1574,6 +1592,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun mouseScrolled(x: Double, y: Double, delta: Double): Boolean {
+        if (opening.active) return true
         planner?.let { return it.scroll(delta) }
         checkReadings()
         if (camera.dragging || !delta.isFinite()) return false
@@ -1588,6 +1607,7 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun keyReleased(key: Int, scanCode: Int, mods: Int): Boolean {
+        if (opening.release(key)) return true
         if (key == GLFW_KEY_ESCAPE) cancelHeld = false
         if (key == toggleHeld) toggleHeld = -1
         planner?.let { return it.keyUp(key) }
@@ -1644,9 +1664,10 @@ internal class HelioliftTerminal private constructor(
     }
 
     override fun charTyped(codePoint: Char, modifiers: Int): Boolean =
-        planner?.typed(codePoint, modifiers) ?: super.charTyped(codePoint, modifiers)
+        opening.active || (planner?.typed(codePoint, modifiers) ?: super.charTyped(codePoint, modifiers))
 
     override fun keyPressed(key: Int, scanCode: Int, mods: Int): Boolean {
+        if (opening.press(key)) return true
         planner?.let {
             if (key == GLFW_KEY_ESCAPE) {
                 if (cancelHeld) return true

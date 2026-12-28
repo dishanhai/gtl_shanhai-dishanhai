@@ -133,4 +133,31 @@ class HelioliftSurveyTest {
         assertNull(second.issue());
         assertNull(second.expected());
     }
+
+    @ParameterizedTest @EnumSource(Tier.class)
+    void sweepStartsOutsideAndInterpolatesOnlyTheLastRealBatch(Tier tier) {
+        var site = site(tier);
+        var scan = new Scan(site);
+        float edge = .59f * tier.height();
+        assertEquals(-edge, scan.sweepLayer(1));
+        scan.advance(2048, (pos, i) -> MATCH);
+        assertEquals(-edge, scan.sweepLayer(0));
+        assertEquals(-edge, scan.sweepLayer(-1));
+        assertEquals(-edge, scan.sweepLayer(Float.NaN));
+        assertEquals(-edge, scan.sweepLayer(.32f));
+        float step = 2 * edge * 2048 / site.layout().size() / 3;
+        assertEquals(-edge + step, scan.sweepLayer(.34f), .0001f);
+        assertEquals(scan.sweepLayer(.34f), scan.sweepLayer(.65f));
+        assertEquals(-edge + 2 * step, scan.sweepLayer(.67f), .0001f);
+        assertEquals(-edge + 3 * step, scan.sweepLayer(1), .0001f);
+        assertEquals(scan.sweepLayer(1), scan.sweepLayer(2));
+        scan.advance(0, (pos, i) -> fail("empty budget"));
+        scan.advance(-1, (pos, i) -> fail("negative budget"));
+        assertEquals(-edge, scan.sweepLayer(0));
+        float last = scan.sweepLayer(1);
+        scan.advance(Integer.MAX_VALUE, (pos, i) -> MATCH);
+        assertEquals(last, scan.sweepLayer(0));
+        assertEquals(edge, scan.sweepLayer(1));
+        assertEquals(-edge, new Scan(site).sweepLayer(.9f));
+    }
 }

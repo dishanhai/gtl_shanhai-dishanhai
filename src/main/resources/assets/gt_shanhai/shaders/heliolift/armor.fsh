@@ -195,11 +195,13 @@ void shadeSurface() {
 
 void main() {
     shadeSurface();
-    if (survey > -2.0) {
-        // HLL1 up maps to -X in the optical study.
-        float dy = -vLocal.x - survey;
-        float band = 1.0 - smoothstep(.002, .073, abs(dy));
-        fragColor.rgb *= mix(1., .50, smoothstep(.0, .08, dy));
-        fragColor.rgb += vec3(.82, .36, .061) * band;
+    // The rig reaches 1.932 radii. Fade before the sweep exits so extrapolated
+    // coordinates on thin MSAA edges cannot leave isolated hot pixels behind.
+    if (abs(survey) < 2.10) {
+        // HLL1 up maps to -X. The dense equatorial rig crosses the sweep all at once.
+        // Limit its contribution before bloom and keep the unlit surface unchanged.
+        float sweep = band(-vLocal.x - survey, 0., .155) * (1. - smoothstep(1.85, 2.10, abs(survey)));
+        float strength = uKind < .5 ? mix(.10, .33, smoothstep(.04, .28, abs(vLocal.x))) : 1.;
+        fragColor.rgb += vec3(.32, .158, .022) * (sweep * strength);
     }
 }

@@ -91,14 +91,11 @@ void main(){
             // Keep small selected apertures visible at the full-assembly zoom.
             if(chosen > .5) p.z += .12;
         }
-        // HLL1 is sorted by Y, Z, X. SurveyLayer is the last inspected block's
-        // local Y (-88..88), or -128 when idle or motion is reduced.
-        if (SurveyLayer > -96.) {
-            float offset = Position.y - SurveyLayer;
-            float glow = 1. - smoothstep(0., 4.8, abs(offset));
-            ink *= mix(1., .54, smoothstep(0., 5., offset));
-            ink = mix(ink, vec3(1., .77, .35), .77*glow);
-            ink += vec3(.42, .35, .17)*(1.-smoothstep(.1, 1.15, abs(offset)));
+        // The sweep starts and ends beyond the hull. Only -128 means idle or reduced motion.
+        if (SurveyLayer != -128.) {
+            float sweep = 1. - smoothstep(0., 7., abs(Position.y - SurveyLayer));
+            float strength = part >= 9 && part <= 15 ? 1. : mix(.76, 1., smoothstep(0., 12., abs(Position.y)));
+            ink += vec3(.53, .345, .10) * (sweep * strength);
         }
     }
     gl_Position = ProjMat * ModelViewMat * vec4(p,1.);

@@ -84,6 +84,10 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
         else -> 37
     })
     val indexLine = margin + headerHeight
+    val emblemSize = u(if (narrow) 13 else 16)
+    val emblemX = margin + pad + u(1)
+    fun emblemY(anchored: Boolean) = margin + if (roomy && !anchored) (headerHeight - u(22)) / 2
+        else u(if (short) 2 else 3)
     val railTop = indexLine + gap
     val closeX = width - margin - pad - button
     val toggleX = closeX - button - u(3)
