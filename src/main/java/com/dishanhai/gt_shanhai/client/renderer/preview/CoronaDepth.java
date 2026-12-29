@@ -12,25 +12,40 @@ import static org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING;
 import static org.lwjgl.opengl.GL30.*;
 
 /** Copy only the pixels touched by the volume, including depth resolved from the terminal MSAA target. */
-final class CoronaDepth {
+public final class CoronaDepth {
     private static int framebuffer, texture, width, height, format;
 
     private CoronaDepth() {}
 
-    static int copy(int left, int bottom, int right, int top) {
-        int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+    static boolean available() {
+        return attachment(glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING)) != GL_NONE;
+    }
+
+    private static int attachment(int draw) {
         int attachment = draw == 0 ? GL_DEPTH : GL_DEPTH_ATTACHMENT;
-        if (glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, attachment,
-                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) == GL_NONE) return 0;
+        return glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, attachment,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) == GL_NONE ? GL_NONE : attachment;
+    }
+
+    /** Depth blits require identical attachment formats, including the packed stencil component. */
+    public static int depthFormat(int draw) {
+        int attachment = attachment(draw);
+        if (attachment == GL_NONE) return 0;
         int bits = glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, attachment, GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE);
         if (bits == 0) return 0;
         boolean stencil = glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, attachment,
                 GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE) > 0;
         int component = glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, attachment,
                 GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE);
-        int required = stencil ? (component == GL_FLOAT ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8)
+        return stencil ? (component == GL_FLOAT ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8)
                 : component == GL_FLOAT ? GL_DEPTH_COMPONENT32F
                 : bits <= 16 ? GL_DEPTH_COMPONENT16 : bits <= 24 ? GL_DEPTH_COMPONENT24 : GL_DEPTH_COMPONENT32;
+    }
+
+    static int copy(int left, int bottom, int right, int top) {
+        int draw = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        int required = depthFormat(draw);
+        if (required == 0) return 0;
         int copyWidth = right - left, copyHeight = top - bottom;
         int read = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
         boolean scissor = glIsEnabled(GL_SCISSOR_TEST);

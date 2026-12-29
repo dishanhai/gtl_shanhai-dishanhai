@@ -1,16 +1,8 @@
 {
-  "parent": "minecraft:block/block",
-  "ambientocclusion": false,
-  "loader": "forge:obj",
-  "model": "gt_shanhai:models/obj/starfall_spear/starfall_spear.obj",
-  "flip_v": true,
-  "automatic_culling": false,
-  "emissive_ambient": true,
+  "parent": "minecraft:block/orientable",
   "textures": {
-    "particle": "#main",
-    "main": "gt_shanhai:block/multiblock/starfall_spear/main",
-    "ring": "gt_shanhai:block/multiblock/starfall_spear/ring",
-    "obelisk_core": "gt_shanhai:block/multiblock/starfall_spear/obelisk_core",
-    "obelisk_hull": "gt_shanhai:block/multiblock/starfall_spear/obelisk_hull"
+    "front": "gt_shanhai:block/starfall_spear_emitter",
+    "top": "gt_shanhai:block/starfall_spear_ring",
+    "side": "gt_shanhai:block/starfall_spear_casing"
   }
 }

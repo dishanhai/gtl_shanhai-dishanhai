@@ -325,7 +325,29 @@ final class HelioliftObservatory implements AutoCloseable {
         }
     }
 
+    // A tabletop display shares the level's depth buffer directly. It must never clear the
+    // level, draw a sky, or allocate and downsample a full-screen glow target per exhibit.
+    void drawMiniature(Resources resources, Frame frame, Matrix4f view, Matrix4f projection, float radius)
+            throws IOException {
+        drawDisplay(resources, frame, view, projection, radius, true, true);
+    }
+
+    void drawDisplay(Resources resources, Frame frame, Matrix4f view, Matrix4f projection, float radius,
+                     boolean structure, boolean surface) throws IOException {
+        try (var scope = new HelioliftFramebuffer.Scope()) {
+            if (volume == 0) load(resources);
+            lens.world(view, projection, radius);
+            int pixels = Math.max(1, Math.round(scope.viewport[3] * Math.abs(projection.m11()) / 3.68f));
+            drawStar(frame, pixels, false, true, structure, surface);
+        }
+    }
+
     private void drawStar(Frame frame, int height, boolean reuse) {
+        drawStar(frame, height, reuse, false, true, true);
+    }
+
+    private void drawStar(Frame frame, int height, boolean reuse, boolean miniature,
+                          boolean structure, boolean surface) {
         glBindTexture(GL_TEXTURE_3D, volume);
         if (!frame.overlay) {
             sky.use(lens, frame, height);
@@ -337,21 +359,24 @@ final class HelioliftObservatory implements AutoCloseable {
         // the world's near clip plane cannot punch a hole when crossing its surface.
         float distance = world ? lens.eye.length() / lens.modelMatrix[0] : Float.POSITIVE_INFINITY;
         boolean inside = distance < 1.055f;
-        if (!reuse && !inside) {
+        if (structure && !reuse && !inside) {
             var shell = frame.overlay && frame.view.cut == 0 ? intact : armor;
             shell.surface.use(lens, frame, height);
+            glUniform1f(shell.surface.miniature, miniature ? 1 : 0);
             glUniform1f(shell.survey, frame.survey);
             glUniform1f(shell.kind, 0);
             assembly.draw(RIG);
             glUniform1f(shell.kind, 1);
             assembly.draw(SHIELD);
         }
+        if (!surface) return;
 
         if (inside || distance > 1.067f) {
             glEnable(GL_CULL_FACE);
             glCullFace(inside ? GL_FRONT : GL_BACK);
         }
         sun.use(lens, frame, height);
+        glUniform1f(sun.miniature, miniature ? 1 : 0);
         if (!world && frame.overlay && !reuse) {
             // Zero out samples where the photosphere hides the far side of the shell. Preserve
             // their depth so both the animated sun and picking use the original MSAA coverage.
@@ -403,7 +428,7 @@ final class HelioliftObservatory implements AutoCloseable {
 
     /** Uniforms shared by several stages may be optimised out (-1). Look them up only once per link. */
     private static final class Material {
-        final int id, view, projection, model, eye, time, light, power, scale, pixels, cut, channels, focus;
+        final int id, view, projection, model, eye, time, light, power, scale, pixels, cut, channels, focus, miniature;
 
         Material(int program) throws IOException {
             id = program;
@@ -416,6 +441,7 @@ final class HelioliftObservatory implements AutoCloseable {
             light = input(id, "uLight");
             power = input(id, "uPower");
             scale = input(id, "uScale");
+            miniature = input(id, "uMiniature");
             pixels = input(id, "uHeight");
             cut = input(id, "uCut");
             channels = input(id, "channels");

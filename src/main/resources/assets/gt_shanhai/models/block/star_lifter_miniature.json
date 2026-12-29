@@ -1,0 +1,16 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "loader": "forge:obj",
+  "model": "gt_shanhai:models/obj/star_lifter_miniature.obj",
+  "flip_v": true,
+  "automatic_culling": true,
+  "emissive_ambient": true,
+  "textures": {
+    "particle": "#beam",
+    "armor": "gt_shanhai:block/star_lifter/armor",
+    "beam": "gt_shanhai:block/star_lifter/beam",
+    "conduit": "gt_shanhai:block/star_lifter/conduit",
+    "stellar": "gt_shanhai:block/star_lifter/stellar_4"
+  }
+}

@@ -1,0 +1,71 @@
+newmtl indigo
+Ka 0.8 0.8 0.8
+Kd 1 1 1
+map_Kd #indigo
+forge_TintIndex -1
+
+newmtl cell
+Ka 0.8 0.8 0.8
+Kd 0.27 0.22 0.59
+map_Kd #node
+forge_TintIndex -1
+
+newmtl violet
+Ka 0.8 0.8 0.8
+Kd 0.34 0.3 0.73
+map_Kd #node
+forge_TintIndex -1
+
+newmtl seam
+Ka 1 1 1
+Kd 0.87 0.95 1
+map_Kd #violet
+forge_TintIndex -1
+
+newmtl spark
+Ka 1 1 1
+Kd 0.85 0.94 1
+map_Kd #node
+forge_TintIndex -1
+
+newmtl steel
+Ka 0 0 0
+Kd 0.84 0.84 0.96
+map_Kd #armor
+forge_TintIndex -1
+
+newmtl nickel
+Ka 0.34 0.34 0.34
+Kd 0.78 0.76 0.9
+map_Kd #nickel
+forge_TintIndex -1
+
+newmtl dark
+Ka 0 0 0
+Kd 0.55 0.5 0.72
+map_Kd #armor
+forge_TintIndex -1
+
+newmtl claret
+Ka 0.51 0.51 0.51
+Kd 1 0.93 1
+map_Kd #claret
+forge_TintIndex -1
+
+newmtl rail
+Ka 1 1 1
+Kd 1 0.135 0.29
+map_Kd #node
+forge_TintIndex -1
+
+newmtl hot
+Ka 1 1 1
+Kd 1 0.52 0.66
+map_Kd #node
+forge_TintIndex -1
+
+newmtl flare
+Ka 1 1 1
+Kd 1 0.7 0.78
+map_Kd #flare
+forge_TintIndex -1

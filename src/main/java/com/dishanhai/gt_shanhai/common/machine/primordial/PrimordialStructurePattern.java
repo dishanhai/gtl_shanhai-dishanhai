@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 只省略 GTLCore 原本就不判定的 isAny 格；空氣、倉室、數量與共享規則照常執行。
  * 原始陣列仍交給父類供預覽與自動建造使用，不修改共用結構定義。
  */
-final class PrimordialStructurePattern extends BlockPattern {
+public final class PrimordialStructurePattern extends BlockPattern {
     private static final Map<BlockPattern, BlockPattern> PATTERNS = new ConcurrentHashMap<>();
 
     private final int[][] cells;
@@ -48,7 +48,8 @@ final class PrimordialStructurePattern extends BlockPattern {
         this.relativeOffset = relativeOffset;
     }
 
-    static BlockPattern optimize(BlockPattern original) {
+    /** Share the fixed-layout matcher with the Starfall Spear. Custom and variable patterns keep their own logic. */
+    public static BlockPattern optimize(BlockPattern original) {
         if (original == null) return null;
         return PATTERNS.computeIfAbsent(original, PrimordialStructurePattern::create);
     }

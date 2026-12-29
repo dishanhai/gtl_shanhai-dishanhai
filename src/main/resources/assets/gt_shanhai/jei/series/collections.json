@@ -13,7 +13,8 @@
         {"id": "field"},
         {"id": "control"},
         {"id": "transfer"},
-        {"id": "resonance", "shared": ["gt_shanhai:stellar_abyss_resonance_core"]}
+        {"id": "resonance", "shared": ["gt_shanhai:stellar_abyss_resonance_core"]},
+        {"id": "model", "items": ["gt_shanhai:star_lifter_miniature"]}
       ]
     },
     {

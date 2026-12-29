@@ -1,0 +1,46 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "gt_shanhai:block/starfall_spear_ring"
+  },
+  "display": {
+    "gui": {
+      "rotation": [17, 172, 0],
+      "translation": [0.125, 2, 0],
+      "scale": [1, 1, 1]
+    },
+    "firstperson_righthand": {
+      "rotation": [10, 45, 0],
+      "translation": [-1, 5.5, -1],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "firstperson_lefthand": {
+      "rotation": [10, 135, 0],
+      "translation": [-1, 5.5, -1],
+      "scale": [0.4, 0.4, 0.4]
+    }
+  },
+  "children": {
+    "pedestal": {
+      "parent": "gt_shanhai:block/starfall_spear_miniature"
+    },
+    "projection": {
+      "parent": "minecraft:block/block",
+      "ambientocclusion": false,
+      "loader": "forge:obj",
+      "model": "gt_shanhai:models/obj/starfall_spear_miniature_projection.obj",
+      "flip_v": true,
+      "automatic_culling": false,
+      "emissive_ambient": true,
+      "textures": {
+        "particle": "#casing",
+        "casing": "gt_shanhai:block/starfall_spear_casing",
+        "obelisk": "gt_shanhai:block/starfall_spear_obelisk",
+        "ring": "gt_shanhai:block/starfall_spear_ring",
+        "emitter": "gt_shanhai:block/starfall_spear_emitter"
+      }
+    }
+  }
+}

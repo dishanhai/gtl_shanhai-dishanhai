@@ -1,0 +1,11 @@
+{
+  "parent": "gt_shanhai:block/millennium_miniature",
+  "textures": {
+    "particle": "#rim",
+    "armor": "gt_shanhai:block/starfall_spear_casing",
+    "edge": "gt_shanhai:block/starfall_spear_obelisk",
+    "rim": "gt_shanhai:block/starfall_spear_ring",
+    "silver": "gt_shanhai:block/starfall_spear_obelisk",
+    "iris": "gt_shanhai:block/starfall_spear_emitter"
+  }
+}

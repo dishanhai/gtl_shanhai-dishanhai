@@ -8,6 +8,15 @@ uniform float uStage;
 uniform float uCut;
 uniform float uPower;
 uniform float uScale;
+uniform float uMiniature;
+
+// The exhibit writes directly to the world. Compress its highlights here while the
+// terminal and full-size station keep their linear colours for the HDR composite.
+vec3 surfaceColor(vec3 linearColor) {
+    if (uMiniature < .5) return linearColor;
+    vec3 c = max(linearColor, vec3(0.));
+    return pow(c / (.56 + c), vec3(1. / 2.2));
+}
 
 float sectionPlane(vec3 radial) {
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);

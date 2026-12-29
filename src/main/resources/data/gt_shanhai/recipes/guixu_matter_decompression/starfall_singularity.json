@@ -1,0 +1,25 @@
+{
+  "type": "gtceu:guixu_matter_decompression",
+  "data": { "euTier": 13 },
+  "duration": 600,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_singularity"}}},
+      {"content":{"type":"gtceu:circuit","configuration":24},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":16000,"value":[{"fluid":"gtceu:spacetime"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtladditions:black_hole_seed"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:guixu_matter_decompression/starfall_singularity",
+    "defaultEnabled": true
+  }]
+}

@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.client.renderer.preview;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.renderer.starfall.StarfallSpearShell;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaShell;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumWorld;
@@ -69,6 +70,11 @@ public final class StarLifterBlockModels {
                 .map(entry -> entry.getId().getPath()).collect(Collectors.toSet());
         var shells = DShanhaiBlocks.STAR_LIFTER_SHELL.values().stream()
                 .map(entry -> entry.getId().getPath()).collect(Collectors.toSet());
+        var spear = Map.of(
+                DShanhaiBlocks.STARFALL_SPEAR_CASING.getId().getPath(), 'C',
+                DShanhaiBlocks.STARFALL_SPEAR_RING.getId().getPath(), 'R',
+                DShanhaiBlocks.STARFALL_SPEAR_EMITTER.getId().getPath(), 'E',
+                DShanhaiBlocks.STARFALL_SPEAR_OBELISK.getId().getPath(), 'O');
         var fixtures = Map.of(
                 DShanhaiBlocks.STAR_LIFTER_TERMINAL.getId().getPath(), false,
                 DShanhaiBlocks.STAR_LIFTER_INTERFACE.getId().getPath(), false,
@@ -80,6 +86,10 @@ public final class StarLifterBlockModels {
             }
             if (id.getPath().startsWith("asteria_") && !variant.getVariant().equals("inventory")) {
                 return new ShellModel(model, AsteriaShell::hidden);
+            }
+            var role = spear.get(id.getPath());
+            if (role != null && !variant.getVariant().equals("inventory")) {
+                return new ShellModel(model, (level, pos, state) -> StarfallSpearShell.hidden(level, pos, role));
             }
             if (panels.contains(id.getPath())) {
                 return new ShellModel(StarLifterConnectedModel.tiled(model), MillenniumWorld::isReplaced);

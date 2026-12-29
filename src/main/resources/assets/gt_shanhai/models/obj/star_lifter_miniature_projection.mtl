@@ -1,0 +1,53 @@
+newmtl shadow
+Ka 0 0 0
+Kd 0.9 0.94 1
+map_Kd #frame
+forge_TintIndex -1
+
+newmtl steel
+Ka 0 0 0
+Kd 0.41 0.43 0.6
+map_Kd #plate
+forge_TintIndex -1
+
+newmtl nickel
+Ka 0.35 0.35 0.35
+Kd 0.65 0.7 0.85
+map_Kd #plate
+forge_TintIndex -1
+
+newmtl latch
+Ka 0.6 0.6 0.6
+Kd 0.75 0.83 1
+map_Kd #plate
+forge_TintIndex -1
+
+newmtl collector
+Ka 1 1 1
+Kd 0.18 0.87 1
+map_Kd #socket
+forge_TintIndex -1
+
+newmtl pulse
+Ka 1 1 1
+Kd 0.68 0.48 1
+map_Kd #socket
+forge_TintIndex -1
+
+newmtl sun
+Ka 1 1 1
+Kd 1 1 1
+map_Kd #star
+forge_TintIndex -1
+
+newmtl corona
+Ka 1 1 1
+Kd 0.62 0.88 1
+map_Kd #star
+forge_TintIndex -1
+
+newmtl limb
+Ka 1 1 1
+Kd 0.4 0.65 1
+map_Kd #star
+forge_TintIndex -1

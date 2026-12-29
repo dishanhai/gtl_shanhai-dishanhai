@@ -107,6 +107,8 @@ public class DShanhaiMachines {
     public static MultiblockMachineDefinition MILLENNIUM_STARS;
     public static MultiblockMachineDefinition ASTERIA;
     public static MultiblockMachineDefinition STELLAR_FOUNDRY;
+    public static MultiblockMachineDefinition STARFALL_SPEAR;
+    public static MultiblockMachineDefinition STARFALL_CONSOLE;
     public static Map<Character, MachineDefinition> MILLENNIUM_PORTS;
     public static MachineDefinition MILLENNIUM_RESEARCH_HATCH;
 
@@ -248,6 +250,8 @@ public class DShanhaiMachines {
         STELLAR_FOUNDRY = com.dishanhai.gt_shanhai.common.machine.foundry.StellarFoundryMachine.register();
         MILLENNIUM_STARS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine.register();
         ASTERIA = com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaMachine.register();
+        STARFALL_SPEAR = com.dishanhai.gt_shanhai.common.machine.starfall.StarfallSpearMachine.register();
+        STARFALL_CONSOLE = com.dishanhai.gt_shanhai.common.machine.starfall.StarfallConsoleMachine.register();
         com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine.register();
         // ========== GTNL 移植机器 ==========
         

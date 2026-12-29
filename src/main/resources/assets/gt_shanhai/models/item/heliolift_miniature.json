@@ -1,0 +1,39 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "gt_shanhai:block/heliolift_rim"
+  },
+  "display": {
+    "gui": {
+      "rotation": [17, -21, 0],
+      "translation": [0, 1, 0],
+      "scale": [0.85, 0.85, 0.85]
+    }
+  },
+  "children": {
+    "pedestal": {
+      "parent": "gt_shanhai:block/heliolift_miniature"
+    },
+    "projection": {
+      "parent": "minecraft:block/block",
+      "ambientocclusion": false,
+      "loader": "forge:obj",
+      "model": "gt_shanhai:models/obj/heliolift_miniature_projection.obj",
+      "flip_v": true,
+      "automatic_culling": false,
+      "emissive_ambient": true,
+      "textures": {
+        "particle": "#armor",
+        "armor": "gt_shanhai:block/heliolift_armor",
+        "nickel": "gt_shanhai:block/heliolift_nickel",
+        "claret": "gt_shanhai:block/heliolift_claret",
+        "indigo": "gt_shanhai:block/heliolift_indigo",
+        "violet": "gt_shanhai:block/heliolift_violet",
+        "node": "gt_shanhai:block/heliolift_node",
+        "flare": "gt_shanhai:block/heliolift_flare"
+      }
+    }
+  }
+}

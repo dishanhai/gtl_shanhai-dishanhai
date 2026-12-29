@@ -1,0 +1,26 @@
+{
+  "type": "gtceu:spacetime_distortion",
+  "data": { "euTier": 13 },
+  "duration": 600,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_shroud"}}},
+      {"content":{"type":"gtceu:circuit","configuration":25},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":4000,"value":[{"fluid":"gtceu:spacetime"}]}}
+    ]
+  },
+  "outputs": {
+    "fluid": [
+      {"content":{"amount":4608,"value":[{"fluid":"gtceu:infinity"}]}},
+      {"content":{"amount":4608,"value":[{"fluid":"gtceu:cosmicneutronium"}]}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:spacetime_distortion/starfall_shroud",
+    "defaultEnabled": true
+  }]
+}

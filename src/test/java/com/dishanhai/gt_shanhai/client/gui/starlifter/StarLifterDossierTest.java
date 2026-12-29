@@ -63,7 +63,10 @@ class StarLifterDossierTest {
         var hatch = StarLifterTooltipProfile.RESEARCH_HATCH;
         assertSame(main, StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("gt_shanhai", "millennium_stars")));
         assertNull(StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("other", "millennium_stars")));
-        assertNull(StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("gt_shanhai", "millennium_miniature")));
+        for (String id : List.of("millennium_miniature", "star_lifter_miniature", "heliolift_miniature",
+                "starfall_spear_miniature")) {
+            assertNull(StarLifterTooltipProfile.find(ResourceLocation.fromNamespaceAndPath("gt_shanhai", id)), id);
+        }
         for (String key : List.of("tooltip", "compute", "ports")) {
             assertTrue(MillenniumDossier.replaces(main, "gt_shanhai.multiblock.millennium_stars." + key));
         }
@@ -108,11 +111,12 @@ class StarLifterDossierTest {
                     }
                 });
                 checkMillennium(font, locale, translations);
-                String prefix = "block.gt_shanhai.star_lifter_";
-                var names = translations.keySet().stream()
-                        .filter(key -> key.startsWith(prefix) && key.indexOf('.', prefix.length()) < 0).toList();
+                var names = java.util.Arrays.stream(StarLifterTooltipProfile.values())
+                        .filter(StarLifterTooltipProfile::tiered)
+                        .map(StarLifterTooltipProfile::nameKey).toList();
                 assertEquals(12, names.size(), locale);
                 for (String name : names) {
+                    assertTrue(translations.containsKey(name), locale + " " + name);
                     String part = name + ".dossier.";
                     for (String suffix : List.of("role", "overview", "engineering", "archive")) {
                         assertTrue(translations.containsKey(part + suffix), locale + " " + part + suffix);

@@ -1,0 +1,35 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "gt_shanhai:block/star_lifter/beam"
+  },
+  "display": {
+    "gui": {
+      "rotation": [17, -21, 0],
+      "translation": [0, 0.84, 0],
+      "scale": [0.88, 0.88, 0.88]
+    }
+  },
+  "children": {
+    "pedestal": {
+      "parent": "gt_shanhai:block/star_lifter_miniature"
+    },
+    "projection": {
+      "parent": "minecraft:block/block",
+      "ambientocclusion": false,
+      "loader": "forge:obj",
+      "model": "gt_shanhai:models/obj/star_lifter_miniature_projection.obj",
+      "flip_v": true,
+      "emissive_ambient": true,
+      "textures": {
+        "particle": "#frame",
+        "frame": "gt_shanhai:block/star_lifter/beam",
+        "plate": "gt_shanhai:block/millennium_dock",
+        "socket": "gt_shanhai:block/star_lifter/socket",
+        "star": "gt_shanhai:block/star_lifter/stellar_4"
+      }
+    }
+  }
+}

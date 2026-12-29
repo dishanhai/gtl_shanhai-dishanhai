@@ -1,25 +1,528 @@
 {
   "source": "! Age of Wonder",
   "workshop_id": "2660548454",
-  "obj": "assets/gt_shanhai/models/obj/starfall_spear/starfall_spear.obj",
-  "vertices": 29555,
-  "triangles": 46488,
-  "world_scale": 0.35,
-  "texture_sources": {
-    "main": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\megastructures\\starfall_spear\\starfall_spear_main_mesh_d.dds",
-    "ring": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\megastructures\\starfall_spear\\starfall_spear_ring_diffuse.dds",
-    "obelisk_core": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\ag_ancient_epsilon\\ag_epsilon_obelisk_core_1_diffuse.dds",
-    "obelisk_hull": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\ag_ancient_epsilon\\ag_epsilon_obelisk_1_diffuse.dds"
+  "entity": "starfall_spear_04_entity",
+  "draft_sha256": "4fa4c398cf8fda562c88a8e986d942fe19f471d947d5dd2c92ff79123f8e98d0",
+  "obj_sha256": "452128307319d96695ed7c99026701978d316ab097a012cff37c99fbac98ec03",
+  "units": "local, +X to gate, +Y up, mirrored Z",
+  "blocks_per_unit": 3.38,
+  "axes": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      16.1,
+      26.5
+    ],
+    [
+      16.1,
+      -26.5
+    ],
+    [
+      30.0,
+      0.0
+    ],
+    [
+      -30.0,
+      0.0
+    ],
+    [
+      -16.1,
+      26.5
+    ],
+    [
+      -16.1,
+      -26.5
+    ]
+  ],
+  "focus_and_gate": [
+    36,
+    42,
+    65
+  ],
+  "orbit_periods_seconds": [
+    40,
+    60
+  ],
+  "inferred_from_picture": {
+    "focus_radii": [
+      3.42,
+      1.71
+    ],
+    "gate_radius": 4.81,
+    "star_radius": 5.9
   },
-  "texture_sha256": {
-    "main": "dcbfa11fc00fde4cc6f1ab87e36ec3029065d68cdc730b8e285528bfc1190f34",
-    "ring": "5a7c5562895fe8f292ceb59d454453f1a412b145635dd057da811472be1820b7",
-    "obelisk_core": "b6ffac6e35ea8575b81a43d3368d5125d71d2a853b8c23ecb1d09cd148566a34",
-    "obelisk_hull": "eddafd302a7678e8b45fb03547355c706cea25181610484efe06c0c6dd590216"
-  },
-  "mesh_sha256": {
-    "main": "3c076096c7c0e445534920ec3a8a79214f7cfda4ed89512661bddb09bb3d1ef3",
-    "obelisk": "0c5e18646316e0b70706be7fa2a60befbc922519d5a6e8790f289095688f3971",
-    "ring": "b905dc399787b009a3ababe731045e3301b15b489aa9d278e6e86240885ed6b3"
-  }
+  "vertices": 43905,
+  "triangles": 73340,
+  "parts": [
+    {
+      "name": "barrel_top",
+      "stage": 3,
+      "vertices": 2914,
+      "triangles": 2612,
+      "bounds": [
+        [
+          5.1664,
+          0.96136,
+          -1.18918
+        ],
+        [
+          33.62727,
+          11.33916,
+          1.18918
+        ]
+      ]
+    },
+    {
+      "name": "barrel_bottom",
+      "stage": 3,
+      "vertices": 2896,
+      "triangles": 2600,
+      "bounds": [
+        [
+          5.1664,
+          -11.15242,
+          -1.18918
+        ],
+        [
+          33.62727,
+          -0.77462,
+          1.18917
+        ]
+      ]
+    },
+    {
+      "name": "stator",
+      "stage": 1,
+      "vertices": 1012,
+      "triangles": 1728,
+      "bounds": [
+        [
+          -2.27155,
+          -12.26732,
+          -12.26875
+        ],
+        [
+          2.24158,
+          12.26732,
+          12.26875
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_0",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -14.91068,
+          -1.05316,
+          -1.0548
+        ],
+        [
+          -12.74018,
+          1.05283,
+          0.81633
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_0",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -36.9548,
+          -0.77962,
+          -0.88122
+        ],
+        [
+          -17.94362,
+          0.77962,
+          0.67802
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_1",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -10.73806,
+          -5.90578,
+          -3.55333
+        ],
+        [
+          -9.34886,
+          -4.58722,
+          -2.44417
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_1",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -20.83668,
+          -10.8408,
+          -6.23501
+        ],
+        [
+          -11.82194,
+          -5.95863,
+          -3.11836
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_2",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -10.73777,
+          4.58735,
+          -3.5527
+        ],
+        [
+          -9.34851,
+          5.90566,
+          -2.444
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_2",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -20.83668,
+          5.95863,
+          -6.23501
+        ],
+        [
+          -11.82194,
+          10.8408,
+          -3.11836
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_3",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -10.7245,
+          -0.57445,
+          -6.54936
+        ],
+        [
+          -9.36234,
+          0.57427,
+          -5.2875
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_3",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -20.97366,
+          -0.42524,
+          -12.17537
+        ],
+        [
+          -11.9234,
+          0.42524,
+          -6.78326
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_4",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -10.79552,
+          -0.57445,
+          5.17171
+        ],
+        [
+          -9.43166,
+          0.57427,
+          6.4332
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_4",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -21.02908,
+          -0.42524,
+          6.68727
+        ],
+        [
+          -11.97882,
+          0.42524,
+          12.07938
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_5",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -10.64828,
+          -5.90578,
+          2.34406
+        ],
+        [
+          -9.29693,
+          -4.58722,
+          3.46397
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_5",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -20.86742,
+          -10.8408,
+          3.01187
+        ],
+        [
+          -11.85268,
+          -5.95863,
+          6.12852
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_core_6",
+      "stage": 2,
+      "vertices": 1604,
+      "triangles": 2976,
+      "bounds": [
+        [
+          -10.64793,
+          4.58735,
+          2.34359
+        ],
+        [
+          -9.29663,
+          5.90566,
+          3.46378
+        ]
+      ]
+    },
+    {
+      "name": "obelisk_hull_6",
+      "stage": 2,
+      "vertices": 1641,
+      "triangles": 2672,
+      "bounds": [
+        [
+          -20.86742,
+          5.95863,
+          3.01187
+        ],
+        [
+          -11.85268,
+          10.8408,
+          6.12852
+        ]
+      ]
+    },
+    {
+      "name": "orbit_0",
+      "stage": 1,
+      "vertices": 1184,
+      "triangles": 2208,
+      "bounds": [
+        [
+          -7.97989,
+          -0.145,
+          -7.97989
+        ],
+        [
+          7.97989,
+          0.145,
+          7.97989
+        ]
+      ]
+    },
+    {
+      "name": "orbit_1",
+      "stage": 1,
+      "vertices": 1184,
+      "triangles": 2208,
+      "bounds": [
+        [
+          -9.10488,
+          -0.145,
+          -9.10488
+        ],
+        [
+          9.10488,
+          0.145,
+          9.10488
+        ]
+      ]
+    },
+    {
+      "name": "orbit_2",
+      "stage": 1,
+      "vertices": 1184,
+      "triangles": 2208,
+      "bounds": [
+        [
+          -7.97989,
+          -7.97989,
+          -0.145
+        ],
+        [
+          7.97989,
+          7.97989,
+          0.145
+        ]
+      ]
+    },
+    {
+      "name": "orbit_3",
+      "stage": 1,
+      "vertices": 1184,
+      "triangles": 2208,
+      "bounds": [
+        [
+          -9.10488,
+          -9.10488,
+          -0.145
+        ],
+        [
+          9.10488,
+          9.10488,
+          0.145
+        ]
+      ]
+    },
+    {
+      "name": "orbit_4",
+      "stage": 1,
+      "vertices": 1184,
+      "triangles": 2208,
+      "bounds": [
+        [
+          -0.145,
+          -7.97989,
+          -7.97989
+        ],
+        [
+          0.145,
+          7.97989,
+          7.97989
+        ]
+      ]
+    },
+    {
+      "name": "orbit_5",
+      "stage": 1,
+      "vertices": 1184,
+      "triangles": 2208,
+      "bounds": [
+        [
+          -0.145,
+          -9.10488,
+          -9.10488
+        ],
+        [
+          0.145,
+          9.10488,
+          9.10488
+        ]
+      ]
+    },
+    {
+      "name": "focus_0",
+      "stage": 4,
+      "vertices": 1728,
+      "triangles": 3264,
+      "bounds": [
+        [
+          35.52,
+          -4.226,
+          -4.226
+        ],
+        [
+          36.48,
+          4.226,
+          4.226
+        ]
+      ]
+    },
+    {
+      "name": "focus_1",
+      "stage": 4,
+      "vertices": 1728,
+      "triangles": 3264,
+      "bounds": [
+        [
+          41.76,
+          -2.113,
+          -2.113
+        ],
+        [
+          42.24,
+          2.113,
+          2.113
+        ]
+      ]
+    },
+    {
+      "name": "gate",
+      "stage": 4,
+      "vertices": 3808,
+      "triangles": 7088,
+      "bounds": [
+        [
+          64.285,
+          -4.981,
+          -5.58335
+        ],
+        [
+          65.715,
+          4.981,
+          5.58335
+        ]
+      ]
+    }
+  ]
 }

@@ -1,24 +1,39 @@
 newmtl main
 Kd 1 1 1
-Ka 1 1 1
-map_Kd #main
-forge_TintIndex -1
+map_Kd ../../../textures/block/multiblock/starfall_spear/main.png
 
 newmtl ring
 Kd 1 1 1
-Ka 1 1 1
-map_Kd #ring
-forge_TintIndex -1
+map_Kd ../../../textures/block/multiblock/starfall_spear/ring.png
 
 newmtl obelisk_core
 Kd 1 1 1
-Ka 1 1 1
-map_Kd #obelisk_core
-forge_TintIndex -1
+map_Kd ../../../textures/block/multiblock/starfall_spear/obelisk_core.png
 
 newmtl obelisk_hull
 Kd 1 1 1
-Ka 1 1 1
-map_Kd #obelisk_hull
-forge_TintIndex -1
+map_Kd ../../../textures/block/multiblock/starfall_spear/obelisk_hull.png
+
+newmtl graphite
+Kd 0.094 0.129 0.169
+
+newmtl steel
+Kd 0.247 0.32 0.4
+
+newmtl silver
+Kd 0.735 0.806 0.873
+
+newmtl ice
+Kd 0.452 0.81 1
+Ke .31 .76 1
+
+newmtl band
+Kd 0.215 0.286 0.324
+
+newmtl edge
+Kd 0.5 0.557 0.628
+
+newmtl beacon
+Kd 0.88 0.969 1
+Ke .31 .76 1
 

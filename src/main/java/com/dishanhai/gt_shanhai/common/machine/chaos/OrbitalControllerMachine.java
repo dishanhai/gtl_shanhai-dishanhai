@@ -2,6 +2,8 @@
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.common.item.StarfallItems;
+import com.dishanhai.gt_shanhai.common.item.StarfallRecovery;
 import com.gregtechceu.gtceu.api.block.MetaMachineBlock;
 import com.gregtechceu.gtceu.api.data.RotationState;
 import com.gregtechceu.gtceu.api.item.MetaMachineItem;
@@ -229,7 +231,10 @@ public final class OrbitalControllerMachine extends MultiblockControllerMachine 
     @Override
     public InteractionResult onUse(BlockState state, Level level, BlockPos pos, Player player,
                                    InteractionHand hand, BlockHitResult hit) {
-        if (!player.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
+        if (!player.getItemInHand(hand).isEmpty()) {
+            return StarfallRecovery.use(this, level, pos, player, hand, StarfallItems.RELIC.get(),
+                    operator -> StarfallForecast.issue(operator, pos));
+        }
         if (player.isShiftKeyDown() && !isFormed()) {
             return super.onUse(state, level, pos, player, hand, hit);
         }

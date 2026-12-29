@@ -349,6 +349,16 @@ public final class ChaosConstruction {
         return machine != null && machine.checkPattern();
     }
 
+    static boolean processingSamples(ServerLevel level, BlockPos pos) {
+        var site = orbitalSites(level).findController(pos);
+        if (site == null || site.active || !StarfallForecast.processing(site.orbit, site.lastSampleTick, level.getGameTime())
+                || !isOrbitalFormed(level, pos) || site.orbitalChunks().stream()
+                .anyMatch(chunk -> !level.getChunkSource().hasChunk(chunk.x, chunk.z))) return false;
+        // A port may have disappeared since the last paid window, before the next scheduled sample.
+        var topology = site.layout().topology();
+        return topology.complete(topology.availability(level, site.origin, site.orientation));
+    }
+
     private static int mode(CommandSourceStack source, String mode) {
         Job job = selectedJob(source);
         if (job.orbital()) return fail(source, "orbital.use_controller");

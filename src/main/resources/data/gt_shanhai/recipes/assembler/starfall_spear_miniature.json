@@ -1,0 +1,26 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 9 },
+  "duration": 40,
+  "tickInputs": { "eu": [{ "content": 2097152 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_spear_casing"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_spear_ring"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_spear_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_spear_obelisk"}}},
+      {"content":{"type":"gtceu:circuit","configuration":31},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":144,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_spear_miniature"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/starfall_spear_miniature",
+    "defaultEnabled": true
+  }]
+}

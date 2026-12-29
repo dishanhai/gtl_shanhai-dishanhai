@@ -34,6 +34,30 @@ public final class HelioliftWorldArt implements AutoCloseable {
         return failed;
     }
 
+    /** Use the completed O-type shell and its eight emitters without a live installation. */
+    public boolean drawMiniature(Matrix4f view, Matrix4f projection, float scale, float seconds) {
+        if (failed || !view.isFinite() || !projection.isFinite() || !Float.isFinite(seconds)
+                || !(scale > 0 && scale <= 1)) return false;
+        var layout = HelioliftLayout.expanded();
+        var frame = new HelioliftObservatory.Frame(View.OVERVIEW, Spectrum.O, seconds, true, false,
+                (1 << layout.beams().size()) - 1, -1, -128);
+        try {
+            optics.drawMiniature(resources, frame, view, projection, radius(layout) * scale);
+            return true;
+        } catch (IOException | RuntimeException error) {
+            return unavailable(error);
+        }
+    }
+
+    /** Draw the completed O-type station into the loading pass's existing color and depth target. */
+    public void drawLoading(HelioliftLayout layout, Matrix4f view, Matrix4f projection, float seconds,
+                            boolean structure, boolean surface, boolean streams) throws IOException {
+        int channels = streams ? (1 << layout.beams().size()) - 1 : 0;
+        var frame = new HelioliftObservatory.Frame(View.OVERVIEW, Spectrum.O, seconds, true, false,
+                channels, -1, -128);
+        optics.drawDisplay(resources, frame, view, projection, radius(layout), structure, surface);
+    }
+
     /** Resolve all world resources and the current target before invalidating the first terrain mesh. */
     public boolean prepare() {
         if (failed) return false;

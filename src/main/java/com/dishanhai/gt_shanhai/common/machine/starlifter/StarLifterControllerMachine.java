@@ -5,6 +5,8 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProduction;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
+import com.dishanhai.gt_shanhai.common.item.StarfallItems;
+import com.dishanhai.gt_shanhai.common.item.StarfallRecovery;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.data.RotationState;
@@ -41,6 +43,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.gtlcore.gtlcore.api.recipe.RecipeRunnerHelper;
@@ -115,6 +119,17 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     }
 
     StellarEvolutionRuntime evolution() { return evolution; }
+
+    @Override
+    public InteractionResult onUse(BlockState state, Level level, BlockPos pos, Player player,
+                                   InteractionHand hand, BlockHitResult hit) {
+        if (!player.getItemInHand(hand).isEmpty()) {
+            var result = StarfallRecovery.use(this, level, pos, player, hand, StarfallItems.NEUTRON.get(),
+                    operator -> StarfallSpectroscopy.load(this, operator));
+            if (result != InteractionResult.PASS) return result;
+        }
+        return super.onUse(state, level, pos, player, hand, hit);
+    }
 
     boolean canActivateEvolution(ServerPlayer player) {
         return evolutionActivationBlocker(player).isEmpty();

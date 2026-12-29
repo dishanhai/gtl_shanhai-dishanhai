@@ -1,0 +1,11 @@
+{
+  "parent": "gt_shanhai:block/millennium_miniature",
+  "textures": {
+    "particle": "#rim",
+    "armor": "gt_shanhai:block/heliolift_armor",
+    "edge": "gt_shanhai:block/heliolift_claret",
+    "rim": "gt_shanhai:block/heliolift_rim",
+    "silver": "gt_shanhai:block/heliolift_nickel",
+    "iris": "gt_shanhai:block/heliolift_node"
+  }
+}

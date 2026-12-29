@@ -96,6 +96,13 @@ public final class StellarBatchLedger<K> {
     }
 
     Map<K, BigInteger> inputs() { return Collections.unmodifiableMap(inputs); }
+    boolean hasInput(K key) { return inputs.containsKey(key); }
+
+    /** Undo only the single deposit reserved by the uncommitted player transfer. */
+    void undoSingleDeposit(K key) {
+        if (!inputs.remove(key, BigInteger.ONE)) throw new IllegalStateException("Invalid single input rollback");
+    }
+
     Map<K, BigInteger> outputs() { return Collections.unmodifiableMap(outputs); }
     BigInteger outputStored() { return outputStored; }
     BigInteger energy() { return energy; }

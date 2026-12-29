@@ -735,6 +735,90 @@ public final class StarLifterRenderer {
         return new StarLifterLoadingRenderer.Assets(atlas, StarLifterMaterialRender.spriteTexture(), meshes.plasma(), rings);
     }
 
+    /** 展台先写入四环、采集器与光球的深度，日冕和采集流束才能被前方的结构遮挡。 */
+    static void drawMiniature(Matrix4f model, Matrix4f projection, double ticks) {
+        prepareMeshes();
+        boolean external = BlackHoleIris.update(BlackHoleLensRenderer.upcomingFrameSerial());
+        boolean plasma = !external && plasmaEnabled();
+        var material = external ? null : StarLifterTerminalPreview.materialShader();
+        var activity = StarLifterMiniatureRenderer.stellarActivity(ticks);
+        var eye = StarLifterMiniatureRenderer.localEye(model);
+        float diameter = (float) (Minecraft.getInstance().getMainRenderTarget().viewHeight
+                * Math.abs(projection.m11()) / Math.max(.1, eye.length()));
+        int quality = StarLifterVisual.WORLD_DETAIL.enabled() ? StarLifterMaterialRender.detail(0) : 1;
+        float detail = Math.clamp((diameter - 30) / 80, 0f, Math.min(2, quality));
+        var motion = material == null ? StarLifterMaterialRender.Animation.STATIC
+                : StarLifterMaterialRender.animation(null, StarLifterMiniatureRenderer.EXHIBIT,
+                        ticks, ticks, diameter < 40 ? 1 : quality);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(GL33.GL_LEQUAL);
+        RenderSystem.depthMask(true);
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        drawMiniatureRings(model, projection, activity, material, motion, !plasma);
+        if (external) return;
+
+        var heading = new Quaternionf();
+        var inlet = material == null ? StarLifterRig.Inlet.BARE
+                : StarLifterRig.draw(model, projection, heading, activity, ticks, detail, ALL_RINGS,
+                        StarLifterGeometry.DEFAULT_RADIUS, motion);
+        if (plasma) {
+            // The corona samples a clipped copy of scene depth. Skip the volume on targets
+            // without depth, and when it would cover only a few pixels.
+            boolean corona = diameter >= 16 && CoronaDepth.available();
+            StarLifterEffects.drawPlasma(meshes.plasma(), model, projection, eye, heading, ticks,
+                    activity, .72f, detail, true, corona, ALL_RINGS, 0L);
+        }
+        StarLifterEffects.drawCollectors(model, projection, heading, ticks, activity, detail, ALL_RINGS,
+                plasma, false, StarLifterVisual.WORLD_COLLECTORS.enabled(), inlet);
+    }
+
+    private static void drawMiniatureRings(Matrix4f model, Matrix4f projection, StarLifterEffects.Activity activity,
+                                           ShaderInstance material, StarLifterMaterialRender.Animation motion,
+                                           boolean fallbackStar) {
+        var color = RenderSystem.getShaderColor();
+        float r = color[0], g = color[1], b = color[2], a = color[3];
+        int previousSampler = -1;
+        SURFACE.setupRenderState();
+        try {
+            var shader = RenderSystem.getShader();
+            if (shader == null) return;
+            previousSampler = StarLifterMaterialRender.bindWorldAtlas(RenderSystem.getShaderTexture(0));
+            double ticks = activity.ringTicks();
+            if (material != null) {
+                RenderSystem.setShaderColor(1, 1, 1, 1);
+                material.setSampler("MaterialCells", null);
+                StarLifterMaterialRender.apply(material, null, 1, StarLifterMiniatureRenderer.EXHIBIT, ticks, motion);
+                StarLifterEffects.illuminate(material, activity);
+                material.safeGetUniform("WorldSurface").set(1);
+                material.safeGetUniform("ObservationLight").set(.60f);
+            } else {
+                RenderSystem.setShaderColor(1.65f, 1.7f, 1.8f, 1);
+            }
+            var ring = new Matrix4f();
+            var rotation = new Quaternionf();
+            for (int i = 0; i < meshes.rings().length; i++) {
+                ring.set(model).rotate(StarLifterGeometry.RINGS.get(i).orientation(ticks, rotation));
+                if (material != null) {
+                    StarLifterMaterialRender.surface(material, i);
+                    StarLifterEffects.occluders(material, activity, null, i);
+                }
+                meshes.rings()[i].buffer().bind();
+                meshes.rings()[i].buffer().drawWithShader(ring, projection, material == null ? shader : material);
+            }
+            if (fallbackStar) {
+                RenderSystem.setShaderColor(1.12f, 1.15f, 1.18f, 1);
+                meshes.star().buffer().bind();
+                meshes.star().buffer().drawWithShader(model, projection, shader);
+            }
+        } finally {
+            if (previousSampler >= 0) GL33.glBindSampler(0, previousSampler);
+            RenderSystem.setShaderColor(r, g, b, a);
+            VertexBuffer.unbind();
+            SURFACE.clearRenderState();
+        }
+    }
+
     private static void prepareMeshes() {
         if (meshes != null) return;
         try (var profile = StarLifterProfile.begin("ResourceUpdate", true)) {

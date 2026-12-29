@@ -1,0 +1,16 @@
+{
+  "vertex": "gt_shanhai:starfall_light",
+  "fragment": "gt_shanhai:starfall_light",
+  "blend": {"func":"add","srcrgb":"srcalpha","dstrgb":"1"},
+  "attributes": ["Position", "Color", "UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Pulse","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"FocusPose","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"StarFlux","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"Banks","type":"float","count":4,"values":[0,0,0,0]},
+    {"name":"Transit","type":"float","count":1,"values":[0]}
+  ]
+}

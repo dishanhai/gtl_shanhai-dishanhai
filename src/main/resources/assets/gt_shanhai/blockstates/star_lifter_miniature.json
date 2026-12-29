@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "dynamic=false": { "model": "gt_shanhai:block/star_lifter_miniature" },
+    "dynamic=true": { "model": "gt_shanhai:block/star_lifter_miniature" }
+  }
+}

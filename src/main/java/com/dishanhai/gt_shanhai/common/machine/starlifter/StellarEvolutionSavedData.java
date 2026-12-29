@@ -35,12 +35,9 @@ import net.minecraftforge.fml.common.Mod;
 import java.math.BigInteger;
 import java.io.File;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -49,6 +46,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.dishanhai.gt_shanhai.common.machine.MachineSaveFiles.preparePlayerAfterImages;
+import static com.dishanhai.gt_shanhai.common.machine.MachineSaveFiles.writeAtomic;
 import static java.math.BigInteger.ZERO;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID)
@@ -381,24 +380,6 @@ public final class StellarEvolutionSavedData extends SavedData {
         writeAfterImages(files);
     }
 
-    private static void preparePlayerAfterImages(Path root, CompoundTag pending, Map<Path, CompoundTag> files) throws IOException {
-        if (!pending.contains("Player") && !pending.contains("PlayerData") && !pending.getBoolean("SingleplayerOwner")) return;
-        if (!pending.hasUUID("Player") || !pending.contains("PlayerData", Tag.TAG_COMPOUND)) {
-            throw new IOException("Invalid stellar player after-image");
-        }
-        var player = pending.getCompound("PlayerData");
-        files.put(root.resolve("playerdata").resolve(pending.getUUID("Player") + ".dat"), player);
-        if (pending.getBoolean("SingleplayerOwner")) {
-            var file = root.resolve("level.dat");
-            var source = Files.exists(file) ? file : root.resolve("level.dat_old");
-            if (!Files.exists(source)) return;
-            var world = NbtIo.readCompressed(source.toFile());
-            if (!world.contains("Data", Tag.TAG_COMPOUND)) throw new IOException("Missing level.dat world data");
-            world.getCompound("Data").put("Player", player);
-            files.put(file, world);
-        }
-    }
-
     private void finishPorts(ServerLevel level, Path destination, CompoundTag checkpoint) throws IOException {
         var pending = pendingPorts;
         var files = portAfterImages(level.getServer().getWorldPath(LevelResource.ROOT), destination, pending);
@@ -641,20 +622,6 @@ public final class StellarEvolutionSavedData extends SavedData {
         root.put("data", save(new CompoundTag()));
         root.putInt("DataVersion", net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion());
         return root;
-    }
-
-    private static void writeAtomic(Path destination, CompoundTag root) throws IOException {
-        Files.createDirectories(destination.getParent());
-        var staging = Files.createTempFile(destination.getParent(), DATA_ID, ".tmp");
-        try {
-            NbtIo.writeCompressed(root, staging.toFile());
-            try (var channel = FileChannel.open(staging, StandardOpenOption.WRITE)) {
-                channel.force(true);
-            }
-            Files.move(staging, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } finally {
-            Files.deleteIfExists(staging);
-        }
     }
 
     Site claim(GlobalPos position, GlobalPos center, UUID owner, long worldSeed, long legacySpent, StellarEvolutionRules rules) {

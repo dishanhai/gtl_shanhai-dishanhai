@@ -27,7 +27,7 @@ var ids = ["star_harvester","guixu","aetherphase","chaos_computation","millenniu
 var aliases = ["摘星工程","归墟工程","以太相工程","混沌演算工程","千载星辰工程","裂陨工程","原初工程","奈亚工程"]
 // Shared items keep their native slot and are not guaranteed to match a series alias.
 var all = aliases.concat(["星渊共鸣核心"]).join(" | ")
-var sizes = {star_harvester:14,guixu:10,aetherphase:9,chaos_computation:30,millennium:16,asteria:25,nyarlathotep:3}
+var sizes = {star_harvester:15,guixu:10,aetherphase:9,chaos_computation:30,millennium:16,asteria:25,nyarlathotep:3}
 // Use separate alias queries so the search box never truncates the combined string.
 var pack = [
     ["matter_modules","物质模块系列",17], ["parallel_threads","线程并行系列",11],
@@ -282,10 +282,13 @@ function testDirectory(id, alias) {
         ok(source.getActive()!=null && String(source.getActive().getId())==="gtsh:"+id,"wrong directory "+id)
         var ls=source.directoryElements()
         ok(ls.size()===sizes[id],"incorrect native directory size "+id+" "+ls.size())
-        if (alias) {
+        if (alias || id==="star_harvester") {
             var found=[]
             for (var row of ls) found.push(itemId(row.getTypedIngredient().getItemStack().get()))
-            ok(found.sort().join(",")===expected[id].join(","),"different directory members "+id+" "+found.join(","))
+            if (alias) ok(found.sort().join(",")===expected[id].join(","),"different directory members "+id+" "+found.join(","))
+            if (id==="star_harvester") {
+                ok(found.filter(name => name==="gt_shanhai:star_lifter_miniature").length===1,"expected one Star Harvester miniature")
+            }
         }
         console.info("[ESC-QA] EXPANDED "+id+" members="+ls.size()+" drawer="+(Events.current().getDrawer()!=null))
         shot(c,id)

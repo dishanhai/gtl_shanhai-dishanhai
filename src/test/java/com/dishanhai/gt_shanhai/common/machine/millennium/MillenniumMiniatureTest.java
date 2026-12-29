@@ -1,6 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.millennium;
 
-import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumMiniatureBlockEntity.Playback;
+import com.dishanhai.gt_shanhai.common.block.StellarMiniatureBlockEntity.Playback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;

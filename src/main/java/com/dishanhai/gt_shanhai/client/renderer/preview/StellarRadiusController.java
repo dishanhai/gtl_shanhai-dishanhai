@@ -111,8 +111,12 @@ final class StellarRadiusController {
     static Geometry geometry() { return Envelope.GEOMETRY; }
 
     static Snapshot settled(int spectrum, int tier, double tick) {
+        return settled(spectrum, tier, tick, Overrides.DEFAULT);
+    }
+
+    static Snapshot settled(int spectrum, int tier, double tick, Overrides overrides) {
         int index = effectiveSpectrum(spectrum, tier);
-        return resolve(STAGES[index], index, 1, tick, Overrides.DEFAULT);
+        return resolve(STAGES[index], index, 1, tick, overrides);
     }
 
     Snapshot sample(int spectrum, int tier, double tick) {

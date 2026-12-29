@@ -46,6 +46,8 @@ public final class HelioliftRenderer {
     private static ClientLevel owner, deferred;
     private static ShaderInstance shader;
     private static HelioliftWorldArt art;
+    private static HelioliftDockMesh miniatureDock;
+    private static boolean miniatureDockFailed;
 
     private HelioliftRenderer() {}
 
@@ -139,6 +141,9 @@ public final class HelioliftRenderer {
         deferred = null;
         if (owner != null) HelioliftBlockMask.clear(owner);
         SITES.values().forEach(Site::release);
+        if (miniatureDock != null) miniatureDock.close();
+        miniatureDock = null;
+        miniatureDockFailed = false;
         if (art != null) art.close();
         art = null;
     }
@@ -177,6 +182,7 @@ public final class HelioliftRenderer {
         @SubscribeEvent
         public static void unload(LevelEvent.Unload event) {
             if (event.getLevel() == owner) reset();
+            else if (owner == null && event.getLevel() instanceof ClientLevel && art != null) freeGraphics();
         }
 
         @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -232,6 +238,64 @@ public final class HelioliftRenderer {
         } else {
             HelioliftBlockMask.clear(level);
             for (var current : SITES.values()) current.hidden = false;
+        }
+    }
+
+    static boolean drawMiniature(Matrix4f view, Matrix4f projection, float scale, float seconds) {
+        // A shader pack owns the G-buffer during the block entity pass. Use the baked
+        // projection there instead of writing a single color attachment into it.
+        if (shader == null || miniatureDockFailed || BlackHoleIris.update(BlackHoleLensRenderer.upcomingFrameSerial())) {
+            return false;
+        }
+        if (art == null) art = new HelioliftWorldArt();
+        if (!art.drawMiniature(view, projection, scale, seconds)) return false;
+        try (var ignored = new OrbitMeshState()) {
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL_LEQUAL);
+            RenderSystem.depthMask(true);
+            RenderSystem.disableCull();
+            RenderSystem.disableBlend();
+            if (miniatureDock == null) miniatureDock = new HelioliftDockMesh(HelioliftLayout.expanded());
+            miniatureDock.draw(new Matrix4f(view).scale(scale), projection, shader, seconds);
+        } catch (RuntimeException error) {
+            miniatureDockFailed = true;
+            GTDishanhaiMod.LOGGER.warn("Heliolift display dock unavailable, switching to the baked projection", error);
+            // The optical shell is already on screen. Switch on the next frame to avoid two shells.
+        }
+        return true;
+    }
+
+    /** Holds the temporary loading model independently of world sites and miniatures. */
+    public static final class Loading implements AutoCloseable {
+        private final HelioliftLayout layout = HelioliftLayout.expanded();
+        private final HelioliftWorldArt art = new HelioliftWorldArt();
+        private final HelioliftDockMesh dock = new HelioliftDockMesh(layout);
+
+        public float radius() {
+            return .5f * Math.max(layout.buildWidth(), layout.buildDepth()) + 5;
+        }
+
+        public void draw(Matrix4f view, Matrix4f projection, float seconds, boolean structure, boolean surface,
+                         boolean streams) {
+            try (var ignored = new OrbitMeshState()) {
+                RenderSystem.enableDepthTest();
+                RenderSystem.depthFunc(GL_LEQUAL);
+                RenderSystem.depthMask(true);
+                RenderSystem.disableCull();
+                RenderSystem.disableBlend();
+                if (structure) {
+                    if (shader == null) throw new IllegalStateException("Heliolift dock shader unavailable");
+                    dock.draw(view, projection, shader, seconds);
+                }
+                art.drawLoading(layout, view, projection, seconds, structure, surface, streams);
+            } catch (IOException error) {
+                throw new IllegalStateException("Heliolift loading resources unavailable", error);
+            }
+        }
+
+        @Override public void close() {
+            dock.close();
+            art.close();
         }
     }
 

@@ -1,0 +1,59 @@
+newmtl hull
+Ka 0.1 0.1 0.1
+Kd 1 1 1
+map_Kd #casing
+forge_TintIndex -1
+
+newmtl edge
+Ka 0.4 0.4 0.4
+Kd 0.84 0.9 1
+map_Kd #obelisk
+forge_TintIndex -1
+
+newmtl plate
+Ka 0.28 0.28 0.28
+Kd 1 1 1
+map_Kd #obelisk
+forge_TintIndex -1
+
+newmtl collar
+Ka 0.32 0.32 0.32
+Kd 1 1 1
+map_Kd #ring
+forge_TintIndex -1
+
+newmtl silver
+Ka 0.65 0.65 0.65
+Kd 0.8 0.92 1
+map_Kd #obelisk
+forge_TintIndex -1
+
+newmtl rim
+Ka 1 1 1
+Kd 0.19 0.52 1
+map_Kd #emitter
+forge_TintIndex -1
+
+newmtl blue
+Ka 1 1 1
+Kd 0.41 0.79 1
+map_Kd #emitter
+forge_TintIndex -1
+
+newmtl ice
+Ka 1 1 1
+Kd 0.71 0.94 1
+map_Kd #emitter
+forge_TintIndex -1
+
+newmtl white
+Ka 1 1 1
+Kd 1 1 1
+map_Kd #emitter
+forge_TintIndex -1
+
+newmtl photosphere
+Ka 1 1 1
+Kd 0.84 0.95 1
+map_Kd #emitter
+forge_TintIndex -1

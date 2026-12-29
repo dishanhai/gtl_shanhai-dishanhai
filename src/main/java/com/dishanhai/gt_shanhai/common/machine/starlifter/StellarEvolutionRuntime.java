@@ -150,6 +150,7 @@ final class StellarEvolutionRuntime {
     private StellarEngineeringCertification.Assessment certificationAssessment;
     private record HarvestSource(GTRecipe source, StellarHarvestRecipe plan) {}
     private final Map<net.minecraft.resources.ResourceLocation, HarvestSource> harvests = new java.util.HashMap<>();
+    private StellarHarvestRecipe enrichedSpectrum;
     private Configuration cached;
     private StellarHarvestRecipe cachedSource;
     private record TargetCache(StellarEvolutionSavedData.Site site, Configuration configuration, long starRevision,
@@ -187,7 +188,7 @@ final class StellarEvolutionRuntime {
 
     ActiveHarvest activeHarvest(ServerLevel level, StellarEvolutionSavedData.Site site) {
         var rules = StellarEvolutionConfig.current();
-        var plan = harvest(level, site.harvestRecipe);
+        var plan = harvest(level, site.harvestRecipe, site);
         if (rules == null || plan == null || !machine.isStructureAvailable()) return null;
         var data = StellarEvolutionSavedData.get(level.getServer());
         var configuration = configure(rules, structure(level, site), data.progress(site.owner), plan);
@@ -625,7 +626,7 @@ final class StellarEvolutionRuntime {
             if (harvestAllowed(level, site, stage, next)) switchHarvest(site, next);
             journal.checkpoint();
         }
-        var plan = harvest(level, site.harvestRecipe);
+        var plan = harvest(level, site.harvestRecipe, site);
 
         if (journal == null) {
             advance(level, data, site, rules, research, plan, null);
@@ -1209,6 +1210,7 @@ final class StellarEvolutionRuntime {
                               StellarBatchLedger.Recipe<AEKey> recipe, BigInteger demand, StellarPortJournal journal) {
         var receipts = new LinkedHashMap<AEKey, Long>();
         for (var input : recipe.inputs().entrySet()) {
+            if (plan == enrichedSpectrum && StarfallSpectroscopy.isSample(input.getKey())) continue;
             var missing = input.getValue().multiply(demand).subtract(site.stock.inputs().getOrDefault(input.getKey(), ZERO));
             long requested = StellarBatchLedger.capacity(missing.max(ZERO), ONE);
             long moved = plan.moveInput(machine, input.getKey(), requested, journal);
@@ -1422,6 +1424,22 @@ final class StellarEvolutionRuntime {
     StellarHarvestRecipe harvest(ServerLevel level) { return harvest(level, StellarHarvestRecipe.ID); }
 
     StellarHarvestRecipe harvest(ServerLevel level, net.minecraft.resources.ResourceLocation id) {
+        return harvest(level, id, StellarPlasmaSpectrum.ID.equals(id) ? site(level) : null);
+    }
+
+    private StellarHarvestRecipe harvest(ServerLevel level, net.minecraft.resources.ResourceLocation id,
+                                          StellarEvolutionSavedData.Site site) {
+        var plan = harvestBase(level, id);
+        if (plan == null || !StellarPlasmaSpectrum.ID.equals(id)) return plan;
+        if (site == null || !id.equals(site.harvestRecipe) || !StarfallSpectroscopy.queued(site.stock)) return plan;
+        // Lower stages rebuild from the unchanged GT source in atStage(), leaving the deposit untouched.
+        if (enrichedSpectrum == null || enrichedSpectrum.source() != plan.source()) {
+            enrichedSpectrum = StarfallSpectroscopy.enrich(plan);
+        }
+        return enrichedSpectrum;
+    }
+
+    private StellarHarvestRecipe harvestBase(ServerLevel level, net.minecraft.resources.ResourceLocation id) {
         var recipe = level.getRecipeManager().byKey(id).orElse(null);
         var expectedType = StellarPlasmaSpectrum.isPlasma(id)
                 ? DShanhaiRecipeTypes.STELLAR_PLASMA_SPECTROSCOPY
@@ -1544,7 +1562,7 @@ final class StellarEvolutionRuntime {
             else if ("millennium".equals(site.lastLimit)) summary.putString("limit", "");
             summary.putBoolean("missingEnergyHatch", parts.stream().noneMatch(part ->
                     localEnergyHatch(part) != null || wirelessEnergyInput(part) != null));
-            var plan = harvest(level, site.harvestRecipe);
+            var plan = harvest(level, site.harvestRecipe, site);
             if (plan != null) {
                 summary.putString("harvestName", StellarPlasmaSpectrum.ID.equals(site.harvestRecipe)
                         ? "gtceu.stellar_plasma_spectroscopy" : plan.source().data.getString("channel"));

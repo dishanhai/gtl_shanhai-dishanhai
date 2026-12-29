@@ -1,0 +1,27 @@
+{
+  "type": "gtceu:star_lifting",
+  "data": { "star_lifter_construction": true, "euTier": 14 },
+  "duration": 80,
+  "tickInputs": { "eu": [{ "content": 2147483647 }] },
+  "inputs": {
+    "item": [
+      { "content": { "type": "gtceu:sized", "count": 16, "ingredient": { "item": "gt_shanhai:star_lifter_beam" } } },
+      { "content": { "type": "gtceu:sized", "count": 16, "ingredient": { "item": "gt_shanhai:star_lifter_armor" } } },
+      { "content": { "type": "gtceu:sized", "count": 8, "ingredient": { "item": "gt_shanhai:star_lifter_socket" } } },
+      { "content": { "type": "gtceu:sized", "count": 1, "ingredient": { "item": "gt_shanhai:star_lifter_stellar" } } }
+    ],
+    "fluid": [
+      { "content": { "amount": 144, "value": [{ "fluid": "gtceu:spacetime" }] } },
+      { "content": { "amount": 144, "value": [{ "fluid": "gtceu:magnetohydrodynamicallyconstrainedstarmatter" }] } }
+    ]
+  },
+  "outputs": {
+    "item": [{ "content": { "type": "gtceu:sized", "count": 1, "ingredient": { "item": "gt_shanhai:star_lifter_miniature" } } }]
+  },
+  "recipeConditions": [],
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:star_lifting/star_lifter_miniature",
+    "defaultEnabled": true
+  }]
+}

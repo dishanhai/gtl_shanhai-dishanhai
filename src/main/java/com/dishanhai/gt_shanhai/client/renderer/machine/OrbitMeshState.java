@@ -28,11 +28,12 @@ public final class OrbitMeshState implements AutoCloseable {
     private final ShaderInstance shader = RenderSystem.getShader();
     private final int program = glGetInteger(GL_CURRENT_PROGRAM);
     private final int active = glGetInteger(GL_ACTIVE_TEXTURE);
-    private final int atlas = RenderSystem.getShaderTexture(0), light = RenderSystem.getShaderTexture(2);
+    private final int atlas = RenderSystem.getShaderTexture(0), overlay = RenderSystem.getShaderTexture(1),
+            light = RenderSystem.getShaderTexture(2);
     private final int boundAtlas, boundOverlay, boundLight;
 
     public OrbitMeshState() {
-        this(false);
+        this(true);
     }
 
     OrbitMeshState(boolean usesOverlayUnit) {
@@ -55,6 +56,7 @@ public final class OrbitMeshState implements AutoCloseable {
         RenderSystem.setShader(() -> shader);
         GlStateManager._glUseProgram(program);
         RenderSystem.setShaderTexture(0, atlas);
+        RenderSystem.setShaderTexture(1, overlay);
         RenderSystem.setShaderTexture(2, light);
         RenderSystem.activeTexture(GL_TEXTURE0);
         GlStateManager._bindTexture(boundAtlas);

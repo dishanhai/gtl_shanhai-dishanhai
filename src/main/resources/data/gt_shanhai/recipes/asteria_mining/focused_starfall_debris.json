@@ -1,0 +1,28 @@
+{
+  "type": "gtceu:asteria_mining",
+  "data": { "euTier": 13 },
+  "duration": 480,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:starfall_debris"}}}
+    ],
+    "fluid": [
+      {"content":{"amount":16000,"value":[{"fluid":"gtceu:lubricant"}]}},
+      {"content":{"amount":4000,"value":[{"fluid":"gtceu:liquid_helium"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":256,"ingredient":{"item":"gtceu:raw_platinum"}}},
+      {"content":{"type":"gtceu:sized","count":128,"ingredient":{"item":"gtceu:raw_monazite"}}},
+      {"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"gtceu:raw_naquadah"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:cosmicneutronium_plate"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:asteria_mining/focused_starfall_debris",
+    "defaultEnabled": true
+  }]
+}

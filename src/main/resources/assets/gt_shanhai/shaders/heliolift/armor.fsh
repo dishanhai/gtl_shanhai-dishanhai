@@ -197,6 +197,7 @@ void shadeSurface() {
 
 void main() {
     shadeSurface();
+    fragColor.rgb = surfaceColor(fragColor.rgb);
     // The rig reaches 1.932 radii. Fade before the sweep exits so extrapolated
     // coordinates on thin MSAA edges cannot leave isolated hot pixels behind.
     if (abs(survey) < 2.10) {

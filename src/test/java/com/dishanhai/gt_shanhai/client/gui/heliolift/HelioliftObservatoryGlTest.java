@@ -110,6 +110,56 @@ class HelioliftObservatoryGlTest {
         return rgba;
     }
 
+    @Test void miniatureRespectsDepthAndPlaybackWithoutChangingTheStation() {
+        setup(640, 400);
+        int depth = glGenRenderbuffers();
+        try (var art = new HelioliftWorldArt(HelioliftObservatoryGlTest::resource)) {
+            glBindRenderbuffer(GL_RENDERBUFFER, depth);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, 640, 400);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+            assertEquals(GL_FRAMEBUFFER_COMPLETE, glCheckFramebufferStatus(GL_FRAMEBUFFER));
+            var station = HelioliftLayout.expanded();
+            var worldView = new Matrix4f().setLookAt(100, 83, 112, 0, 0, 0, 0, 1, 0);
+            int[] before = world(art, station, worldView, 255, 1);
+
+            var view = new Matrix4f().translation(0, 0, -1.5f).rotateX(.25f).rotateY(-.37f);
+            var projection = new Matrix4f().setPerspective(1.22f, 1.6f, .05f, 900);
+            // A sphere of radius half a block, seen from 1.5 blocks away, plus a raster margin.
+            double limit = 200 * projection.m11() * .5 / Math.sqrt(1.5 * 1.5 - .5 * .5) + 1;
+            float[] seconds = {6, 7.25f, 6, 6};
+            int[][] frames = new int[seconds.length][640 * 400];
+            for (int frame = 0; frame < frames.length; frame++) {
+                boolean occluded = frame == frames.length - 1;
+                glClearBufferfv(GL_COLOR, 0, new float[]{.2f, .4f, .6f, .8f});
+                glClearBufferfv(GL_DEPTH, 0, new float[]{occluded ? .2f : 1, 0, 0, 0});
+                assertTrue(art.drawMiniature(view, projection, .0038f, seconds[frame]));
+                assertEquals(target, glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING));
+                assertEquals(target, glGetInteger(GL_READ_FRAMEBUFFER_BINDING));
+                glReadPixels(0, 0, 640, 400, GL_BGRA, GL_UNSIGNED_BYTE, frames[frame]);
+                float[] z = new float[1];
+                glReadPixels(320, 200, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, z);
+                assertEquals(GL_NO_ERROR, glGetError());
+                if (occluded) assertEquals(.2f, z[0], .00001f);
+                else assertTrue(z[0] > .9f && z[0] < 1, "the shell must write depth");
+                int pixels = 0;
+                for (int i = 0; i < frames[frame].length; i++) {
+                    if (frames[frame][i] == 0xcc336699) continue;
+                    double x = i % 640 + .5 - 320, y = i / 640 + .5 - 200;
+                    assertTrue(x * x + y * y <= limit * limit, "light escaped the one-block display");
+                    pixels++;
+                }
+                if (occluded) assertEquals(0, pixels, "foreground must hide the entire projection");
+                else assertTrue(pixels > 2000, "the HLR1 shell must be visible");
+            }
+            assertTrue(changes(frames[0], frames[1]) > 200, "the display clock drives the emitters");
+            assertArrayEquals(frames[0], frames[2], "the same clock value must restore the same frame");
+            assertArrayEquals(before, world(art, station, worldView, 255, 1), "shared shader state leaked");
+        } finally {
+            glDeleteRenderbuffers(depth);
+        }
+        assertEquals(GL_NO_ERROR, glGetError());
+    }
+
     @Test void worldSharesDepthWithTerrainWithoutDrawingTheTerminalBackground() {
         setup(640, 400);
         int depth = glGenTextures();

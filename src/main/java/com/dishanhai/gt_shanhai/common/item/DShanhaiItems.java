@@ -120,6 +120,7 @@ public final class DShanhaiItems {
         registerHelioliftComponent("heliolift_matrix");
         registerHelioliftComponent("heliolift_stabilizer");
         registerHelioliftComponent("heliolift_sync_core");
+        StarfallItems.init();
 
         // GT forbids IngotProperty and GemProperty together. Bind only the three supplied
         // forms, without enabling automatic processing chains or extra derivatives.

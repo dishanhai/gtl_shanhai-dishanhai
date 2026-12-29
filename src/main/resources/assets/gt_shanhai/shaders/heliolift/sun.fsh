@@ -35,7 +35,7 @@ void main() {
     // A camera inside the star sees the reverse side of the photosphere directly.
     // No collector or oblique optical path lies between the eye and this plasma.
     if (!gl_FrontFacing) {
-        fragColor = vec4(light*.38, 1.);
+        fragColor = vec4(surfaceColor(light*.38), 1.);
         return;
     }
     float rho = sqrt(max(0., 1.-mu*mu));
@@ -68,5 +68,5 @@ void main() {
     icy += vec3(.95, 2.57, 3.4)*pow(smoothstep(.59, .78, knots), 2.)*edgeBand;
     through = mix(through, icy, cold());
     vec3 uncovered = light*(1.02+.28*uPower);
-    fragColor = vec4(mix(uncovered, through, cover), 1.);
+    fragColor = vec4(surfaceColor(mix(uncovered, through, cover)), 1.);
 }

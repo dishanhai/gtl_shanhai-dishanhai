@@ -1,0 +1,26 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 13 },
+  "duration": 40,
+  "tickInputs": { "eu": [{ "content": 503316480 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_frame"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_armor"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_node"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_flare"}}},
+      {"content":{"type":"gtceu:circuit","configuration":21},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":144,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gt_shanhai:heliolift_miniature"}}}]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/heliolift_miniature",
+    "defaultEnabled": true
+  }]
+}

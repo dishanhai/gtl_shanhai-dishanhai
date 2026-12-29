@@ -56,7 +56,6 @@ final class HelioliftDockMesh implements AutoCloseable {
 
     void draw(ClientLevel level, BlockPos center, Matrix4f view, Matrix4f projection,
               ShaderInstance shader, float seconds) {
-        if (buffer == null) buffer = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION_COLOR_TEX, this::write);
         long tick = level.getGameTime();
         if (sampled != tick) {
             sampled = tick;
@@ -67,6 +66,12 @@ final class HelioliftDockMesh implements AutoCloseable {
                 if (chunk != null) pack(installed, i, service(chunk.getBlockState(probe)));
             }
         }
+        draw(view, projection, shader, seconds);
+    }
+
+    // A miniature has its own mesh with empty sockets and never queries world chunks.
+    void draw(Matrix4f view, Matrix4f projection, ShaderInstance shader, float seconds) {
+        if (buffer == null) buffer = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION_COLOR_TEX, this::write);
         // Reflected starlight on dark hulls in display space, after the terminal's colour curve.
         var light = shader.safeGetUniform("DockLight");
         switch (layout.tier()) {

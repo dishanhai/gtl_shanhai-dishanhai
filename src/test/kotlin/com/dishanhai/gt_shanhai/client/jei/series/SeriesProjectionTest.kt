@@ -99,6 +99,9 @@ class SeriesProjectionTest {
         val definitions = SeriesRegistry.definitions
         val exclusive = definitions.flatMap { series -> series.categories.flatMap { it.items.orEmpty() + it.optional.orEmpty() } }
         assertEquals(exclusive.distinct(), exclusive)
+        val harvester = definitions.single { it.id == "gtsh:star_harvester" }
+        assertEquals("star_lifter", harvester.source)
+        assertEquals(listOf("gt_shanhai:star_lifter_miniature"), harvester.categories.single { it.id == "model" }.items)
         val primordial = definitions.single { it.id == "gtsh:primordial" }.categories
         assertEquals(listOf("gt_shanhai:primordial_coin_forge"), primordial.flatMap { it.optional.orEmpty() })
         val industrial = names.filter { it.matches(Regex("block\\.gt_shanhai\\.primordial_[a-z_]+")) }

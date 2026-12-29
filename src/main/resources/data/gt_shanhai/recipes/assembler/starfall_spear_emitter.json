@@ -1,0 +1,28 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 9 },
+  "duration": 240,
+  "tickInputs": { "eu": [{ "content": 2097152 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:fusion_glass"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:normal_optical_pipe"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:uhv_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uhv_sensor"}}},
+      {"content":{"type":"gtceu:circuit","configuration":28},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":2304,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gt_shanhai:starfall_spear_emitter"}}}
+    ]
+  },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/starfall_spear_emitter",
+    "defaultEnabled": true
+  }]
+}
