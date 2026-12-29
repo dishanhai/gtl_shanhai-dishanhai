@@ -2,3 +2,6 @@
 /gradlew.bat text eol=crlf
 /.github/build-forge.sh text eol=lf
 /.github/prepare-gtl.sh text eol=lf
+/src/main/resources/assets/gt_shanhai/models/obj/starfall_spear/*.obj text eol=lf
+/src/main/resources/assets/gt_shanhai/models/obj/starfall_spear/*.mtl text eol=lf
+/src/main/resources/assets/gt_shanhai/models/obj/starfall_spear/*-source.json text eol=lf
