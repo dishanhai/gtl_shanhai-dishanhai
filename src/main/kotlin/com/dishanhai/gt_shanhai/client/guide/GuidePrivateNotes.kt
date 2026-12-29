@@ -55,6 +55,7 @@ import java.util.WeakHashMap
 import java.util.concurrent.CompletableFuture
 
 internal object GuidePrivateNotes {
+    const val MAX_BODY_MARKS = 128
     private const val MAX_NOTES = 2048
     private const val MAX_BYTES = 16 * 1024 * 1024
     private const val VERSION = 3
@@ -168,7 +169,7 @@ internal object GuidePrivateNotes {
                 GuideId.parse(note.document).toString() == note.document && note.body.length <= 1024 &&
                 (note.kind != GuideNoteType.NOTE || note.body.isNotBlank()) &&
                 note.tags.orEmpty().let { it.size <= 16 && it.all { tag -> tag.isNotBlank() && tag.length <= 40 } } &&
-                note.bodyMarks.orEmpty().let { marks -> marks.size <= 128 && marks.all { mark ->
+                note.bodyMarks.orEmpty().let { marks -> marks.size <= MAX_BODY_MARKS && marks.all { mark ->
                     mark.start >= 0 && mark.end > mark.start && mark.end <= 1024 &&
                         mark.end - mark.start == mark.quote.text.length && mark.style in GuideMarkStyle.entries &&
                         mark.color in GuideNoteColor.entries && mark.explanation.orEmpty().length <= 160
@@ -228,9 +229,10 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
     private var color = initialDraft?.color ?: note.color ?: GuideNoteColor.GOLD
     private var appearance = initialDraft?.appearance ?: note.appearance ?: GuideMarkStyle.UNDERLINE
     private var marks = initialDraft?.marks ?: note.bodyMarks.orEmpty()
-    private var pending = false
+    private var pendingMessage: Component? = null
+    private val pending get() = pendingMessage != null
     private var committed = false
-    private var failed = false
+    private var errorMessage: Component? = null
     private var unresolved = 0
     private var hover: Component? = null
     private var hoverStart = 0L
@@ -260,7 +262,10 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
             text("notes.body"), title).also {
             it.setCharacterLimit(1024)
             it.value = previousBody
-            it.setValueListener { refreshPreview() }
+            it.setValueListener {
+                errorMessage = null
+                refreshPreview()
+            }
         })
         preview.place(previewLeft, previewTop, left + span - previewLeft, bottom - previewTop)
         preview.backdrop = observatory?.glass
@@ -409,13 +414,18 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
                 GuideNoteBodyMark(range.first, range.last + 1, quote, appearance, color, explanation.value.ifBlank { null })
             }
         }.filterNot { it in marks }
-        if (marks.size + additions.size > 128) { failed = true; return }
+        if (marks.size + additions.size > GuidePrivateNotes.MAX_BODY_MARKS) {
+            errorMessage = text("notes.mark_limit", GuidePrivateNotes.MAX_BODY_MARKS)
+            return
+        }
+        errorMessage = null
         marks = marks + additions
         refreshPreview()
         setFocused(preview)
     }
 
     private fun unmarkSelection() {
+        errorMessage = null
         val body = field.value
         val ranges = selectedRanges()
         marks = marks.filter { mark ->
@@ -431,17 +441,17 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
         if (pending) return
         val body = field.value
         if (!delete && body.isBlank() && note.kind == GuideNoteType.NOTE) {
-            failed = true
+            errorMessage = text("notes.body_required")
             return
         }
         val labels = tags.value.split(',').map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(16)
-        pending = true
-        failed = false
+        pendingMessage = text(if (delete) "notes.deleting" else "notes.saving")
+        errorMessage = null
         val connection = Minecraft.getInstance().connection
         GuidePrivateNotes.update(note.copy(body = body, tags = labels, color = color,
             appearance = appearance, bodyMarks = marks.takeIf { it.isNotEmpty() }), delete, workspace) { success ->
-            pending = false
-            failed = !success
+            pendingMessage = null
+            if (!success) errorMessage = text(if (delete) "notes.delete_error" else "notes.error")
             if (success) {
                 if (!delete && connection != null && Minecraft.getInstance().connection === connection &&
                     note.createdAt <= 0L && note.document == TrainingRuntime.KNOWLEDGE_DOCUMENT &&
@@ -466,13 +476,11 @@ internal class GuideNoteEditor(private val note: GuideNote, private val saved: (
             observatory.glass.panel(g, overlayLeft, height - 46, overlayWidth, 45, Material.FROSTED, 0f)
         }
         D.label(g, font, title, overlayLeft, 6, overlayWidth, D.GOLD)
-        val status = when {
-            failed -> text("notes.error")
-            pending -> text("notes.saving")
+        val status = errorMessage ?: pendingMessage ?: when {
             unresolved > 0 -> text("notes.body_unresolved", unresolved)
             else -> Component.literal(note.excerpt.substringBefore('\n'))
         }
-        D.label(g, font, status, overlayLeft, 20, overlayWidth, if (failed) 0xffff9b85.toInt() else D.MUTED)
+        D.label(g, font, status, overlayLeft, 20, overlayWidth, if (errorMessage != null) 0xffff9b85.toInt() else D.MUTED)
         markButton.active = !pending && preview.hasSelection
         unmarkButton.active = !pending && (preview.hasSelection || unresolved > 0)
         super.render(g, if (pending) -1 else mouseX, if (pending) -1 else mouseY, partialTick)

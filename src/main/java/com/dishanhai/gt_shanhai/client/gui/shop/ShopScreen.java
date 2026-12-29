@@ -3540,7 +3540,7 @@ public class ShopScreen extends ShopScaledScreen {
             fired++;
         }
         showMessage(fired > 0
-                ? Component.literal("§b[山海商店] §a已对 " + fired + " 件候选逐项发起结算，稍候在购物车面板查看每项结果")
+                ? Component.translatable("gt_shanhai.shop.hint.cart_sent", fired)
                 : Component.translatable("gt_shanhai.shop.hidden.cart_no_items"));
     }
 
@@ -3649,9 +3649,12 @@ public class ShopScreen extends ShopScaledScreen {
     /** 网格为空时的下一步，避免玩家对着空白分类不知道该换页、清搜索还是先收藏。 */
     private String emptyGridHint() {
         if (!resourceFilter.isEmpty()) return Component.translatable("gt_shanhai.shop.filter.empty").getString();
-        if (favoritesOnly) return "§7没有收藏。右键商品可以收藏";
-        if (searchBox != null && !searchBox.getValue().isBlank()) return "§7没有匹配。换个词，或清空右侧搜索";
-        return "§7这个分类是空的。点上面的分类页签换一组";
+        if (searchBox != null && !searchBox.getValue().isBlank()) return shopHint("empty_search");
+        return shopHint(favoritesOnly ? "empty_favorites" : "empty_category");
+    }
+
+    private static String shopHint(String key, Object... args) {
+        return Component.translatable("gt_shanhai.shop.hint." + key, args).getString();
     }
 
     /**
@@ -3661,21 +3664,21 @@ public class ShopScreen extends ShopScaledScreen {
     private List<String> operationHints() {
         List<String> hints = new ArrayList<>();
         if (!batchSelectionStableIds.isEmpty()) {
-            hints.add("已选 " + batchSelectionStableIds.size() + " 项：右键可批量操作");
-            hints.add("空白处 Alt+右键清空批量名单");
+            hints.add(shopHint("selected", batchSelectionStableIds.size()));
+            hints.add(shopHint("clear"));
         }
-        hints.add("左键商品打开详情，改次数后点确认");
-        hints.add("Ctrl+左键加入购物车，顶栏购物车一次结算");
-        hints.add("右键菜单：收藏、指南、跳转");
-        hints.add("详情上方搜索框可搜名称或物品 ID");
-        hints.add("AE 开走绑定网络，精妙背包开走身上背包");
-        hints.add("货币中心存币换汇，充值全部把背包货币入钱包");
+        hints.add(shopHint("trade"));
+        hints.add(shopHint("cart"));
+        hints.add(shopHint("menu"));
+        hints.add(shopHint("search"));
+        hints.add(shopHint("storage"));
+        hints.add(shopHint("currency"));
         if (canEdit) {
-            hints.add("Alt+左键勾选批量名单");
-            hints.add("拖动商品卡片可调整同分类顺序");
+            hints.add(shopHint("batch"));
+            hints.add(shopHint("drag"));
         }
         if (catalogEditUnlocked) {
-            hints.add("编辑模式开启：可新增、删除、改分组");
+            hints.add(shopHint("edit"));
         }
         return hints;
     }
@@ -3699,45 +3702,45 @@ public class ShopScreen extends ShopScaledScreen {
 
     private List<String> emptyGuideLines() {
         List<String> lines = new ArrayList<>();
-        lines.add("§6怎么买 / 卖");
-        lines.add("§f1.§7 左键点左侧商品");
-        lines.add("§f2.§7 改购买或出售次数");
-        lines.add("§f3.§7 确认货币足够，点下方确认成交");
+        lines.add("§6" + shopHint("steps"));
+        lines.add("§f1.§7 " + shopHint("step_one"));
+        lines.add("§f2.§7 " + shopHint("step_two"));
+        lines.add("§f3.§7 " + shopHint("step_three"));
         lines.add("");
-        lines.add("§6常用操作");
-        lines.add("§eCtrl+左键");
-        lines.add("§7加入购物车，再一次结算");
-        lines.add("§e右键商品");
-        lines.add("§7展开操作栏：收藏、查看指南、跳转...");
-        lines.add("§e上方搜索框");
-        lines.add("§7搜名称或物品 ID");
-        lines.add("§e顶栏购买 / 出售");
-        lines.add("§7切换交易方向");
-        lines.add("§e☆收藏");
-        lines.add("§7只显示已收藏的商品");
-        lines.add("§eAE / 精妙背包");
-        lines.add("§7决定从网络还是背包扣物，以及购买物应该发到哪");
-        lines.add("§e货币中心");
-        lines.add("§7存币，或按汇率兑换星火/币种");
-        lines.add("§e兑换中心");
-        lines.add("§7按条目换物品或星火(半废弃)");
-        lines.add("§e银会中心");
-        lines.add("§7购买会员享受折扣、银行存款和贷款");
-        lines.add("§e充值全部");
-        lines.add("§7背包货币存进钱包(仅玩家背包)");
+        lines.add("§6" + shopHint("shortcuts"));
+        lines.add("§e" + shopHint("add_key"));
+        lines.add("§7" + shopHint("cart_short"));
+        lines.add("§e" + shopHint("context_key"));
+        lines.add("§7" + shopHint("context"));
+        lines.add("§e" + shopHint("search_box"));
+        lines.add("§7" + shopHint("search"));
+        lines.add("§e" + toolbarLabel(ToolbarAction.BUY).getString() + " / " + toolbarLabel(ToolbarAction.SELL).getString());
+        lines.add("§7" + shopHint("mode"));
+        lines.add("§e☆" + toolbarLabel(ToolbarAction.FAVORITES).getString());
+        lines.add("§7" + shopHint("favorites_short"));
+        lines.add("§eAE / " + Component.translatable("gt_shanhai.shop.welcome.backpack.title").getString());
+        lines.add("§7" + shopHint("storage_short"));
+        lines.add("§e" + toolbarLabel(ToolbarAction.CURRENCY).getString());
+        lines.add("§7" + shopHint("currency_short"));
+        lines.add("§e" + toolbarLabel(ToolbarAction.EXCHANGE).getString());
+        lines.add("§7" + shopHint("exchange_short"));
+        lines.add("§e" + toolbarLabel(ToolbarAction.MEMBERSHIP).getString());
+        lines.add("§7" + shopHint("membership_short"));
+        lines.add("§e" + toolbarLabel(ToolbarAction.DEPOSIT).getString());
+        lines.add("§7" + shopHint("deposit_short"));
         if (canEdit) {
             lines.add("");
-            lines.add("§6编辑操作");
-            lines.add("§eAlt+左键");
-            lines.add("§7勾选或取消批量名单");
-            lines.add("§e空白处 Alt+右键");
-            lines.add("§7清空这次批量名单");
-            lines.add("§e拖动卡片");
-            lines.add("§7调整同分类里的顺序");
+            lines.add("§6" + shopHint("edit_title"));
+            lines.add("§e" + shopHint("batch_key"));
+            lines.add("§7" + shopHint("batch_short"));
+            lines.add("§e" + shopHint("clear_key"));
+            lines.add("§7" + shopHint("clear_short"));
+            lines.add("§e" + shopHint("drag_key"));
+            lines.add("§7" + shopHint("drag_short"));
         }
         if (catalogEditUnlocked) {
-            lines.add("§e编辑模式");
-            lines.add("§7可新增、删除、改分组");
+            lines.add("§e" + shopHint("edit_mode"));
+            lines.add("§7" + shopHint("edit_short"));
         }
         return lines;
     }
@@ -3747,45 +3750,43 @@ public class ShopScreen extends ShopScaledScreen {
         int y = top + 6;
         int h = TOP_BAR_H;
         if (stripHit(smx, smy, buyTabX(), buyTabW())) {
-            return buttonTip("购买", "从商店买东西。先点左侧商品，改次数，再点确认。");
+            return buttonTip(ToolbarAction.BUY, shopHint("buy"));
         }
         if (stripHit(smx, smy, sellTabX(), sellTabW())) {
-            return buttonTip("出售", "把商品卖回商店，按回收价入账。仅购买的商品不能卖。");
+            return buttonTip(ToolbarAction.SELL, shopHint("sell"));
         }
         if (!catalogEditUnlocked && stripHit(smx, smy, hiddenDrawerBtnX(), hiddenDrawerBtnW())) {
             return List.of(toolbarLabel(ToolbarAction.PERSONAL_HIDDEN), Component.translatable("gt_shanhai.shop.hidden.hint"));
         }
         if (stripHit(smx, smy, currencyBtnX(), currencyBtnW())) {
-            return buttonTip("货币中心", "把背包里的货币存进钱包，或按汇率把一种币换成另一种。");
+            return guideTip(ToolbarAction.CURRENCY, "currency");
         }
         if (stripHit(smx, smy, exchangeBtnX(), exchangeBtnW())) {
-            return buttonTip("兑换中心", "按兑换条目付出物品、流体或星火，换取另一侧。");
+            return guideTip(ToolbarAction.EXCHANGE, "exchange");
         }
         if (stripHit(smx, smy, memberBtnX(), memberBtnW())) {
-            return buttonTip("银会中心", "购买会员折扣，或办理定期存款和贷款。");
+            return guideTip(ToolbarAction.MEMBERSHIP, "membership");
         }
         if (catalogEditUnlocked && stripHit(smx, smy, addBtnX(), addBtnW())) {
-            return buttonTip("新增商品", "往当前商店目录加一条新商品。只在编辑模式开启时出现。");
+            return buttonTip(ToolbarAction.ADD, shopHint("add"));
         }
         if (stripHit(smx, smy, settingsBtnX(), settingsBtnW())) {
-            return buttonTip("商店设置", canEdit
-                    ? "调整奖励抽取上限、SDA 打包阈值、卡片大小、获取预览模式、是否记住选取与搜索、减少动效与商店音效，以及 AE 注入开关。"
-                    : "调整卡片大小、获取预览模式、是否记住选取与搜索、减少动效与商店音效，只存在这台客户端。");
+            return buttonTip(ToolbarAction.SETTINGS, shopHint(canEdit ? "admin_settings" : "settings"));
         }
         if (hit(smx, smy, cartBtnX(), y, cartBtnW(), h)) {
-            return buttonTip(toolbarLabel(ToolbarAction.CART).getString(), "Ctrl+左键把商品加进来。打开后可改数量，再一次结算。");
+            return guideTip(ToolbarAction.CART, "cart");
         }
         if (hit(smx, smy, favBtnX(), y, favBtnW(), h)) {
-            return buttonTip("只看收藏", "只显示已收藏的商品。右键商品可以收藏或取消。");
+            return buttonTip(ToolbarAction.FAVORITES, shopHint("favorites"));
         }
         if (hit(smx, smy, backpackBtnX(), y, backpackBtnW(), h)) {
-            return buttonTip("精妙背包", "开启后，扣款和交货优先走身上穿戴的精妙背包。");
+            return guideTip(ToolbarAction.BACKPACK, "backpack");
         }
         if (hit(smx, smy, aeBtnX(), y, aeBtnW(), h)) {
-            return buttonTip("AE 模式", "开启后，交易优先走已绑定的在线 AE 网络。没绑定终端时开不了。");
+            return guideTip(ToolbarAction.AE, "ae");
         }
         if (hit(smx, smy, rechargeBtnX(), y, rechargeBtnW(), h)) {
-            return buttonTip("充值全部", "把背包里的货币一次性存进钱包余额。");
+            return guideTip(ToolbarAction.DEPOSIT, "deposit");
         }
         if (hit(smx, smy, closeBtnX(), y, closeBtnW(), h)) {
             return List.of(toolbarLabel(ToolbarAction.CLOSE));
@@ -3793,11 +3794,12 @@ public class ShopScreen extends ShopScaledScreen {
         return null;
     }
 
-    private static List<Component> buttonTip(String title, String body) {
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal("§6" + title));
-        lines.add(Component.literal("§7" + body));
-        return lines;
+    private List<Component> guideTip(ToolbarAction action, String topic) {
+        return buttonTip(action, Component.translatable("gt_shanhai.shop.welcome." + topic + ".body").getString());
+    }
+
+    private List<Component> buttonTip(ToolbarAction action, String body) {
+        return List.of(Component.literal("§6" + toolbarLabel(action).getString()), Component.literal("§7" + body));
     }
 
     private void drawGrid(GuiGraphics g, int mx, int my) {
@@ -8333,7 +8335,7 @@ public class ShopScreen extends ShopScaledScreen {
             if (e.getDescription() != null && !e.getDescription().isEmpty()) {
                 lines.add(Component.literal("§7" + GuiRenderUtil.translateAmpCodes(e.getDescription())));
             }
-            lines.add(Component.literal(tipDim() + "左键打开详情 · Ctrl+左键加入购物车 · 右键菜单"));
+            lines.add(Component.literal(tipDim() + shopHint("hover")));
             if (canEdit) {
                 lines.add(Component.literal(tipDim() + "Alt+左键勾选批量 · 空白处 Alt+右键清空"));
             }

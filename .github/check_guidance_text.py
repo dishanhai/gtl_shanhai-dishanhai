@@ -29,7 +29,8 @@ HUMANISTIC_DOCUMENTS = {
 REQUIRED_PREFIXES = (
     "gt_shanhai.ukn.", "gt_shanhai.civilization.", "gt_shanhai.brand.",
     "gt_shanhai.primordial.engine.", "gt_shanhai.humanistic.", RECOGNITION, TRAINING, STELLAR + "jade.",
-    "gt_shanhai.shop.welcome.", "gt_shanhai.saveedit.close.",
+    "gt_shanhai.shop.welcome.", "gt_shanhai.shop.toolbar.", "gt_shanhai.shop.hint.",
+    "gt_shanhai.shop.operation_guide.", "gt_shanhai.saveedit.close.", "gt_shanhai.saveedit.status.",
     "gt_shanhai.jade.workshop.", "gt_shanhai.jade.ae_network.", "gt_shanhai.jade.self_synthesis.",
     "gt_shanhai.jade.matter_copier.", "gt_shanhai.jade.containment.", "gt_shanhai.jade.hub.",
     "gt_shanhai.jade.primordial.", "gt_shanhai.jade.nine_industrial.", "gt_shanhai.jade.structure.",
@@ -38,6 +39,7 @@ REQUIRED_PREFIXES = (
 )
 TERMS = {
     "block.gt_shanhai.star_lifter": ("Star Harvester", "摘星者", "摘星者"),
+    "block.gt_shanhai.star_lifter_terminal.dossier.english": ("Star Harvester Service Node Casing",) * 3,
     "block.gt_shanhai.aetherophasic_engine_preview": ("Aetherophasic Engine", "以太相引擎", "以太相引擎"),
     "gt_shanhai.brand.group": ("Universe United Group", "寰宇联合集团", "寰宇聯合集團"),
     "gt_shanhai.brand.heavy_industries": ("Universe United Heavy Industries", "寰宇联合重工", "寰宇聯合重工"),
