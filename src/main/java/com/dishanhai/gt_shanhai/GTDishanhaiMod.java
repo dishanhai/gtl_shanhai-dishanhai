@@ -22,6 +22,7 @@ import net.minecraftforge.registries.RegistryObject;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiFumos;
 import com.dishanhai.gt_shanhai.common.item.EternalGregTechWorkshopDataModuleItem;
 import com.dishanhai.gt_shanhai.common.item.GuixuHyperdimensionalLinkModuleItem;
+import com.dishanhai.gt_shanhai.common.item.GuixuLinkAccess;
 import com.dishanhai.gt_shanhai.common.item.GuixuEventHorizonMatrixItem;
 import com.dishanhai.gt_shanhai.common.item.GuixuHorizonInversionMatrixItem;
 import com.dishanhai.gt_shanhai.common.item.GuixuNyarlathotepLinkModuleItem;
@@ -211,6 +212,7 @@ public class GTDishanhaiMod {
 
         // 旧版平铺配置 → 分组结构迁移；必须早于任何业务模块读配置
         com.dishanhai.gt_shanhai.config.ShanhaiConfigPaths.migrateLegacyLayout();
+        var installation = InstallationCheck.verify();
 
         // 多方块注册开关：必须在所有模组注册多方块之前读取；扫描与移除在 FMLCommonSetupEvent 完成。
         com.dishanhai.gt_shanhai.config.MultiblockRegistryConfig.load();
@@ -261,6 +263,7 @@ public class GTDishanhaiMod {
         com.dishanhai.gt_shanhai.network.PersonnelNetwork.init();
         com.dishanhai.gt_shanhai.common.time.ShanhaiClockInit.init();
         com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeEditorFactory.register();
+        com.dishanhai.gt_shanhai.network.StellarCloudTerminalNetwork.init();
         LOGGER.info("ShanhaiNetwork.init() 完成");
 
         // 自定义磁盘槽掉落保护（服务端/单机均需注册）
@@ -312,14 +315,28 @@ public class GTDishanhaiMod {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
                 net.minecraftforge.eventbus.api.EventPriority.HIGHEST,
                 (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> {
-                    net.minecraft.world.InteractionResult result;
                     if (event.getItemStack().getItem() instanceof EternalGregTechWorkshopDataModuleItem item) {
+                        var result = item.handleBlockUse(event.getLevel(), event.getEntity(), event.getItemStack(), event.getPos());
+                        if (result.consumesAction()) {
+                            event.setCanceled(true);
+                            event.setCancellationResult(result);
+                        }
+                    }
+                });
+
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                net.minecraftforge.eventbus.api.EventPriority.LOWEST,
+                (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> {
+                    var held = event.getItemStack().getItem();
+                    var useItem = GuixuLinkAccess.itemUse(held.getClass(), event.getUseBlock(), event.getUseItem());
+                    if (useItem != event.getUseItem()) event.setUseItem(useItem);
+                    if (useItem == net.minecraftforge.eventbus.api.Event.Result.DENY) return;
+                    net.minecraft.world.InteractionResult result;
+                    if (held instanceof GuixuHyperdimensionalLinkModuleItem item) {
                         result = item.handleBlockUse(event.getLevel(), event.getEntity(), event.getItemStack(), event.getPos());
-                    } else if (event.getItemStack().getItem() instanceof GuixuHyperdimensionalLinkModuleItem item) {
+                    } else if (held instanceof GuixuNyarlathotepLinkModuleItem item) {
                         result = item.handleBlockUse(event.getLevel(), event.getEntity(), event.getItemStack(), event.getPos());
-                    } else if (event.getItemStack().getItem() instanceof GuixuNyarlathotepLinkModuleItem item) {
-                        result = item.handleBlockUse(event.getLevel(), event.getEntity(), event.getItemStack(), event.getPos());
-                    } else if (event.getItemStack().getItem() instanceof NyarlathotepEchoLinkModuleItem item) {
+                    } else if (held instanceof NyarlathotepEchoLinkModuleItem item) {
                         result = item.handleBlockUse(event.getLevel(), event.getEntity(), event.getItemStack(), event.getPos());
                     } else {
                         return;
@@ -391,6 +408,8 @@ public class GTDishanhaiMod {
         FMLJavaModLoadingContext.get().getModEventBus().addListener(
             (net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) -> {
                 com.dishanhai.gt_shanhai.client.ClientInit.init();
+                com.dishanhai.gt_shanhai.client.ClientInit.warnAboutInstallation(
+                        installation.optional().size(), installation.mods());
                 LOGGER.info("ClientInit.init() 完成");
             });
 
