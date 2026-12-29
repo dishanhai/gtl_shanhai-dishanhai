@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.loading;
 
+import com.dishanhai.gt_shanhai.api.pack.RuntimeAssetPack;
 import com.dishanhai.gt_shanhai.client.renderer.ShaderProgramCache;
 import com.dishanhai.gt_shanhai.client.renderer.TextureUnpack2D;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterProfile;
@@ -476,10 +477,13 @@ final class GenesisPass {
             } catch (Exception | LinkageError failure) {
                 org.apache.logging.log4j.LogManager.getLogger("gt_shanhai:loading").warn("Genesis SVG unavailable", failure);
             }
-            try (var field = GenesisPass.class.getResourceAsStream(ROOT + "fire-field.bin")) {
+            try (var field = RuntimeAssetPack.openBinary(ROOT + "fire-field.bin")) {
                 if (field == null) throw new IOException(ROOT + "fire-field.bin");
+                byte[] records = new byte[FIRE_WIDTH * FIRE_HEIGHT * FIRE_LAYERS * 4];
+                if (field.readNBytes(records, 0, records.length) != records.length || field.read() != -1)
+                    throw new IOException("Invalid Genesis emblem field length");
                 return new Assets(source("screen.vsh"), GenesisTheme.screenShader(source("screen.fsh"), source("emblem.glsl")),
-                        source("stroke.vsh"), source("stroke.fsh"), vertex, fragment, geometry, field.readAllBytes());
+                        source("stroke.vsh"), source("stroke.fsh"), vertex, fragment, geometry, records);
             } catch (IOException failure) {
                 throw new IllegalStateException("Universal Genesis GLSL unavailable", failure);
             }

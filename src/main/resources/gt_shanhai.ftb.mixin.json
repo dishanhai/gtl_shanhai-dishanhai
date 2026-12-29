@@ -10,6 +10,8 @@
     "TextComponentParserMixin"
   ],
   "client": [
+    "FtbQuestMarkdownMixin",
+    "FtbQuestReadingMixin",
     "FtbViewQuestPanelSubmitterButtonMixin",
     "FtbViewQuestPanelShopButtonMixin",
     "FtbViewQuestPanelEditMenuMixin",
