@@ -16,6 +16,9 @@ class PackMigratedItemsTest {
             "gold_coin", "platinum_coin", "osmium_coin", "naquadah_coin", "neutronium_coin",
             "gravitational_medium", "gravitational_antenna", "gravitational_vibration_string", "artificial_neutron_star",
             "strong_interaction_droplet", "gravitational_lens", "taixu_dust", "taixu_crystal_core", "taixu_liquid_droplet");
+    private static final Set<String> KUBEJS_TEXTURES = Set.of(
+            "gravitational_medium", "gravitational_antenna", "gravitational_vibration_string", "artificial_neutron_star",
+            "taixu_dust", "taixu_crystal_core", "taixu_liquid_droplet");
     private static final Map<String, Rarity> RARITIES = Map.of(
             "gravitational_medium", Rarity.EPIC, "gravitational_antenna", Rarity.RARE,
             "gravitational_vibration_string", Rarity.RARE, "artificial_neutron_star", Rarity.EPIC,
@@ -36,7 +39,7 @@ class PackMigratedItemsTest {
     }
 
     @Test
-    void everyItemResolvesItsModelTextureAndOriginalProperties() throws Exception {
+    void everyItemKeepsItsModelTextureKeyAndOriginalProperties() throws Exception {
         Path assets = Path.of("src/main/resources/assets");
         var names = JsonParser.parseString(Files.readString(assets.resolve("dishanhai/lang/en_us.json"))).getAsJsonObject();
         var entries = PackMigratedItems.unclaimed(id -> false).toList();
@@ -46,13 +49,19 @@ class PackMigratedItemsTest {
             var model = JsonParser.parseString(Files.readString(assets.resolve("dishanhai/models/item/" + path + ".json"))).getAsJsonObject();
             assertEquals("minecraft:item/generated", model.get("parent").getAsString());
             assertEquals("dishanhai_item:item/" + path, model.getAsJsonObject("textures").get("layer0").getAsString());
-            String texture = "dishanhai_item/textures/item/" + path + ".png";
-            assertTrue(Files.size(assets.resolve(texture)) > 0);
+            Path texture = assets.resolve("dishanhai_item/textures/item/" + path + ".png");
+            Path metadata = texture.resolveSibling(texture.getFileName() + ".mcmeta");
+            if (KUBEJS_TEXTURES.contains(path)) {
+                assertTrue(Files.notExists(texture), "KubeJS owns texture " + path);
+                assertTrue(Files.notExists(metadata), "KubeJS owns animation " + path);
+            } else {
+                assertTrue(Files.size(texture) > 0);
+                if (!path.endsWith("_coin")) assertTrue(Files.isRegularFile(metadata));
+            }
             assertFalse(names.get("item.dishanhai." + path).getAsString().isBlank());
             assertEquals(RARITIES.getOrDefault(path, Rarity.COMMON), entry.rarity());
             assertEquals(path.equals("strong_interaction_droplet") ? 16 : 64, entry.count());
             assertEquals(path.endsWith("_coin") || path.equals("gravitational_lens") ? 3 : path.equals("taixu_dust") ? 1 : 2, entry.tooltip().length);
-            if (!path.endsWith("_coin") && !path.startsWith("taixu_")) assertTrue(Files.isRegularFile(assets.resolve(texture + ".mcmeta")));
         }
     }
 }

@@ -32,14 +32,14 @@ void main() {
 
     vec3 color;
     if (sequence < completed) {
-        color = contrast ? vec3(255, 219, 148) : vec3(255, 204, 132);
+        color = contrast ? vec3(255) : vec3(210, 221, 246);
     } else if (sequence == completed) {
-        if (unloaded) color = contrast ? vec3(245, 221, 255) : vec3(207, 185, 255);
-        else color = contrast ? vec3(255, 182, 165) : vec3(255, 163, 124);
+        if (unloaded) color = contrast ? vec3(239, 230, 255) : vec3(209, 189, 255);
+        else color = contrast ? vec3(255, 209, 184) : vec3(255, 175, 124);
     } else {
         float stripe = fract(dot(p, vec2(0.743, 0.669)) / max(3.0, 1.1 * unit));
-        vec3 dark = contrast ? vec3(33, 31, 29) : vec3(49, 46, 42);
-        vec3 light = contrast ? vec3(163, 152, 140) : vec3(113, 105, 97);
+        vec3 dark = contrast ? vec3(21, 29, 42) : vec3(39, 49, 71);
+        vec3 light = contrast ? vec3(154, 170, 201) : vec3(101, 117, 148);
         color = stripe < 0.427 ? light : dark;
     }
     fragColor = vec4(color / 255.0, 1.0);

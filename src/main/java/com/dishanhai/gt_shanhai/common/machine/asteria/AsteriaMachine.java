@@ -22,7 +22,6 @@ import com.gregtechceu.gtceu.api.pattern.MultiblockState;
 import com.gregtechceu.gtceu.api.pattern.MultiblockWorldSavedData;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
-import com.gregtechceu.gtceu.api.recipe.content.ContentModifier;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
@@ -35,7 +34,6 @@ import net.minecraft.world.entity.player.Player;
 import org.gtlcore.gtlcore.api.machine.ISuspendableMachine;
 import org.gtlcore.gtlcore.api.machine.trait.ILockRecipe;
 import org.gtlcore.gtlcore.api.machine.trait.IRecipeStatus;
-import org.gtlcore.gtlcore.api.recipe.IAdvancedContentModifier;
 import org.gtlcore.gtlcore.api.recipe.IGTRecipe;
 import org.gtlcore.gtlcore.api.recipe.RecipeResult;
 import org.gtlcore.gtlcore.api.recipe.RecipeRunnerHelper;
@@ -45,7 +43,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class AsteriaMachine extends WorkableElectricMultiblockMachine
-        implements NativeRecipeThreadRuntime.RetryableDelivery {
+        implements NativeRecipeThreadRuntime.RetryableDelivery, NativeRecipeThreadRuntime.ParallelBudget {
     public static final String ID = "asteria";
     static final String TEXT = "gt_shanhai.multiblock.asteria.";
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(AsteriaMachine.class, MANAGED_FIELD_HOLDER);
@@ -233,6 +231,18 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
         return AsteriaResearch.capacity(legacyParallel(), mask, getActiveRecipeType());
     }
 
+    @Override public long parallelBudget() {
+        var plan = miningPlan();
+        return Math.min(plan.max(), AsteriaParallel.capacity(baseParallel(), Math.min(plan.cwu(), computationAvailable())));
+    }
+
+    @Override public long paidLanes(GTRecipe recipe) {
+        return AsteriaBatches.validPayment(recipe) ? AsteriaBatches.lanes(recipe) : 0;
+    }
+    @Override public boolean singleBatch() { return miningPlan().constrained() || miningPlan().minimum() > 1; }
+
+    @Override public GTRecipe previewDelivery(GTRecipe paid) { return AsteriaDelivery.forOutputCheck(paid); }
+
     int researchMask() {
         // Fail closed on an unknown future mask. Retain the raw value for a later reader.
         int mask = research.mask();
@@ -271,7 +281,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
     void quote(AsteriaBatches.Quote next) { quote = next; }
     long surveyLimit(ResourceLocation id) { return survey.capacity(id); }
 
-    private double outputMultiplier() {
+    double outputMultiplier() {
         var hub = HubMachineHelper.findHub(this);
         if (hub == null) return 1;
         double value = HubMachineHelper.outputMultiplier(hub, HubMachineHelper.outputThreads(this, hub));
@@ -281,8 +291,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
     private long plannedProduct(GTRecipe recipe, long lanes, double multiplier) {
         // Match AsteriaBatches.scale followed by MaintenanceBypassRecipeMixin.setupRecipe.
         // The hub rounds each output stack after parallel scaling, including duplicate products.
-        var batch = lanes == 1 ? recipe : recipe.copy(IAdvancedContentModifier.preciseMultiplier(lanes), false);
-        if (multiplier > 1) batch = batch.copy(ContentModifier.multiplier(multiplier), false);
+        var batch = AsteriaBatches.outputPreview(recipe, lanes, multiplier);
         return AsteriaDelivery.manifest(batch).getOrDefault(miningPlan().product(), 0L);
     }
 
@@ -323,7 +332,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
         view.putLong("SurveyRemaining", survey.remaining(id));
         view.putLong("SurveyTotal", AsteriaSurvey.total(id));
         quote.write(view);
-        if (!ledger.valid()) view.putString("Reason", "invalid");
+        if (!ledger.valid() || recoveryBlocked()) view.putString("Reason", "invalid");
         else if (ledger.complete()) view.putString("Reason", "done");
         else if (id != null && selected == null) view.putString("Reason", "recipe");
         return view;
@@ -332,7 +341,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
     /** StellarControl verifies the live menu, revision, distance and edit access before this call. */
     public boolean productionCommand(CompoundTag cmd) {
         if (!(getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
-                || !isRecipeLogicAvailable() || pendingRebuilds != 0 || disconnecting) return false;
+                || !isRecipeLogicAvailable() || pendingRebuilds != 0 || disconnecting || recoveryBlocked()) return false;
         var next = AsteriaPlan.command(cmd);
         if (next == null) return false;
         var recipe = selected(level, next.recipe());
@@ -360,11 +369,13 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
     @Override
     public void setActiveRecipeType(int index) {
         if (index < 0 || index >= getRecipeTypes().length || index == getActiveRecipeType()) return;
+        boolean remote = isRemote();
+        if (!remote) {
+            var plan = miningPlan();
+            if (recoveryBlocked() || !ledger.change(plan.recipe().isEmpty() ? plan : AsteriaPlan.AUTO)) return;
+        }
         super.setActiveRecipeType(index);
-        if (isRemote()) return;
-        if (!miningPlan().recipe().isEmpty()) ledger.change(AsteriaPlan.AUTO);
-        else ledger.change(miningPlan());
-        refreshPlan();
+        if (!remote) refreshPlan();
     }
 
     private void refreshPlan() {
@@ -376,9 +387,17 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
         markDirty();
     }
 
+    private boolean recoveryBlocked() {
+        var runtime = NativeRecipeThreadRuntime.of(recipeLogic);
+        if (runtime != null && runtime.recoveryBlocked()) return true;
+        var paid = recipeLogic.getLastRecipe();
+        return recipeLogic.getDuration() > 0 && (paid == null || !AsteriaBatches.validPayment(paid));
+    }
+
     @Override
     public boolean beforeWorking(GTRecipe recipe) {
-        if (recipe == null || !ledger.valid() || ledger.complete() || !miningPlan().allows(recipe.id)) return false;
+        if (recipe == null || !ledger.valid() || ledger.complete() || !miningPlan().allows(recipe.id)
+                || recoveryBlocked() || !AsteriaDelivery.supported(recipe)) return false;
         long lanes = AsteriaBatches.lanes(recipe);
         if (lanes < miningPlan().minimum() || lanes > miningPlan().max() || lanes > surveyLimit(recipe.id)
                 || AsteriaBatches.cost(recipe) > miningPlan().cwu()
@@ -428,7 +447,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
         return new RecipeLogic(this) {
             @Override
             public void serverTick() {
-                if (pendingRebuilds != 0 || !isRecipeLogicAvailable()) return;
+                if (pendingRebuilds != 0 || !isRecipeLogicAvailable() || recoveryBlocked()) return;
                 super.serverTick();
             }
 
@@ -458,7 +477,7 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
                         for (var id : AsteriaPlan.ORDINARY_DRILLS) {
                             var drill = getRecipeType().getRecipe(level.getRecipeManager(), id);
                             if (drill != null && drill.recipeType == getRecipeType() && id.equals(drill.id)
-                                    && RecipeRunnerHelper.matchRecipeInputNocache(machine, drill.copy())
+                                    && RecipeRunnerHelper.matchRecipeInputNocache(machine, AsteriaDelivery.copyForMining(drill))
                                     && drill.checkConditions(this).isSuccess()
                                     && checkMatchedRecipeAvailable(drill)) break;
                         }
@@ -489,14 +508,14 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
             @Override
             public boolean checkMatchedRecipeAvailable(GTRecipe match) {
                 if (match == null || duration > 0 || !ledger.valid() || ledger.complete()) return false;
-                if (miningPlan().allows(match.id)) return super.checkMatchedRecipeAvailable(match);
+                if (miningPlan().allows(match.id)) return super.checkMatchedRecipeAvailable(AsteriaDelivery.forOutputCheck(match));
                 if (!miningPlan().recipe().isEmpty() || getRecipeType() != DShanhaiRecipeTypes.ASTERIA_MINING) return false;
                 // GTL narrows the index to one hit. An opt-in recipe can shadow its ordinary subset.
                 var visible = getRecipeType().getLookup().getRecipeIterator(AsteriaMachine.this,
                         recipe -> !AsteriaPlan.explicit(recipe.id));
                 while (visible.hasNext()) {
                     var candidate = visible.next();
-                    if (candidate != null && super.checkMatchedRecipeAvailable(candidate)) return true;
+                    if (candidate != null && super.checkMatchedRecipeAvailable(AsteriaDelivery.forOutputCheck(candidate))) return true;
                 }
                 return false;
             }
@@ -534,9 +553,10 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
                     super.handleRecipeWorking();
                     if (AsteriaProgress.advanced(getStatus(), before, progress)) {
                         if (credit != null) credit.commit();
-                        effects.paid(getLevel().getGameTime(), AsteriaBatches.lanes(lastRecipe), price);
+                        if (effects.paid(getLevel().getGameTime(), AsteriaBatches.lanes(lastRecipe), price)) {
+                            miningTicks = AsteriaLedger.sum(miningTicks, 1);
+                        }
                         AsteriaDelivery.worked(lastRecipe, ledger, RecipeHelper.getInputEUt(lastRecipe));
-                        miningTicks = AsteriaLedger.sum(miningTicks, 1);
                         AsteriaMachine.this.markDirty();
                     }
                 }
@@ -562,7 +582,8 @@ public final class AsteriaMachine extends WorkableElectricMultiblockMachine
                     return;
                 }
                 // GTL can chain another batch inside onRecipeFinish. Issue a receipt only on actual delivery.
-                if (!RecipeRunnerHelper.handleRecipe(IO.OUT, machine, lastRecipe.outputs, Map.of(), true, lastRecipe, true)
+                var preview = previewDelivery(lastRecipe);
+                if (!RecipeRunnerHelper.handleRecipe(IO.OUT, machine, preview.outputs, Map.of(), true, preview, true)
                         .isSuccess()) {
                     setWaiting(Component.translatable(TEXT + "output_full"));
                     return;

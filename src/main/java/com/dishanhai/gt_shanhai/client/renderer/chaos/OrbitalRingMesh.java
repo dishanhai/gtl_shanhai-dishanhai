@@ -221,14 +221,7 @@ final class OrbitalRingMesh {
     private static Mesh upload(BufferBuilder builder) {
         var data = builder.end();
         int vertices = data.drawState().vertexCount();
-        var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        buffer.bind();
-        try {
-            buffer.upload(data);
-        } finally {
-            VertexBuffer.unbind();
-        }
-        return new Mesh(buffer, vertices);
+        return new Mesh(OrbitalMeshUpload.upload(data), vertices);
     }
 
     private static void vertex(BufferBuilder buffer, net.minecraft.world.phys.Vec3 position, double station,

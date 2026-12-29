@@ -1445,7 +1445,12 @@ internal class StellarTrainingDesk(
         val col = (width - 16) / buttons.size
         buttons.forEachIndexed { index, id ->
             button(g, id, 8 + col * index, top + 10, col - 2,
-                title = if (id == "demo_speed") text(id, player.speed) else text(id), quiet = true,
+                title = when (id) {
+                    "demo_speed" -> text(id, player.speed)
+                    "pause" -> text("demo_pause")
+                    "unpause" -> text("demo_resume")
+                    else -> text(id)
+                }, quiet = true,
                 enabled = id !in listOf("unpause", "demo_step") || player.cue != null && running.fault == null) {
                 when (id) {
                     "dismiss" -> cancelDemo()
@@ -1975,11 +1980,13 @@ internal class StellarTrainingDesk(
         } else {
             button(g, "undo", left, y + 27, col - 2, enabled = enabled, quiet = true) { editHistory(sim, false) }
             button(g, "redo", left + col, y + 27, col - 2, enabled = enabled, quiet = true) { editHistory(sim, true) }
-            button(g, if (viewport.ghosts) "ghost_on" else "ghost_off", left + col * 2, y + 27, col - 2, enabled = enabled) {
+            button(g, if (viewport.ghosts) "ghost_on" else "ghost_off", left + col * 2, y + 27, col - 2,
+                text(if (viewport.ghosts) "ghost_off" else "ghost_on"), enabled) {
                 viewport.ghosts = !viewport.ghosts
                 dirty = true
             }
-            button(g, if (viewport.slice) "slice_on" else "slice_off", left + col * 3, y + 27, col - 2, enabled = enabled) {
+            button(g, if (viewport.slice) "slice_on" else "slice_off", left + col * 3, y + 27, col - 2,
+                text(if (viewport.slice) "slice_off" else "slice_on"), enabled) {
                 viewport.slice = !viewport.slice
                 dirty = true
             }

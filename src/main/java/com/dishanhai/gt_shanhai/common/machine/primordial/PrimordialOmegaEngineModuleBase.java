@@ -73,6 +73,8 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     private BlockPos hostPosition;
     private PrimordialOmegaEngineMachine host;
+    // Runtime claim only. An unloaded engine retains its reservation but cannot authorize work.
+    private java.lang.ref.WeakReference<PrimordialOmegaEngineMachine> remoteEngine;
     private boolean hostConnected;
     @com.lowdragmc.lowdraglib.syncdata.annotation.DescSynced
     private boolean crossTypeModeActive;
@@ -344,7 +346,7 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
     /** 山海：只有仍成型且維持雙向連接的歸墟主機才提供等級下限。 */
     public int getHostMatterLevelOverride() {
         PrimordialOmegaEngineMachine current = getHost();
-        return current != null && current.isFormed() && current.getModuleSet().contains(this)
+        return current != null && !isRemoteEngineSuspended() && current.isFormed() && current.getModuleSet().contains(this)
                 ? current.getHostMatterLevelOverride() : 0;
     }
 
@@ -429,7 +431,7 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     public int getHostOutputMultiplier() {
         var currentHost = getHost();
-        if (currentHost == null || !currentHost.isFormed()) {
+        if (currentHost == null || isRemoteEngineSuspended() || !currentHost.isFormed()) {
             return 1;
         }
         if (currentHost instanceof com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine
@@ -464,7 +466,22 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
     @Override
     public void setHost(PrimordialOmegaEngineMachine host) {
         this.host = host;
+        remoteEngine = null;
         cachedCanWorkTick = Long.MIN_VALUE;
+    }
+
+    public void connectThroughEngine(GuixuVisionCoreMachine upstream, PrimordialOmegaEngineMachine engine) {
+        if (host != upstream) connectToHost(upstream);
+        if (remoteEngine == null || remoteEngine.get() != engine) {
+            remoteEngine = new java.lang.ref.WeakReference<>(engine);
+            cachedCanWorkTick = Long.MIN_VALUE;
+        }
+    }
+
+    public boolean isRemoteEngineSuspended() {
+        if (remoteEngine == null) return false;
+        var engine = remoteEngine.get();
+        return engine == null || host == null || engine.getLinkedGuixuHost() != host;
     }
 
     @Override
@@ -628,12 +645,13 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
 
     /** 遠端模組由既有超維度調和流程將實際宿主切為歸墟，不另存可過期的解鎖旗標。 */
     protected boolean isGuixuHostBlocked() {
-        return DShanhaiConfig.isPrimordialEngineModuleBlocked(getDefinition().getId())
+        return isRemoteEngineSuspended() || DShanhaiConfig.isPrimordialEngineModuleBlocked(getDefinition().getId())
                 && !(host instanceof GuixuVisionCoreMachine && host.isFormed());
     }
 
     /** 模块是否可以运行（连接了主机，或启用了独立模式） */
     protected boolean canModuleWork() {
+        if (isRemoteEngineSuspended()) return false;
         long tick = getOffsetTimer();
         if (cachedCanWorkTick == tick) {
             return cachedCanWork && !isGuixuHostBlocked();
@@ -658,6 +676,7 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
     }
 
     private boolean hasLiveHost() {
+        if (isRemoteEngineSuspended()) return false;
         if (host != null && host.isFormed()) {
             if (!host.getModuleSet().contains(this)) {
                 host.addModule(this);
@@ -933,10 +952,35 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
     // ========== NBT 持久化 ==========
     // 直接读写字段，不依赖 getPersistedStorages()（子类覆写时会遗漏基类槽）
 
+    private final GuixuMachineIdentity guixuIdentity = new GuixuMachineIdentity();
+
+    public UUID guixuInstanceId() {
+        return guixuIdentity.get(this::markDirty);
+    }
+
+    /** Read-only snapshot for validating a persisted Guixu module footprint, including a broken anchor. */
+    public it.unimi.dsi.fastutil.longs.LongSet guixuTemplatePositions() {
+        var lock = getPatternLock();
+        lock.lock();
+        try {
+            if (getPattern() instanceof PrimordialStructurePattern fixed) {
+                return fixed.templatePositions(getPos(), getFrontFacing(), getUpwardsFacing(), isFlipped());
+            }
+            var state = getMultiblockState();
+            if (!isFormed() || state.hasError() || !state.isPosInCache(getPos())) {
+                return it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET;
+            }
+            return new it.unimi.dsi.fastutil.longs.LongOpenHashSet(state.cache.toLongArray());
+        } finally {
+            lock.unlock();
+        }
+    }
+
     @Override
     public void saveCustomPersistedData(net.minecraft.nbt.CompoundTag tag, boolean forSyncing) {
         super.saveCustomPersistedData(tag, forSyncing);
         if (forSyncing) return;
+        guixuIdentity.save(tag);
         if (getRecipeLogic() instanceof PrimordialThreadedRecipeLogic logic) {
             logic.saveRecipeThreads(tag);
         }
@@ -962,6 +1006,7 @@ public abstract class PrimordialOmegaEngineModuleBase extends CleanSelectableRec
     @Override
     public void loadCustomPersistedData(net.minecraft.nbt.CompoundTag tag) {
         super.loadCustomPersistedData(tag);
+        guixuIdentity.load(tag);
         if (getRecipeLogic() instanceof PrimordialThreadedRecipeLogic logic) {
             logic.loadRecipeThreads(tag);
         }

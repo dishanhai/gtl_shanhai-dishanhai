@@ -6,6 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -44,6 +46,31 @@ public final class HostFxHideTicker {
     private static int ticks;
 
     @SubscribeEvent
+    public static void onUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ClientLevel level) {
+            Minecraft.getInstance().execute(() -> HostFxHide.unload(level));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onChunkUnload(ChunkEvent.Unload event) {
+        forgetChunk(event);
+    }
+
+    // A full chunk packet may replace the tracked states without an intervening unload.
+    @SubscribeEvent
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        forgetChunk(event);
+    }
+
+    private static void forgetChunk(ChunkEvent event) {
+        if (event.getLevel() instanceof ClientLevel level) {
+            long chunk = event.getChunk().getPos().toLong();
+            Minecraft.getInstance().execute(() -> HostFxHide.forgetChunk(level, chunk));
+        }
+    }
+
+    @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
@@ -55,9 +82,6 @@ public final class HostFxHideTicker {
         try {
             final Minecraft mc = Minecraft.getInstance();
             final ClientLevel level = mc == null ? null : mc.level;
-            if (level == null) {
-                return;                          // 主菜单 / 加载中：没有世界可写
-            }
             HostFxHide.reconcile(level, System.currentTimeMillis());
         } catch (Throwable t) {
             // tick 上抛异常会进 crash report；这里只记一次，绝不外抛

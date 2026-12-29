@@ -3,8 +3,12 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import appeng.me.storage.MEInventoryHandler;
+import appeng.me.storage.NetworkStorage;
+import appeng.util.prioritylist.PrecisePriorityList;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftHatches.Attached;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftIndustrialBridge.Inventory;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftIndustrialBridge.Network;
@@ -20,11 +24,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
+import org.gtlcore.gtlcore.integration.ae2.throughput.ThroughputStorageView;
+import org.gtlcore.gtlcore.mixin.ae2.storage.MEInventoryHandlerDisplayAccessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -60,13 +67,122 @@ class HelioliftMixedStorageTest {
         return keys;
     }
 
-    private static Network network(KeyCounter keys, BooleanSupplier ready, Function<BlockPos, KeyCounter> mounted) {
-        MEStorage storage = new MEStorage() {
+    private static MEStorage storage(KeyCounter keys) {
+        return new MEStorage() {
             @Override public Component getDescription() { return Component.empty(); }
             @Override public void getAvailableStacks(KeyCounter result) { result.addAll(keys); }
         };
+    }
+
+    private static Network network(KeyCounter keys, BooleanSupplier ready, Function<BlockPos, KeyCounter> mounted) {
+        var storage = storage(keys);
         return new Network((n, mode, scale) -> n, storage, IActionSource.empty(),
-                new Inventory(storage, () -> null, mounted), ready);
+                new Inventory(storage, () -> null, (inventory, pos) -> mounted.apply(pos)), ready);
+    }
+
+    // AE supplies the actual mount and filter behavior. JUnit has no GTL mixin transformation.
+    private static final class Grid extends NetworkStorage implements ThroughputStorageView {
+        final List<MEStorage> children = new ArrayList<>();
+
+        Grid(MEStorage... initial) {
+            for (var child : initial) mount(0, child);
+        }
+
+        @Override public void mount(int priority, MEStorage inventory) {
+            super.mount(priority, inventory);
+            children.add(inventory);
+        }
+
+        @Override public List<MEStorage> gtlcore$getChildStorages() { return children; }
+    }
+
+    private static final class Bus extends MEInventoryHandler implements ThroughputStorageView,
+            MEInventoryHandlerDisplayAccessor {
+        Bus(MEStorage delegate) {
+            super(delegate);
+            setExtractFiltering(true, true);
+        }
+
+        @Override public List<MEStorage> gtlcore$getChildStorages() { return List.of(getDelegate()); }
+        @Override public boolean gtlcore$allowsDisplayExtraction() { return true; }
+        @Override public boolean gtlcore$filtersDisplayExtraction() { return true; }
+        @Override public boolean gtlcore$filtersDisplayContents() { return true; }
+        @Override public boolean gtlcore$canDisplay(AEKey key) { return canExtract(key); }
+    }
+
+    private static HelioliftIndustrialBridge bridge(Grid root, Bus hatch, boolean direct) {
+        var inventory = new Inventory(root, () -> null, (output, pos) -> {
+            var visible = new KeyCounter();
+            output.addMounted(visible, hatch, direct);
+            return visible;
+        });
+        var network = new Network((n, mode, scale) -> n, root, IActionSource.empty(), inventory, () -> true);
+        return new HelioliftIndustrialBridge(null, network, null, local(bus(1, 40)));
+    }
+
+    @ParameterizedTest @EnumSource(value = Policy.class, names = {"STOCK", "PRIORITY"})
+    void aHatchBehindAnInterfaceCountsOnceAndCannotHideAStockDeficit(Policy policy) {
+        var hatch = new Bus(storage(counts(40, 0)));
+        var subnet = new Grid(hatch);
+        var root = new Grid(new Bus(subnet));
+        var link = bridge(root, hatch, false);
+        assertEquals(40, link.stock(IRON, false));
+        var f = new HelioliftIndustrialFixture(HelioliftLayout.Tier.STANDARD);
+        var recipe = HelioliftRecipe.find("refractory_metals");
+        f.start(new Plan("subnet", List.of(new Order(recipe.id(), List.of(new Group(1, 1), new Group(1, 2)),
+                policy, 0, 60))));
+        f.link.sent.put(recipe.outputs().getFirst().id(), link.stock(IRON, false));
+        f.tick(f.s.site.all);
+        assertEquals(1, f.s.industry.started());
+        assertEquals(1, f.link.debits);
+    }
+
+    @Test void directAndNestedMountsRespectDisplayFiltersAndRebuildAfterInvalidation() {
+        var hatch = new Bus(storage(counts(40, 0)));
+        var direct = new Grid(hatch, storage(counts(15, 0)));
+        var linked = bridge(direct, hatch, true);
+        hatch.setAllowExtraction(false);
+        assertEquals(40, hatch.getAvailableStacks().get(AEItemKey.of(Items.IRON_INGOT)));
+        assertEquals(55, linked.stock(IRON, false));
+        hatch.setAllowExtraction(true);
+        var middle = new Bus(direct);
+        var root = new Grid(new Bus(new Grid(middle)), storage(counts(7, 0)));
+        var nested = bridge(root, hatch, false);
+        direct.mount(0, new Bus(root)); // A cyclic interface must stop where AE's read guard stops.
+        assertEquals(62, nested.stock(IRON, false));
+        middle.setAllowExtraction(false);
+        nested.output().inventory().invalidate();
+        assertEquals(47, nested.stock(IRON, false));
+    }
+
+    @Test void anIndependentBusCannotOffsetStockAndAmbiguousAliasesWaitForAConsistentReading() {
+        var hatch = new Bus(storage(counts(40, 0)));
+        var subnet = new Grid(hatch);
+        var root = new Grid(storage(counts(65, 0)));
+        var link = bridge(root, hatch, false);
+        assertEquals(105, link.stock(IRON, false));
+        var alternative = new Bus(subnet);
+        root.mount(0, new Bus(subnet));
+        root.mount(0, alternative);
+        link.output().inventory().invalidate();
+        assertEquals(-1, link.stock(IRON, false));
+        alternative.setAllowExtraction(false);
+        link.output().inventory().invalidate();
+        assertEquals(105, link.stock(IRON, false));
+    }
+
+    @Test void overlappingPathsOnlySuspendTheKeysVisibleThroughBothFilters() {
+        var hatch = new Bus(storage(counts(40, 1_000)));
+        var subnet = new Grid(hatch);
+        var secondary = new Bus(subnet);
+        var iron = AEItemKey.of(Items.IRON_INGOT);
+        var filter = new KeyCounter();
+        filter.add(iron, 1);
+        secondary.setPartitionList(new PrecisePriorityList(filter));
+        var link = bridge(new Grid(new Bus(subnet), secondary), hatch, false);
+        var inventory = link.output().inventory();
+        assertEquals(-1, inventory.mounted(BlockPos.ZERO, iron));
+        assertEquals(1_000, inventory.mounted(BlockPos.ZERO, AEFluidKey.of(Fluids.WATER)));
     }
 
     @Test void absentAndUnobservableAreDistinctEvenWithAnEmptyBusAndAnAuthorizedExport() {

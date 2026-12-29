@@ -1,14 +1,23 @@
 package com.dishanhai.gt_shanhai.mixin;
 
 import com.dishanhai.gt_shanhai.testutil.MixinConfigs;
+import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GTLCorePatternPreviewCompatibilityMixinTest {
@@ -50,6 +59,38 @@ class GTLCorePatternPreviewCompatibilityMixinTest {
         assertTrue(source.contains("PatternPreviewSearchGuard.shouldSkip(pattern.aisleRepetitions)"));
         assertTrue(source.contains("return pattern.checkPatternAt(state, savePredicate);"));
         assertTrue(config.contains("GTLCorePatternPreviewCompatibilityMixin"));
+    }
+
+    @Test
+    void helioliftCameraRedirectIsOptionalAndLimitedToTheFocusButton() throws Exception {
+        var handler = GTLCorePatternPreviewCompatibilityMixin.class.getDeclaredMethod(
+                "gtShanhai$focusControllerFacing", MultiblockControllerMachine.class);
+        var redirect = handler.getAnnotation(Redirect.class);
+        assertNotNull(redirect);
+        assertArrayEquals(new String[] {"focusController()V"}, redirect.method());
+        assertEquals(0, redirect.require());
+        assertEquals(0, redirect.expect());
+        assertFalse(redirect.remap());
+        assertEquals("INVOKE", redirect.at().value());
+        assertEquals(0, redirect.at().ordinal());
+        assertEquals("Lcom/gregtechceu/gtceu/api/machine/multiblock/MultiblockControllerMachine;" +
+                "getFrontFacing()Lnet/minecraft/core/Direction;", redirect.at().target());
+
+        // Both supported GTLCore releases expose one facing read in this camera action.
+        var widget = new ClassNode();
+        try (var input = getClass().getResourceAsStream("/org/gtlcore/gtlcore/api/gui/PatternPreviewWidget.class")) {
+            assertNotNull(input);
+            new ClassReader(input).accept(widget, 0);
+        }
+        long matches = widget.methods.stream()
+                .filter(method -> (method.name + method.desc).equals(redirect.method()[0]))
+                .flatMap(method -> Arrays.stream(method.instructions.toArray()))
+                .filter(MethodInsnNode.class::isInstance).map(MethodInsnNode.class::cast)
+                .filter(call -> redirect.at().target().equals("L" + call.owner + ";" + call.name + call.desc))
+                .count();
+        assertEquals(1, matches);
+        assertTrue(Files.readString(SOURCE).contains(
+                "controller instanceof HelioliftControllerMachine ? Direction.EAST : controller.getFrontFacing()"));
     }
 
     private static boolean shouldSkip(int[][] aisleRepetitions) throws Exception {

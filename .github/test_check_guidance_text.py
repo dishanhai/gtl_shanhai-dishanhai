@@ -36,6 +36,27 @@ class GuidanceChecksTest(unittest.TestCase):
     @patch("check_guidance_text.TERMS", {})
     @patch("check_guidance_text.referenced_keys", return_value={})
     @patch("check_guidance_text.HUMANISTIC_TOPICS", ())
+    def test_ui_actions_require_localized_labels_and_matching_arguments(self, _):
+        keys = ("gt_shanhai.saveedit.status.staged", "gt_shanhai.shop.toolbar.notice.ae_off",
+                "gt_shanhai.shop.operation_guide.next", "gt_shanhai.shop.hint.cart_sent")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "lang").mkdir()
+            for locale in LOCALES:
+                values = dict.fromkeys(keys, "Action")
+                values[keys[-1]] = "Submitted %1$s"
+                if locale == "zh_tw":
+                    values = {keys[-1]: "已送出"}
+                (root / "lang" / f"{locale}.json").write_text(json.dumps(values), encoding="utf-8")
+            errors = []
+            check_lang(root, root, errors, [])
+        self.assertEqual(len(errors), len(keys))
+        for key in keys:
+            self.assertTrue(any(f"zh_tw.json {key}:" in error for error in errors))
+
+    @patch("check_guidance_text.TERMS", {})
+    @patch("check_guidance_text.referenced_keys", return_value={})
+    @patch("check_guidance_text.HUMANISTIC_TOPICS", ())
     def test_required_locale_and_argument_checks(self, _):
         state = RECOGNITION + "training_complete.state"
         with tempfile.TemporaryDirectory() as folder:

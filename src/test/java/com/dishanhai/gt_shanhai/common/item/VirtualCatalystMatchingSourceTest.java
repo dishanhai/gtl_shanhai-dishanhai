@@ -61,9 +61,10 @@ class VirtualCatalystMatchingSourceTest {
         assertFalse(handler.contains("access.gtShanhai$stripVirtualTargets()"),
                 "Item handler completion cannot clear both capabilities.");
         String whole = mixinSource("MEPatternRecipeHandlePartVirtualProviderMixin");
-        assertTrue(whole.contains("simulate || cir.getReturnValueI() < 0"));
-        assertTrue(whole.contains("PatternRecipeExecutionGuard.isAuxiliaryIORecipe(recipe)"));
-        assertTrue(whole.contains("access.gtShanhai$stripVirtualTargetsInSlot(cir.getReturnValueI())"));
+        assertTrue(whole.contains("if (!simulate) gtShanhai$finishPatternPayment(recipe, cir.getReturnValueI())"));
+        assertTrue(whole.contains("if (cir.getReturnValueZ()) gtShanhai$finishPatternPayment(recipe, slot)"));
+        assertTrue(whole.contains("slot < 0 || PatternRecipeExecutionGuard.isAuxiliaryIORecipe(recipe)"));
+        assertTrue(whole.contains("access.gtShanhai$stripVirtualTargetsInSlot(slot)"));
         assertTrue(slot.contains("gtShanhai$stripVirtualFluids();\n        gtShanhai$clearCatalystsIfDepleted();"),
                 "Depletion must be checked after both virtual inventories are stripped.");
     }
@@ -71,7 +72,7 @@ class VirtualCatalystMatchingSourceTest {
     @Test
     void activeRecipeContextIsOwnedByTheWholeRecipeBoundary() throws IOException {
         String whole = mixinSource("MEPatternRecipeHandlePartVirtualProviderMixin");
-        assertTrue(whole.contains("@At(\"HEAD\")"));
+        assertFalse(whole.contains("@At(\"HEAD\")"), "Only successful payments need the cleanup context.");
         assertTrue(whole.contains("PatternNotConsumableFilter.setActiveRecipe(recipe)"));
         assertTrue(whole.contains("finally"));
         assertTrue(whole.contains("PatternNotConsumableFilter.clearActiveRecipe()"));

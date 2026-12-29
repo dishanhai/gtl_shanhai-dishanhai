@@ -12,7 +12,9 @@ import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEExtendedAsyncOutputPartMachine;
 import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEExtendedOutputPartMachine;
+import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEExtendedOutputPartMachineBase;
 import org.gtlcore.gtlcore.integration.ae2.AEUtils;
 
 import java.util.ArrayList;
@@ -50,11 +52,7 @@ public class ReliableMEAsyncOutputPartMachine extends MEExtendedOutputPartMachin
 
     /** Writes to the ordinary GTLCore extended export buffer shared by both machines. */
     public static long acceptBufferedOutput(MEExtendedOutputPartMachine output, AEKey key, long requested) {
-        var buffer = output.getBuffer();
         var filterHandler = output.getFilterHandler();
-        long stored = buffer.getLong(key);
-        long accepted = Math.min(requested, Long.MAX_VALUE - stored);
-        if (accepted <= 0) return 0;
         boolean passesFilter = switch (key) {
             case AEItemKey item -> !filterHandler.isHasItemFilter() ||
                     filterHandler.testIngredient(new ArrayList<>(List.of(Ingredient.of(item.toStack())))).isEmpty();
@@ -63,7 +61,20 @@ public class ReliableMEAsyncOutputPartMachine extends MEExtendedOutputPartMachin
                             FluidStack.create(fluid.getFluid(), 1, fluid.getTag()))))).isEmpty();
             default -> false;
         };
-        if (!passesFilter) return 0;
+        return passesFilter ? store(output, key, requested) : 0;
+    }
+
+    /** GTL's asynchronous item handler is unfiltered. Include queued output before measuring room. */
+    public static long acceptBufferedItem(MEExtendedAsyncOutputPartMachine output, AEItemKey key, long requested) {
+        output.prepareManipulatorSnapshot();
+        return store(output, key, requested);
+    }
+
+    private static long store(MEExtendedOutputPartMachineBase output, AEKey key, long requested) {
+        var buffer = output.getBuffer();
+        long stored = buffer.getLong(key);
+        if (stored < 0 || requested <= 0 || stored == Long.MAX_VALUE) return 0;
+        long accepted = Math.min(requested, Long.MAX_VALUE - stored);
         buffer.put(key, stored + accepted);
         output.markDirty();
         output.getMETrait().notifySelfIO();

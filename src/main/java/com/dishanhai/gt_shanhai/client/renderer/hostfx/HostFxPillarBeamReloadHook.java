@@ -37,6 +37,7 @@ public final class HostFxPillarBeamReloadHook {
     /** 资源重载（含启动时那一次）⇒ 作废懒建的主光柱 shader，下一次 draw 重建。 */
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
+        HostFxRingGroups.clear();
         HostFxPillarBeam.onResourceReload();
         HostFxDraw.releaseStaticMeshes();
         // 🔴 2026-10-25 第八改：内外环之间那圈【光柱环】用的是另一份着色器

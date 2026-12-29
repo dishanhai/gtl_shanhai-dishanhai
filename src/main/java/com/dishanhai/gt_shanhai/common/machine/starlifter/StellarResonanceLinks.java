@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
+import com.dishanhai.gt_shanhai.common.machine.MachineEditAccess;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuStarLiftingModule;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
 import com.google.common.collect.HashBiMap;
@@ -115,6 +116,17 @@ public final class StellarResonanceLinks extends SavedData {
 
     public static boolean starReady(MinecraftServer server, GlobalPos address) {
         return loadedMachine(server, address) instanceof StarLifterControllerMachine star && star.isStructureAvailable();
+    }
+
+    /** An independent Heliolift link requires the physical owner at both ends, including after replacement. */
+    public static boolean supportsLift(ServerPlayer owner, GlobalPos address, boolean requireWork) {
+        var server = owner.serverLevel().getServer();
+        return StellarEvolutionSavedData.canMutate()
+                && loadedMachine(server, address) instanceof StarLifterControllerMachine star
+                && star.getLevel() instanceof ServerLevel level && level == server.getLevel(address.dimension())
+                && star.getPos().equals(address.pos()) && owner.getUUID().equals(star.placedOwner())
+                && star.isStructureAvailable() && !level.captureBlockSnapshots && !level.restoringBlockSnapshots
+                && (!requireWork || star.harvestingNow(level)) && MachineEditAccess.allowed(owner, level, address.pos());
     }
 
     @Nullable

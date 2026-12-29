@@ -64,6 +64,7 @@ public final class MillenniumComputationTunerItem extends Item {
         if (player.isShiftKeyDown()) {
             return receiver.unbind() ? "unlinked" : "not_linked";
         }
+        if (receiver.hasInvalidLink()) return "invalid_link";
         if (receiver.isBound()) return "occupied";
         var source = Address.read(stack.getTagElement(SOURCE));
         if (source == null) return "select_first";

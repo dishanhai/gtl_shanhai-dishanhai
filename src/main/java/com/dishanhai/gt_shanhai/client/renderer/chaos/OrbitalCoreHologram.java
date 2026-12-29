@@ -119,18 +119,9 @@ final class OrbitalCoreHologram {
         OrbitalCoreHologramMap.draw((x,y,z,c,u,v) -> builder.vertex(x-.5f,y-.5f,z-.5f)
                 .color(c>>>24, c>>>16&255, c>>>8&255, c&255).uv(u,v).endVertex());
         var data = builder.end();
-        vertices = data.drawState().vertexCount();
-        var prepared = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        try {
-            prepared.bind();
-            prepared.upload(data);
-            geometry = prepared;
-        } catch (RuntimeException error) {
-            prepared.close();
-            throw error;
-        } finally {
-            VertexBuffer.unbind();
-        }
+        int count = data.drawState().vertexCount();
+        geometry = OrbitalMeshUpload.upload(data);
+        vertices = count;
     }
 
     static void close() {

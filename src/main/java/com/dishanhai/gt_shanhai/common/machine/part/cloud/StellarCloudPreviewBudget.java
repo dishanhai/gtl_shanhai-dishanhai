@@ -91,17 +91,23 @@ final class StellarCloudPreviewBudget {
     int scanned() { return cursor; }
 
     List<UUID> scan(long at, List<UUID> ids, Predicate<UUID> cached, Function<UUID, Boolean> accepts) {
+        visit(at, ids, cached, id -> {
+            Boolean accepted = accepts.apply(id);
+            if (Boolean.TRUE.equals(accepted)) matches.add(id);
+            return accepted != null;
+        });
+        return matches;
+    }
+
+    void visit(long at, List<UUID> ids, Predicate<UUID> cached, Predicate<UUID> complete) {
         begin(at);
         while (cursor < ids.size() && rows > 0 && shared.rows > 0) {
             UUID id = ids.get(cursor);
             if (!cached.test(id) && !take(at)) break;
             rows--;
             shared.rows--;
-            Boolean accepted = accepts.apply(id);
-            if (accepted == null) break; // Still decoding the same original: never skip or reorder it.
-            if (accepted) matches.add(id);
+            if (!complete.test(id)) break; // Still decoding the same original: never skip or reorder it.
             cursor++;
         }
-        return matches;
     }
 }

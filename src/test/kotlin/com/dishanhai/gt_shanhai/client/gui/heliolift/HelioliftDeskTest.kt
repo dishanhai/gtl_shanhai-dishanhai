@@ -24,7 +24,8 @@ class HelioliftDeskTest {
                     val msg = "$w × $h · $slim"
                     assertEquals(toolX + toolWidth, toolStart(4) + toolSize + u(1), msg)
                     if (bridged) {
-                        assertTrue(toolX + toolWidth + gap <= statusX && toolX > margin + u(120), msg)
+                        assertTrue(toolX + toolWidth + gap <= (if (paired) skyX else statusX), msg)
+                        assertTrue(toolX > margin + u(120) && titleEnd < toolX, msg)
                         assertTrue(toolY > margin && toolY + toolSize < indexLine, msg)
                         assertEquals(railTop, head, msg)
                     } else assertTrue(toolY + toolSize < head, msg)
@@ -180,7 +181,16 @@ class HelioliftDeskTest {
                     assertFalse(cameraArea(toolX + .5, toolY + .5), frame)
                     assertFalse(cameraArea(toggleX + .5, indexY + .5), frame)
                     assertTrue(cameraArea(cx.toDouble(), cy.toDouble()), frame)
-                    assertTrue(toolX > viewportX && toolX + toolWidth < split, frame)
+                    assertTrue(toolX > viewportX, frame)
+                    val toolBottom = toolY + toolSize + u(1)
+                    val toolRight = toolX + toolWidth
+                    if (bridged) {
+                        assertTrue(titleEnd < toolX && toolBottom < railTop, frame)
+                        if (paired) assertTrue(toolBottom < tierY && toolRight < skyX, frame)
+                        else assertTrue(toolRight < statusX && toolRight < split, frame)
+                    } else assertTrue(toolRight < split && toolBottom < head, frame)
+                    assertFalse(inReadout(toolRight - .5, toolBottom - .5), frame)
+                    assertFalse(cameraArea(toolRight - .5, toolBottom - .5), frame)
                     assertTrue(actionY > foot && actionY + actionHeight <= height - margin, frame)
                 }
                 assertEquals(open, desk.split)
@@ -298,7 +308,7 @@ class HelioliftDeskTest {
         assertEquals(0xff171826.toInt(), normal.screen)
         assertEquals(0xff000000.toInt(), high.screen)
         val labels = listOf(HelioliftPalette::text, HelioliftPalette::dim, HelioliftPalette::accent,
-            HelioliftPalette::warning, HelioliftPalette::clear)
+            HelioliftPalette::warning, HelioliftPalette::pending, HelioliftPalette::clear, HelioliftPalette::disabled)
         val surfaces = listOf(HelioliftPalette::screen, HelioliftPalette::chassis, HelioliftPalette::face,
             HelioliftPalette::selected, HelioliftPalette::hot)
         for (surface in surfaces) {
@@ -328,7 +338,6 @@ class HelioliftDeskTest {
                 assertEquals(statusX, boundaries.first(), size)
                 assertTrue(boundaries.last() <= statusEnd && boundaries.last() < skyX, size)
                 assertTrue(tierY >= margin && tierY + button <= indexLine, size)
-                val titleEnd = if (paired) skyX else statusX
                 assertTrue(titleEnd - (margin + pad) >= u(91), size)
                 if (paired) {
                     assertEquals(margin + pad, statusX, size)
@@ -398,8 +407,11 @@ class HelioliftDeskTest {
                 assertEquals(foot, dock, size)
                 assertTrue(foot < actionY && actionY + actionHeight <= h - margin, size)
                 if (bridged) {
-                    assertTrue(roomy && toolY > margin && toolY + toolSize < indexLine, size)
-                    assertTrue(toolX + toolWidth + gap <= statusX, size)
+                    assertTrue(!narrow && toolY > margin && toolY + toolSize < indexLine, size)
+                    if (paired) {
+                        assertTrue(toolY + toolSize + u(1) < tierY, size)
+                        assertTrue(toolX + toolWidth + gap <= skyX, size)
+                    } else assertTrue(toolX + toolWidth + gap <= statusX, size)
                     assertEquals(railTop, head, size)
                 } else {
                     assertTrue(body < head && railTop < toolY && toolY + toolSize < head, size)
@@ -411,6 +423,25 @@ class HelioliftDeskTest {
                 val inset = u(4) / 2
                 assertTrue(cx - diameter / 2 >= viewportX + inset && cx + (diameter + 1) / 2 <= split - inset, size)
                 assertTrue(cy - diameter / 2 >= head + inset && cy + (diameter + 1) / 2 <= dock - inset, size)
+            }
+        }
+    }
+
+    @Test fun mediumHeaderGivesTheCameraItsOwnRowWithoutShrinkingTheLens() {
+        with(HelioliftDesk(480, 270)) {
+            assertTrue(paired && bridged)
+            assertEquals(166, dock - head)
+            assertEquals(headerButtonY, toolY)
+        }
+        for (w in 320..560) for (h in listOf(174, 213, 214, 244, 245, 270, 299)) {
+            for (slim in listOf(false, true)) with(HelioliftDesk(w, h, slim)) {
+                assertEquals(!narrow, bridged)
+                assertTrue(emblemY(false) + emblemSize < tierY)
+                assertTrue(titleEnd - emblemX - emblemSize >= u(100))
+                if (bridged) {
+                    assertTrue(toolY + toolSize + u(1) < tierY)
+                    assertTrue(toolX + toolWidth + gap <= skyX)
+                }
             }
         }
     }

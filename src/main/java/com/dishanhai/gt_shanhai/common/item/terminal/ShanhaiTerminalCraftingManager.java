@@ -1,11 +1,16 @@
 package com.dishanhai.gt_shanhai.common.item.terminal;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
@@ -18,7 +23,9 @@ import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalBehavior;
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalAeBinding.Context;
+import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalMaterialService.RequestTarget;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMaterials;
+import com.dishanhai.gt_shanhai.common.shop.ShopAutoCraft;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -110,15 +117,14 @@ public final class ShanhaiTerminalCraftingManager {
                     || existing.phase == Phase.READY_TO_SUBMIT)) {
             return false;
         }
-        List<ShanhaiTerminalMaterialService.RequestTarget> shortages =
-                remainingShortages(terminalId, plan.target(),
-                        materials.requestableShortages(plan, player, ae));
+        var shortages = remainingShortages(terminalId, plan, materials.requestableShortages(plan, player, ae),
+                keys -> ShopAutoCraft.pendingNetworkOutputs(ae.grid(), keys));
         if (shortages.isEmpty()) return false;
         ICraftingService crafting = ae.grid().getCraftingService();
         List<WorkItem> items = new ArrayList<>();
         List<String> unavailable = new ArrayList<>();
         List<WorkItem> unavailableItems = new ArrayList<>();
-        for (ShanhaiTerminalMaterialService.RequestTarget shortage : shortages) {
+        for (RequestTarget shortage : shortages) {
             if (!crafting.isCraftable(shortage.key())) {
                 unavailable.add(shortage.displayName());
                 unavailableItems.add(new WorkItem(shortage.key(), shortage.amount(), shortage.displayName()));
@@ -174,10 +180,12 @@ public final class ShanhaiTerminalCraftingManager {
         Session session = validOrderSession(player, terminal, currentPlan);
         if (session == null || session.phase != Phase.READY_TO_SUBMIT || ae == null) return false;
         if (!sameBinding(session, terminal)) return false;
-        if (HelioliftMaterials.isController(currentPlan.machineId())) {
+        boolean heliolift = HelioliftMaterials.isController(currentPlan.machineId());
+        if (heliolift) {
             // The site fingerprint cannot see panels returned to the player or AE since calculation.
-            var fresh = remainingShortages(session.terminalId, session.target,
-                    new ShanhaiTerminalMaterialService().requestableShortages(currentPlan, player, ae));
+            var fresh = remainingShortages(session.terminalId, currentPlan,
+                    new ShanhaiTerminalMaterialService().requestableShortages(currentPlan, player, ae),
+                    keys -> ShopAutoCraft.pendingNetworkOutputs(ae.grid(), keys));
             for (var item : session.items) {
                 if (item.submitted || item.plan == null || item.plan.simulation()) continue;
                 var output = item.plan.finalOutput();
@@ -211,11 +219,17 @@ public final class ShanhaiTerminalCraftingManager {
         ORDER_SESSIONS.remove(session.terminalId, session);
         ACTIVE_CALCULATIONS.remove(session.terminalId, session);
         for (WorkItem item : session.items) {
-            if (item.submitted) {
+            if (item.submitted && !heliolift) {
                 rememberAmount(SUBMITTED_AMOUNTS, session.terminalId, session.target, item.key, item.amount);
             } else if (item.plan != null && item.plan.simulation()) {
                 rememberAmount(BLOCKED_AMOUNTS, session.terminalId, session.target, item.key, item.amount);
             }
+        }
+        if (heliolift) {
+            var receipt = helioliftReceipt(submitted);
+            player.sendSystemMessage(receipt);
+            sendCraftReport(player, session, Stage.SUBMITTED, receipt);
+            return true;
         }
         if (submitted == 0) {
             player.sendSystemMessage(Component.literal(
@@ -230,6 +244,13 @@ public final class ShanhaiTerminalCraftingManager {
         sendCraftReport(player, session, Stage.SUBMITTED,
                 "已提交 " + submitted + " 项缺口下单；可继续按现有材料施工，缺材料位置跳过", ChatFormatting.AQUA);
         return true;
+    }
+
+    static Component helioliftReceipt(int submitted) {
+        return submitted == 0
+                ? Component.translatable("gt_shanhai.heliolift.terminal.order_failed").withStyle(ChatFormatting.YELLOW)
+                : Component.translatable("gt_shanhai.heliolift.terminal.order_submitted", submitted)
+                        .withStyle(ChatFormatting.AQUA);
     }
 
     public static boolean refreshBuildReadiness(ServerPlayer player, ItemStack terminal,
@@ -455,6 +476,10 @@ public final class ShanhaiTerminalCraftingManager {
     /** 合成明细：每个缺口一行（图标 + 名称 ×数量 + 缺料/占用说明），聊天栏只留摘要与连结。 */
     private static void sendCraftReport(ServerPlayer player, Session session, Stage stage,
                                         String summary, ChatFormatting color) {
+        sendCraftReport(player, session, stage, Component.literal(summary).withStyle(color));
+    }
+
+    private static void sendCraftReport(ServerPlayer player, Session session, Stage stage, Component summary) {
         if (player == null) return;
         List<WorkItem> all = new ArrayList<>(session.items);
         all.addAll(session.unavailable);
@@ -469,7 +494,7 @@ public final class ShanhaiTerminalCraftingManager {
         }
         ShanhaiTerminalReport.Builder report = new ShanhaiTerminalReport.Builder(
                 ShanhaiTerminalReport.Type.CRAFT, session.target.pos(), all.size(), ready, bad, submitted)
-                .summary(Component.literal(summary).withStyle(color));
+                .summary(summary);
         for (Status status : STATUS_ORDER) {
             for (WorkItem item : grouped.getOrDefault(status, List.of())) {
                 List<ItemStack> icon = item.key instanceof AEItemKey itemKey ? List.of(itemKey.toStack()) : List.of();
@@ -510,18 +535,28 @@ public final class ShanhaiTerminalCraftingManager {
         return String.join("；", lines.subList(0, 3)) + " 等 " + lines.size() + " 项";
     }
 
-    private static List<ShanhaiTerminalMaterialService.RequestTarget> remainingShortages(
-            UUID terminalId, GlobalPos target, List<ShanhaiTerminalMaterialService.RequestTarget> shortages) {
+    static List<RequestTarget> remainingShortages(UUID terminalId, ShanhaiStructurePlan plan,
+            List<RequestTarget> shortages, Function<Set<AEKey>, Map<AEKey, BigInteger>> pendingOutputs) {
         if (shortages.isEmpty()) return shortages;
-        Map<AEKey, Long> submitted = amountsFor(SUBMITTED_AMOUNTS, terminalId, target);
-        Map<AEKey, Long> blocked = amountsFor(BLOCKED_AMOUNTS, terminalId, target);
+        Map<AEKey, Long> submitted;
+        if (HelioliftMaterials.isController(plan.machineId())) {
+            // The same controller orders the hull and later both bays. Stock and placed panels are
+            // already accounted for, so only undelivered AE output can cover a new shortage.
+            var keys = shortages.stream().map(RequestTarget::key).collect(Collectors.toSet());
+            submitted = new HashMap<>();
+            pendingOutputs.apply(keys).forEach((key, amount) ->
+                    submitted.put(key, amount.min(BigInteger.valueOf(Long.MAX_VALUE)).longValueExact()));
+        } else {
+            submitted = amountsFor(SUBMITTED_AMOUNTS, terminalId, plan.target());
+        }
+        Map<AEKey, Long> blocked = amountsFor(BLOCKED_AMOUNTS, terminalId, plan.target());
         if (submitted.isEmpty() && blocked.isEmpty()) return shortages;
-        List<ShanhaiTerminalMaterialService.RequestTarget> remaining = new ArrayList<>();
-        for (ShanhaiTerminalMaterialService.RequestTarget shortage : shortages) {
+        List<RequestTarget> remaining = new ArrayList<>();
+        for (RequestTarget shortage : shortages) {
             long covered = saturatedAdd(submitted.getOrDefault(shortage.key(), 0L),
                     blocked.getOrDefault(shortage.key(), 0L));
             if (covered >= shortage.amount()) continue;
-            remaining.add(new ShanhaiTerminalMaterialService.RequestTarget(
+            remaining.add(new RequestTarget(
                     shortage.key(), shortage.amount() - covered, shortage.displayName()));
         }
         return remaining;

@@ -20,6 +20,7 @@ import com.gregtechceu.gtceu.api.machine.MetaMachine;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -31,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
@@ -689,6 +691,19 @@ public final class BlackHoleLensRenderer {
      */
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            bindLevel(Minecraft.getInstance().level);
+            BlackHoleTuning.beginHostFrame(renderLevel);
+            return;
+        }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            var camera = event.getCamera();
+            var eye = camera.getPosition();
+            var forward = camera.getLookVector();
+            BlackHoleTuning.finishHostFrame(Minecraft.getInstance().level, eye.x, eye.y, eye.z,
+                    forward.x, forward.y, forward.z);
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_WEATHER) {
             return;                                     // 稳态开销 = 一次枚举比较
         }
@@ -731,7 +746,7 @@ public final class BlackHoleLensRenderer {
 
     /** {@link #onRenderLevelStage} 的本体（抽出来只为了能套上面那个 {@code finally}）。 */
     private static void afterWeather(RenderLevelStageEvent event) {
-        WhiteHoleRenderState.setLevel(Minecraft.getInstance().level);
+        bindLevel(Minecraft.getInstance().level);
         renderFrameSerial++;                            // 本帧的唯一编号（capture 失败也 +1）
         noteCameraRebase();                             // 瞬移 / 换维度 ⇒ 作废跨帧相机缓存（+ 一行日志）
         final Frame f = capture(event);
@@ -793,7 +808,7 @@ public final class BlackHoleLensRenderer {
             //   改前只用 `System.nanoTime() - f.stampNanos > 50 ms`，而 50 ms 在 30 fps 下差不多是 2 帧；
             //   更糟的是 capture() 返回 null 时 pending 不会被清 ⇒ 那一份"旧相机 + 旧投影 + 旧矩形"
             //   会被当成这一帧的读数画出去（用户报的"传送回来后位置错了"就有这一层）。
-            if (fSerial != renderFrameSerial) {
+            if (fSerial != renderFrameSerial || renderLevel != Minecraft.getInstance().level) {
                 return false;                               // 不是本帧采的 ⇒ 整份读数作废
             }
             if (System.nanoTime() - f.stampNanos > 40_000_000L) {
@@ -890,7 +905,7 @@ public final class BlackHoleLensRenderer {
                             mc.options.getEffectiveRenderDistance())
                     && mc.level.hasChunkAt(controller) && mc.level.hasChunkAt(centerPos);
             if (available && MetaMachine.getMachine(mc.level, controller) instanceof GuixuVisionCoreMachine host
-                    && (host.isFormed() || host.isHostFormedSync())) {
+                    && !host.hasMatrixFailed() && (host.isFormed() || host.isHostFormedSync())) {
                 diskHeat = host.getAccretionHeat();
                 mode = BlackHoleTuning.hostRenderMode(mc.level, controller.asLong(),
                         host.isHostLegacyBlackHole(), host.isHostWhiteHole());
@@ -2515,23 +2530,32 @@ public final class BlackHoleLensRenderer {
             return fallbackTexOk;
         }
         fallbackTexTried = true;
+        NativeImage image = null;
+        DynamicTexture texture = null;
         try {
-            final NativeImage image = new NativeImage(NativeImage.Format.RGBA,
+            image = new NativeImage(NativeImage.Format.RGBA,
                     FALLBACK_TEX_SIDE, FALLBACK_TEX_SIDE, false);
             paintFallbackImage(image);
-            final DynamicTexture texture = new DynamicTexture(image);
+            texture = new DynamicTexture(image);
+            image = null;
             final net.minecraft.client.renderer.texture.TextureManager tm =
                     Minecraft.getInstance().getTextureManager();
-            fallbackTex = tm.register("shanhai_blackhole_fallback", texture);
+            int id = texture.getId();
+            fallbackTex = new ResourceLocation(GTDishanhaiMod.MOD_ID, "dynamic/guixu_blackhole_fallback");
+            tm.register(fallbackTex, texture);
+            texture = null;
             fallbackTexOk = true;
             GTDishanhaiMod.LOGGER.info("{} fallback_tex_ok tex={} id={} side={} "
                             + "path=NativeImage+TextureManager（无裸 GL 纹理调用）",
-                    PREFIX, fallbackTex, texture.getId(), FALLBACK_TEX_SIDE);
+                    PREFIX, fallbackTex, id, FALLBACK_TEX_SIDE);
         } catch (Throwable t) {
             fallbackTexOk = false;
             g.degradeTo(BlackHoleFallbackGuard.LEVEL_NONE,
                     "fallback_tex:" + t.getClass().getSimpleName());
             GTDishanhaiMod.LOGGER.warn("{} fallback_tex_failed 放弃二级绘制（不重试）", PREFIX, t);
+        } finally {
+            if (texture != null) texture.close();
+            if (image != null) image.close();
         }
         return fallbackTexOk;
     }
@@ -2716,17 +2740,32 @@ public final class BlackHoleLensRenderer {
         return missing;
     }
 
+    private static void releaseCopyTextures() {
+        if (bgTexId != -1) GlStateManager._deleteTexture(bgTexId);
+        if (depthTexId != -1) GlStateManager._deleteTexture(depthTexId);
+        bgTexId = depthTexId = -1;
+        bgTexWidth = bgTexHeight = depthTexWidth = depthTexHeight = 0;
+        depthGateDisabled = depthCopyVerified = depthProbeDone = false;
+        depthTexLogged = depthAllocLogged = false;
+        depthProbeVerdict = "none";
+        depthProbeMin = depthProbeMax = Float.NaN;
+        if (fallbackTexOk) Minecraft.getInstance().getTextureManager().release(fallbackTex);
+        fallbackTex = null;
+        fallbackTexOk = fallbackTexTried = false;
+        quadType = null;
+    }
+
     private static boolean ensureBgTexture(BlackHoleFallbackGuard g, int needW, int needH) {
         if (bgTexId != -1 && bgTexWidth >= needW && bgTexHeight >= needH) return true;
-        try {
+        try (var candidate = new PendingTexture(GlStateManager._genTexture(), GlStateManager::_deleteTexture)) {
             // Rectangular storage covers the actual viewport, including ultrawide
             // close-ups. Quantize growth without reallocating as the camera walks.
             int maxSize = GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE);
             int width = Math.min(maxSize, Math.max(bgTexWidth, (needW + 255) & ~255));
             int height = Math.min(maxSize, Math.max(bgTexHeight, (needH + 255) & ~255));
-            if (bgTexId != -1 && width == bgTexWidth && height == bgTexHeight) return true;
-            final int id = GlStateManager._genTexture();
-            GlStateManager._bindTexture(id);
+            if (width < needW || height < needH) throw new IllegalStateException("Lens texture exceeds GL limit");
+            drainGlErrors();
+            GlStateManager._bindTexture(candidate.id());
             GlStateManager._texParameter(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             GlStateManager._texParameter(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             GlStateManager._texParameter(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2734,11 +2773,14 @@ public final class BlackHoleLensRenderer {
             // 只分配存储（data = null）：内容由每帧的 glCopyTexSubImage2D 灌进去
             GlStateManager._texImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0,
                     GL_RGBA, GL_UNSIGNED_BYTE, (IntBuffer) null);
+            int error = GlStateManager._getError();
             GlStateManager._bindTexture(0);
+            if (error != 0) throw new IllegalStateException("Lens texture allocation failed: " + error);
             if (bgTexId != -1) {
                 GlStateManager._deleteTexture(bgTexId);
             }
-            bgTexId = id;
+            bgTexId = candidate.commit();
+            copyVerified = false;
             bgTexWidth = width;
             bgTexHeight = height;
             return true;
@@ -2765,9 +2807,9 @@ public final class BlackHoleLensRenderer {
         if (depthTexId != -1 && depthTexWidth == bgTexWidth && depthTexHeight == bgTexHeight) {
             return true;
         }
-        try {
-            final int id = GlStateManager._genTexture();
-            GlStateManager._bindTexture(id);
+        try (var candidate = new PendingTexture(GlStateManager._genTexture(), GlStateManager::_deleteTexture)) {
+            drainGlErrors();
+            GlStateManager._bindTexture(candidate.id());
             GlStateManager._texParameter(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             GlStateManager._texParameter(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             GlStateManager._texParameter(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2776,7 +2818,6 @@ public final class BlackHoleLensRenderer {
             // 🔴 2026-10-25 修 bug：type 必须是 GL_UNSIGNED_INT（不是 GL_FLOAT）。
             //   GL 4.6 表 8.2：DEPTH_COMPONENT24 × DEPTH_COMPONENT 只允许 UNSIGNED_INT。
             //   这条错误【不会抛异常】，只有 glGetError 能看到 ⇒ 下面这一段自检就是为它写的。
-            drainGlErrors();                             // 先把历史错误排干，之后读到的才归因于这一次分配
             GlStateManager._texImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, bgTexWidth, bgTexHeight, 0,
                     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, (IntBuffer) null);
             final int allocErr = GlStateManager._getError();   // ← 必须【紧跟着】读，别被后面的调用污染
@@ -2796,17 +2837,17 @@ public final class BlackHoleLensRenderer {
             GlStateManager._bindTexture(0);
             if (allocErr != 0) {
                 // 分配失败 ⇒ 立刻关掉门并回收这张空纹理（绝不拿"恒 0"的深度去拦画面）
-                GlStateManager._deleteTexture(id);
                 depthGateDisabled = true;
                 return false;
             }
             if (depthTexId != -1) {
                 GlStateManager._deleteTexture(depthTexId);
             }
-            depthTexId = id;
+            depthTexId = candidate.commit();
             depthTexWidth = bgTexWidth;
             depthTexHeight = bgTexHeight;
             depthCopyVerified = false;
+            depthProbeDone = false;
             depthGateDisabled = false;
             return true;
         } catch (Throwable t) {
@@ -3431,9 +3472,28 @@ public final class BlackHoleLensRenderer {
         return centerCache != null ? centerCache : WhiteHoleRenderState.previewCenter();
     }
 
+    private static ClientLevel renderLevel;
+
+    private static void bindLevel(ClientLevel level) {
+        if (renderLevel != level) {
+            if (renderLevel != null) onResourceReload();
+            renderLevel = level;
+        }
+        WhiteHoleRenderState.setLevel(level);
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ClientLevel unloaded) {
+            Minecraft.getInstance().execute(() -> {
+                if (renderLevel == unloaded) bindLevel(null);
+            });
+        }
+    }
+
     @SubscribeEvent
     public static void onWhiteHoleLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        WhiteHoleRenderState.setLevel(null);
+        bindLevel(null);
     }
 
     private static void noteBoot(Frame f, boolean shaderpack, String path) {
@@ -3481,7 +3541,13 @@ public final class BlackHoleLensRenderer {
 
     /** 资源重载后调用：作废 shader / 拷贝自检缓存（{@link BlackHoleReloadHook} 转调）。 */
     public static void onResourceReload() {
+        clearPending();
         FOREGROUND_OUTLINE.discard();
+        CAMERA_GUARD.forget();
+        lastDrawnRenderTick = Integer.MIN_VALUE;
+        BlackHoleTuning.discardHostFrame();
+        BlackHoleTuning.clearHostCenter();
+        releaseCopyTextures();
         closeShaderQuietly();
         closeInsideShaderQuietly();
         shaderTried = false;
@@ -3634,18 +3700,8 @@ public final class BlackHoleLensRenderer {
     /** {@code /shanhai bh reload}：作废 shader 缓存 + 清掉待跑的模拟失败 + 允许重试一级。 */
     public static void reloadShaders() {
         BlackHoleTuning.consumeSimulatedFailure();
-        closeShaderQuietly();
-        closeInsideShaderQuietly();
-        shaderTried = false;
-        insideTried = false;
-        insideBroken = false;
-        insideLogged = false;
-        copyVerified = false;
-        lensOnLogged = false;
-        lensEnvLogged = null;
-        BlackHoleIris.invalidate();
         guard().logRestored();
-        guard().reset();
+        onResourceReload();
         GTDishanhaiMod.LOGGER.info("{} reload_requested note=下一帧重新加载 shader（blackhole + blackhole_inside，"
                 + "可重试一级与洞内）", PREFIX);
     }

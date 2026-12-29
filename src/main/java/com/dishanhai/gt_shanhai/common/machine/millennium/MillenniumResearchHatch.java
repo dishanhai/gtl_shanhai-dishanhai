@@ -11,6 +11,7 @@ import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.registry.registrate.MachineBuilder;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalComputationHatchMachine;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -24,6 +25,7 @@ public final class MillenniumResearchHatch extends OpticalComputationHatchMachin
     private static final String ID = "millennium_research_hatch";
     private static final String LINK = "MillenniumTransmitter";
     @Nullable private MillenniumTransmitter.Address address;
+    @Nullable private Tag unreadableLink;
 
     public MillenniumResearchHatch(IMachineBlockEntity holder) {
         super(holder, false);
@@ -35,16 +37,20 @@ public final class MillenniumResearchHatch extends OpticalComputationHatchMachin
     @Override
     public boolean canShared() { return false; }
 
-    public boolean isBound() { return address != null; }
+    public boolean isBound() { return address != null || hasInvalidLink(); }
+
+    public boolean hasInvalidLink() { return unreadableLink != null; }
 
     public void bind(MillenniumTransmitter transmitter) {
         address = transmitter.address();
+        unreadableLink = null;
         markDirty();
     }
 
     public boolean unbind() {
         if (!isBound()) return false;
         address = null;
+        unreadableLink = null;
         markDirty();
         return true;
     }
@@ -59,13 +65,18 @@ public final class MillenniumResearchHatch extends OpticalComputationHatchMachin
     @Override
     public void saveCustomPersistedData(CompoundTag tag, boolean forDrop) {
         super.saveCustomPersistedData(tag, forDrop);
-        if (!forDrop && address != null) tag.put(LINK, address.save());
+        if (forDrop) return;
+        if (address != null) tag.put(LINK, address.save());
+        else if (unreadableLink != null) tag.put(LINK, unreadableLink.copy());
     }
 
     @Override
     public void loadCustomPersistedData(CompoundTag tag) {
         super.loadCustomPersistedData(tag);
         address = MillenniumTransmitter.Address.read(tag.getCompound(LINK));
+        // Only a missing selection enables the cable. Keep an unreadable one until explicitly unpaired.
+        Tag stored = tag.get(LINK);
+        unreadableLink = address == null && stored != null ? stored.copy() : null;
     }
 
     public static MachineDefinition register() {
@@ -75,6 +86,7 @@ public final class MillenniumResearchHatch extends OpticalComputationHatchMachin
                 .rotationState(RotationState.ALL)
                 .modelRenderer(() -> new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/" + ID))
                 .tooltips(Component.translatable("gt_shanhai.millennium_research_hatch.connection", CWU_PER_TICK),
+                        Component.translatable("gt_shanhai.millennium_research_hatch.heliolift"),
                         Component.translatable("gt_shanhai.millennium_research_hatch.bonus",
                                 MillenniumResearch.bonusPercent(8), MillenniumResearch.bonusPercent(10),
                                 MillenniumResearch.bonusPercent(12)))

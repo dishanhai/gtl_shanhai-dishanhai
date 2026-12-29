@@ -35,6 +35,13 @@ public final class GuixuEngineLink {
 
     private GuixuEngineLink() {}
 
+    /** Only for confirmed, already established links. A two-step item must always carry its own source ID. */
+    public static boolean matchesOrPin(String recorded, java.util.UUID live, java.util.function.Consumer<String> save) {
+        if (!recorded.isEmpty()) return recorded.equals(live.toString());
+        save.accept(live.toString());
+        return true;
+    }
+
     /** 目標機器是否是可被接管的「純」原始終焉引擎。 */
     public static boolean isLinkableEngine(@Nullable MetaMachine machine) {
         return machine instanceof PrimordialOmegaEngineMachine && !(machine instanceof GuixuVisionCoreMachine);
@@ -49,7 +56,7 @@ public final class GuixuEngineLink {
         BlockPos pos = BlockPos.of(packedPos);
         if (!level.hasChunkAt(pos)) return Resolved.UNLOADED;
         MetaMachine machine = MetaMachine.getMachine(level, pos);
-        if (isLinkableEngine(machine) && ((PrimordialOmegaEngineMachine) machine).isFormed()) {
+        if (isLinkableEngine(machine) && !machine.isInValid() && ((PrimordialOmegaEngineMachine) machine).isFormed()) {
             return new Resolved(State.READY, (PrimordialOmegaEngineMachine) machine);
         }
         return Resolved.MISSING;

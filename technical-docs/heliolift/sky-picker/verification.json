@@ -1,0 +1,5874 @@
+{
+  "baseline": "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27",
+  "classicOpenGL": {
+    "api": "3.3.0 NVIDIA 621.24",
+    "clock": {
+      "assets": {
+        "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+        "heliolift_sky.fsh": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+        "heliolift_sky.json": "e6ffaaa4fdb4bcffcd1dd603109cd18b323bf457ed3f0cddce77fb0ed1fc1224"
+      },
+      "capturedMovieSha": "65c68189f0d330e491a60ff9794615380df2b7911a538d4d80c8332da703dc64",
+      "capturedProofSha": "17039bfb632e0581bb4a878aeb864e3b6dfba6aceeec9461b3b105e37cd8e5e1",
+      "categories": {
+        "interruptions": 265,
+        "millisecond": 10040,
+        "movie": 5400,
+        "quiet": 200,
+        "reversal": 280
+      },
+      "classes": [
+        "HelioliftSkyMotion",
+        "ReferenceStar",
+        "SkyStyle",
+        "HelioliftDeskKt"
+      ],
+      "headless": true,
+      "helperSha": "fece509a3e99535c795e9dd7c15337e6a1dfbe1789ecff52908417d53d2c9460",
+      "jarSha256": "3ba15a9f094046f60f1515fb5ffb68ff7d93f27b2b9612319740285cd3326aec",
+      "javaExit": 0,
+      "kffSha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae",
+      "maxAbs": 0.0,
+      "maxReconstructedFifthAbs": 1.2293457984924316e-07,
+      "measured": [
+        "phase",
+        "target",
+        "reference",
+        "weights[5]",
+        "tones[5]"
+      ],
+      "note": "Shader weights, phase, spectral inputs and Kotlin target at each command. At zero elapsed time the film paints the identical outgoing frame.",
+      "numericDifferences": 0,
+      "requestSha256": "a273581aa3a33e5c220ebc142667c6f70cad550fd878cfbeb0f8caf09b4e6c88",
+      "responseSha256": "a80251ce72e653d0c5bd29087a4ddc124e3886c80577ade3f7d14b103e1b1ea9",
+      "samples": 16185
+    },
+    "clockSha256": "88d7051789a63bfaab993303c143419b7726a83c2ab6ec6b3edfbbaf79faeb4f",
+    "fullShaderMaxError": 1,
+    "gpuTime": {
+      "draws": 240,
+      "inspector": "expanded",
+      "method": "GL_TIME_ELAPSED (ms), one RGBA8 background pass, no UI or model",
+      "results": {
+        "baseline": {
+          "arcs": {
+            "max": 1.93024,
+            "p50": 0.231424,
+            "p95": 1.32823
+          },
+          "bands": {
+            "max": 1.98656,
+            "p50": 0.214528,
+            "p95": 1.290086
+          },
+          "clouds": {
+            "max": 3.687424,
+            "p50": 0.995328,
+            "p95": 2.110054
+          },
+          "grid": {
+            "max": 1.77152,
+            "p50": 0.186368,
+            "p95": 1.260954
+          },
+          "limb": {
+            "max": 2.536448,
+            "p50": 1.001984,
+            "p95": 1.976781
+          }
+        },
+        "interrupted": {
+          "limb": {
+            "max": 4.542464,
+            "p50": 2.010112,
+            "p95": 3.638221
+          }
+        },
+        "selected": {
+          "arcs": {
+            "max": 1.871872,
+            "p50": 0.251904,
+            "p95": 1.362074
+          },
+          "bands": {
+            "max": 1.8432,
+            "p50": 0.2304,
+            "p95": 1.334374
+          },
+          "clouds": {
+            "max": 3.82464,
+            "p50": 1.082368,
+            "p95": 2.190131
+          },
+          "grid": {
+            "max": 2.040832,
+            "p50": 0.201728,
+            "p95": 1.263974
+          },
+          "limb": {
+            "max": 3.489792,
+            "p50": 0.9472,
+            "p95": 1.925018
+          }
+        },
+        "transition": {
+          "arcs": {
+            "max": 3.826688,
+            "p50": 1.1648,
+            "p95": 2.392115
+          },
+          "bands": {
+            "max": 2.198528,
+            "p50": 0.297984,
+            "p95": 1.491712
+          },
+          "clouds": {
+            "max": 4.354048,
+            "p50": 1.6768,
+            "p95": 3.454003
+          },
+          "grid": {
+            "max": 2.236416,
+            "p50": 0.34304,
+            "p95": 1.499955
+          },
+          "limb": {
+            "max": 3.201024,
+            "p50": 1.270784,
+            "p95": 2.153984
+          }
+        }
+      },
+      "screen": [
+        1920,
+        1080,
+        4
+      ],
+      "warmup": 80
+    },
+    "intermediateDirectionChecks": {
+      "arcs-bands": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00802,
+            0.24281,
+            0.0073
+          ],
+          [
+            125,
+            0.04112,
+            3.0063,
+            0.09039
+          ],
+          [
+            175,
+            0.20336,
+            10.16638,
+            0.30567
+          ],
+          [
+            225,
+            0.46367,
+            15.14132,
+            0.45525
+          ],
+          [
+            250,
+            0.57542,
+            16.01738,
+            0.48159
+          ],
+          [
+            275,
+            0.67307,
+            14.99985,
+            0.451
+          ],
+          [
+            325,
+            0.84719,
+            8.40783,
+            0.2528
+          ],
+          [
+            375,
+            0.95863,
+            2.51614,
+            0.07565
+          ],
+          [
+            425,
+            0.99068,
+            0.27717,
+            0.00833
+          ]
+        ],
+        "edge1ms": [
+          2.26e-05,
+          2.25e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "arcs-clouds": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00933,
+            0.23956,
+            0.00564
+          ],
+          [
+            125,
+            0.04976,
+            3.06764,
+            0.07224
+          ],
+          [
+            175,
+            0.21943,
+            10.77844,
+            0.25383
+          ],
+          [
+            225,
+            0.47527,
+            16.04912,
+            0.37795
+          ],
+          [
+            250,
+            0.57409,
+            16.50963,
+            0.38879
+          ],
+          [
+            275,
+            0.65038,
+            15.26211,
+            0.35941
+          ],
+          [
+            325,
+            0.80837,
+            9.33467,
+            0.21983
+          ],
+          [
+            375,
+            0.94784,
+            2.7861,
+            0.06561
+          ],
+          [
+            425,
+            0.98951,
+            0.29003,
+            0.00683
+          ]
+        ],
+        "edge1ms": [
+          3.31e-05,
+          3.23e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "arcs-grid": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00949,
+            0.46951,
+            0.01489
+          ],
+          [
+            125,
+            0.06289,
+            3.48896,
+            0.11061
+          ],
+          [
+            175,
+            0.25529,
+            9.87693,
+            0.31314
+          ],
+          [
+            225,
+            0.52265,
+            11.57376,
+            0.36694
+          ],
+          [
+            250,
+            0.62978,
+            10.7238,
+            0.33999
+          ],
+          [
+            275,
+            0.70721,
+            10.12338,
+            0.32095
+          ],
+          [
+            325,
+            0.82016,
+            7.36009,
+            0.23335
+          ],
+          [
+            375,
+            0.93849,
+            2.9433,
+            0.09331
+          ],
+          [
+            425,
+            0.98867,
+            0.48072,
+            0.01524
+          ]
+        ],
+        "edge1ms": [
+          1.77e-05,
+          1.77e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "arcs-limb": {
+        "bestUniformMix": [
+          [
+            75,
+            0.01002,
+            0.39594,
+            0.01169
+          ],
+          [
+            125,
+            0.08679,
+            3.62559,
+            0.10702
+          ],
+          [
+            175,
+            0.30855,
+            9.96173,
+            0.29405
+          ],
+          [
+            225,
+            0.59309,
+            13.19131,
+            0.38938
+          ],
+          [
+            250,
+            0.70997,
+            13.43957,
+            0.3967
+          ],
+          [
+            275,
+            0.79348,
+            12.45554,
+            0.36766
+          ],
+          [
+            325,
+            0.91036,
+            7.89786,
+            0.23313
+          ],
+          [
+            375,
+            0.97217,
+            2.46531,
+            0.07277
+          ],
+          [
+            425,
+            0.99232,
+            0.26956,
+            0.00796
+          ]
+        ],
+        "edge1ms": [
+          2.28e-05,
+          2.13e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "bands-arcs": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00932,
+            0.27717,
+            0.00833
+          ],
+          [
+            125,
+            0.04137,
+            2.51614,
+            0.07565
+          ],
+          [
+            175,
+            0.15281,
+            8.40782,
+            0.2528
+          ],
+          [
+            225,
+            0.32693,
+            14.99985,
+            0.451
+          ],
+          [
+            250,
+            0.42458,
+            16.01738,
+            0.48159
+          ],
+          [
+            275,
+            0.53633,
+            15.14132,
+            0.45525
+          ],
+          [
+            325,
+            0.79664,
+            10.16639,
+            0.30567
+          ],
+          [
+            375,
+            0.95888,
+            3.0063,
+            0.09039
+          ],
+          [
+            425,
+            0.99198,
+            0.24281,
+            0.0073
+          ]
+        ],
+        "edge1ms": [
+          2.25e-05,
+          2.25e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "bands-clouds": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00967,
+            0.09906,
+            0.00296
+          ],
+          [
+            125,
+            0.0353,
+            1.76053,
+            0.05257
+          ],
+          [
+            175,
+            0.16273,
+            10.30474,
+            0.30769
+          ],
+          [
+            225,
+            0.38241,
+            21.10567,
+            0.63019
+          ],
+          [
+            250,
+            0.48217,
+            21.98536,
+            0.65646
+          ],
+          [
+            275,
+            0.58565,
+            18.87699,
+            0.56364
+          ],
+          [
+            325,
+            0.83094,
+            9.01552,
+            0.26919
+          ],
+          [
+            375,
+            0.9667,
+            1.96913,
+            0.0588
+          ],
+          [
+            425,
+            0.99033,
+            0.15357,
+            0.00459
+          ]
+        ],
+        "edge1ms": [
+          2.48e-05,
+          2.41e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "bands-grid": {
+        "bestUniformMix": [
+          [
+            75,
+            0.007,
+            0.40249,
+            0.01329
+          ],
+          [
+            125,
+            0.02073,
+            2.49557,
+            0.08242
+          ],
+          [
+            175,
+            0.12708,
+            7.97143,
+            0.26325
+          ],
+          [
+            225,
+            0.42324,
+            13.06105,
+            0.43134
+          ],
+          [
+            250,
+            0.60191,
+            13.17981,
+            0.43526
+          ],
+          [
+            275,
+            0.76313,
+            11.32071,
+            0.37386
+          ],
+          [
+            325,
+            0.95648,
+            6.17288,
+            0.20386
+          ],
+          [
+            375,
+            0.99337,
+            2.2341,
+            0.07378
+          ],
+          [
+            425,
+            0.99354,
+            0.40126,
+            0.01325
+          ]
+        ],
+        "edge1ms": [
+          1.95e-05,
+          1.96e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "bands-limb": {
+        "bestUniformMix": [
+          [
+            75,
+            0.0096,
+            0.29115,
+            0.00965
+          ],
+          [
+            125,
+            0.07089,
+            3.06118,
+            0.10145
+          ],
+          [
+            175,
+            0.26023,
+            11.09747,
+            0.3678
+          ],
+          [
+            225,
+            0.54186,
+            19.05532,
+            0.63154
+          ],
+          [
+            250,
+            0.66786,
+            18.9983,
+            0.62965
+          ],
+          [
+            275,
+            0.76895,
+            15.4609,
+            0.51241
+          ],
+          [
+            325,
+            0.91926,
+            5.50379,
+            0.18241
+          ],
+          [
+            375,
+            0.97615,
+            0.58406,
+            0.01936
+          ],
+          [
+            425,
+            0.99173,
+            0.04721,
+            0.00156
+          ]
+        ],
+        "edge1ms": [
+          2.04e-05,
+          1.96e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "clouds-arcs": {
+        "bestUniformMix": [
+          [
+            75,
+            0.01049,
+            0.29003,
+            0.00683
+          ],
+          [
+            125,
+            0.05216,
+            2.7861,
+            0.06561
+          ],
+          [
+            175,
+            0.19163,
+            9.33467,
+            0.21983
+          ],
+          [
+            225,
+            0.34962,
+            15.26211,
+            0.35941
+          ],
+          [
+            250,
+            0.42591,
+            16.50963,
+            0.38879
+          ],
+          [
+            275,
+            0.52473,
+            16.04912,
+            0.37795
+          ],
+          [
+            325,
+            0.78057,
+            10.77844,
+            0.25383
+          ],
+          [
+            375,
+            0.95024,
+            3.06764,
+            0.07224
+          ],
+          [
+            425,
+            0.99067,
+            0.23956,
+            0.00564
+          ]
+        ],
+        "edge1ms": [
+          3.23e-05,
+          3.31e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "clouds-bands": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00967,
+            0.15357,
+            0.00459
+          ],
+          [
+            125,
+            0.0333,
+            1.96913,
+            0.0588
+          ],
+          [
+            175,
+            0.16906,
+            9.01551,
+            0.26919
+          ],
+          [
+            225,
+            0.41435,
+            18.87699,
+            0.56364
+          ],
+          [
+            250,
+            0.51783,
+            21.98536,
+            0.65646
+          ],
+          [
+            275,
+            0.61759,
+            21.10567,
+            0.63019
+          ],
+          [
+            325,
+            0.83727,
+            10.30475,
+            0.30769
+          ],
+          [
+            375,
+            0.9647,
+            1.76053,
+            0.05257
+          ],
+          [
+            425,
+            0.99033,
+            0.09906,
+            0.00296
+          ]
+        ],
+        "edge1ms": [
+          2.41e-05,
+          2.48e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "clouds-grid": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00882,
+            0.4102,
+            0.01128
+          ],
+          [
+            125,
+            0.03241,
+            2.94455,
+            0.08094
+          ],
+          [
+            175,
+            0.16507,
+            10.05254,
+            0.27633
+          ],
+          [
+            225,
+            0.38659,
+            18.06206,
+            0.49651
+          ],
+          [
+            250,
+            0.48748,
+            19.73482,
+            0.54249
+          ],
+          [
+            275,
+            0.59671,
+            18.10636,
+            0.49772
+          ],
+          [
+            325,
+            0.83683,
+            9.24932,
+            0.25425
+          ],
+          [
+            375,
+            0.96789,
+            2.59524,
+            0.07134
+          ],
+          [
+            425,
+            0.99118,
+            0.39601,
+            0.01089
+          ]
+        ],
+        "edge1ms": [
+          2.85e-05,
+          2.94e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "clouds-limb": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00951,
+            0.32381,
+            0.0076
+          ],
+          [
+            125,
+            0.05488,
+            3.41691,
+            0.08018
+          ],
+          [
+            175,
+            0.22092,
+            11.94843,
+            0.28038
+          ],
+          [
+            225,
+            0.48256,
+            21.76376,
+            0.5107
+          ],
+          [
+            250,
+            0.61271,
+            23.88247,
+            0.56042
+          ],
+          [
+            275,
+            0.72797,
+            21.42391,
+            0.50273
+          ],
+          [
+            325,
+            0.89748,
+            9.29235,
+            0.21805
+          ],
+          [
+            375,
+            0.97029,
+            1.44129,
+            0.03382
+          ],
+          [
+            425,
+            0.991,
+            0.09615,
+            0.00226
+          ]
+        ],
+        "edge1ms": [
+          3.1e-05,
+          3.32e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "grid-arcs": {
+        "bestUniformMix": [
+          [
+            75,
+            0.01133,
+            0.48072,
+            0.01524
+          ],
+          [
+            125,
+            0.06151,
+            2.9433,
+            0.09331
+          ],
+          [
+            175,
+            0.17984,
+            7.36009,
+            0.23335
+          ],
+          [
+            225,
+            0.29279,
+            10.12338,
+            0.32095
+          ],
+          [
+            250,
+            0.37022,
+            10.7238,
+            0.33999
+          ],
+          [
+            275,
+            0.47735,
+            11.57375,
+            0.36694
+          ],
+          [
+            325,
+            0.74471,
+            9.87693,
+            0.31314
+          ],
+          [
+            375,
+            0.93711,
+            3.48896,
+            0.11061
+          ],
+          [
+            425,
+            0.99051,
+            0.46951,
+            0.01489
+          ]
+        ],
+        "edge1ms": [
+          1.78e-05,
+          1.77e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "grid-bands": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00646,
+            0.40126,
+            0.01325
+          ],
+          [
+            125,
+            0.00663,
+            2.2341,
+            0.07378
+          ],
+          [
+            175,
+            0.04352,
+            6.17287,
+            0.20386
+          ],
+          [
+            225,
+            0.23687,
+            11.32071,
+            0.37386
+          ],
+          [
+            250,
+            0.39809,
+            13.17981,
+            0.43526
+          ],
+          [
+            275,
+            0.57676,
+            13.06105,
+            0.43134
+          ],
+          [
+            325,
+            0.87292,
+            7.97143,
+            0.26325
+          ],
+          [
+            375,
+            0.97927,
+            2.49557,
+            0.08242
+          ],
+          [
+            425,
+            0.993,
+            0.40249,
+            0.01329
+          ]
+        ],
+        "edge1ms": [
+          1.96e-05,
+          1.95e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "grid-clouds": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00882,
+            0.39601,
+            0.01089
+          ],
+          [
+            125,
+            0.03211,
+            2.59524,
+            0.07134
+          ],
+          [
+            175,
+            0.16317,
+            9.24931,
+            0.25425
+          ],
+          [
+            225,
+            0.40329,
+            18.10636,
+            0.49772
+          ],
+          [
+            250,
+            0.51252,
+            19.73482,
+            0.54249
+          ],
+          [
+            275,
+            0.61341,
+            18.06206,
+            0.49651
+          ],
+          [
+            325,
+            0.83493,
+            10.05255,
+            0.27633
+          ],
+          [
+            375,
+            0.96759,
+            2.94455,
+            0.08094
+          ],
+          [
+            425,
+            0.99118,
+            0.4102,
+            0.01128
+          ]
+        ],
+        "edge1ms": [
+          2.94e-05,
+          2.85e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "grid-limb": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00972,
+            0.50791,
+            0.01545
+          ],
+          [
+            125,
+            0.07744,
+            3.3305,
+            0.10128
+          ],
+          [
+            175,
+            0.25079,
+            9.10369,
+            0.27685
+          ],
+          [
+            225,
+            0.5314,
+            13.88508,
+            0.42226
+          ],
+          [
+            250,
+            0.68764,
+            14.46124,
+            0.43978
+          ],
+          [
+            275,
+            0.81071,
+            13.07896,
+            0.39774
+          ],
+          [
+            325,
+            0.95262,
+            7.13369,
+            0.21694
+          ],
+          [
+            375,
+            0.98707,
+            2.3086,
+            0.07021
+          ],
+          [
+            425,
+            0.99379,
+            0.39429,
+            0.01199
+          ]
+        ],
+        "edge1ms": [
+          1.96e-05,
+          2e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "limb-arcs": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00768,
+            0.26956,
+            0.00796
+          ],
+          [
+            125,
+            0.02783,
+            2.46531,
+            0.07277
+          ],
+          [
+            175,
+            0.08964,
+            7.89785,
+            0.23313
+          ],
+          [
+            225,
+            0.20652,
+            12.45554,
+            0.36766
+          ],
+          [
+            250,
+            0.29003,
+            13.43957,
+            0.3967
+          ],
+          [
+            275,
+            0.40691,
+            13.19131,
+            0.38938
+          ],
+          [
+            325,
+            0.69145,
+            9.96173,
+            0.29405
+          ],
+          [
+            375,
+            0.91321,
+            3.62559,
+            0.10702
+          ],
+          [
+            425,
+            0.98998,
+            0.39594,
+            0.01169
+          ]
+        ],
+        "edge1ms": [
+          2.13e-05,
+          2.28e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "limb-bands": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00827,
+            0.04721,
+            0.00156
+          ],
+          [
+            125,
+            0.02385,
+            0.58406,
+            0.01936
+          ],
+          [
+            175,
+            0.08074,
+            5.50379,
+            0.18241
+          ],
+          [
+            225,
+            0.23105,
+            15.46089,
+            0.51241
+          ],
+          [
+            250,
+            0.33214,
+            18.9983,
+            0.62965
+          ],
+          [
+            275,
+            0.45814,
+            19.05532,
+            0.63154
+          ],
+          [
+            325,
+            0.73977,
+            11.09748,
+            0.3678
+          ],
+          [
+            375,
+            0.92911,
+            3.06118,
+            0.10145
+          ],
+          [
+            425,
+            0.9904,
+            0.29115,
+            0.00965
+          ]
+        ],
+        "edge1ms": [
+          1.96e-05,
+          2.04e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "limb-clouds": {
+        "bestUniformMix": [
+          [
+            75,
+            0.009,
+            0.09615,
+            0.00226
+          ],
+          [
+            125,
+            0.02971,
+            1.44129,
+            0.03382
+          ],
+          [
+            175,
+            0.10252,
+            9.29235,
+            0.21805
+          ],
+          [
+            225,
+            0.27203,
+            21.42391,
+            0.50273
+          ],
+          [
+            250,
+            0.38729,
+            23.88247,
+            0.56042
+          ],
+          [
+            275,
+            0.51744,
+            21.76376,
+            0.5107
+          ],
+          [
+            325,
+            0.77908,
+            11.94844,
+            0.28038
+          ],
+          [
+            375,
+            0.94512,
+            3.41691,
+            0.08018
+          ],
+          [
+            425,
+            0.99049,
+            0.32381,
+            0.0076
+          ]
+        ],
+        "edge1ms": [
+          3.32e-05,
+          3.1e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      },
+      "limb-grid": {
+        "bestUniformMix": [
+          [
+            75,
+            0.00621,
+            0.39429,
+            0.01199
+          ],
+          [
+            125,
+            0.01293,
+            2.3086,
+            0.07021
+          ],
+          [
+            175,
+            0.04738,
+            7.13368,
+            0.21694
+          ],
+          [
+            225,
+            0.18929,
+            13.07896,
+            0.39774
+          ],
+          [
+            250,
+            0.31236,
+            14.46124,
+            0.43978
+          ],
+          [
+            275,
+            0.4686,
+            13.88508,
+            0.42226
+          ],
+          [
+            325,
+            0.74921,
+            9.1037,
+            0.27685
+          ],
+          [
+            375,
+            0.92256,
+            3.3305,
+            0.10128
+          ],
+          [
+            425,
+            0.99028,
+            0.50791,
+            0.01545
+          ]
+        ],
+        "edge1ms": [
+          2e-05,
+          1.96e-05
+        ],
+        "endMae": 0.0,
+        "startMae": 0.0
+      }
+    },
+    "interruptions": [
+      {
+        "afterOneMs": 3.79e-05,
+        "destination": "arcs",
+        "hold": 160,
+        "interruptedMae": 0.0,
+        "layers": 2,
+        "maxMeanLuma": 34.669,
+        "maxSaturatedPercent": 0.040258,
+        "retainedToneEffect": 6.361395,
+        "tone": "G",
+        "tones": [
+          6.0,
+          2.0,
+          6.0,
+          6.0,
+          6.0
+        ],
+        "weights": [
+          0.758336,
+          0.241664,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "afterOneMs": 0.0002308,
+        "destination": "grid",
+        "hold": 120,
+        "interruptedMae": 0.0,
+        "layers": 3,
+        "maxMeanLuma": 34.669,
+        "maxSaturatedPercent": 0.040258,
+        "retainedToneEffect": 5.933598,
+        "tone": "B",
+        "tones": [
+          6.0,
+          2.0,
+          5.0,
+          6.0,
+          6.0
+        ],
+        "weights": [
+          0.648262,
+          0.206586,
+          0.145152,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "afterOneMs": 0.0002099,
+        "destination": "bands",
+        "hold": 180,
+        "interruptedMae": 0.0,
+        "layers": 4,
+        "maxMeanLuma": 32.15,
+        "maxSaturatedPercent": 0.023484,
+        "retainedToneEffect": 4.456928,
+        "tone": "M",
+        "tones": [
+          6.0,
+          2.0,
+          5.0,
+          0.0,
+          6.0
+        ],
+        "weights": [
+          0.456708,
+          0.145542,
+          0.102261,
+          0.295488,
+          0.0
+        ]
+      },
+      {
+        "afterOneMs": 0.0001875,
+        "destination": "limb",
+        "hold": 90,
+        "interruptedMae": 0.0,
+        "layers": 5,
+        "maxMeanLuma": 29.263,
+        "maxSaturatedPercent": 0.015097,
+        "retainedToneEffect": 2.593953,
+        "tone": "O",
+        "tones": [
+          6.0,
+          2.0,
+          5.0,
+          0.0,
+          6.0
+        ],
+        "weights": [
+          0.417643,
+          0.133093,
+          0.093514,
+          0.270213,
+          0.085536
+        ]
+      },
+      {
+        "afterOneMs": 0.0005967,
+        "destination": "clouds",
+        "hold": 100,
+        "interruptedMae": 0.0,
+        "layers": 5,
+        "maxMeanLuma": 29.044,
+        "maxSaturatedPercent": 0.015097,
+        "retainedToneEffect": 3.288863,
+        "tone": "A",
+        "tones": [
+          5.792,
+          2.0,
+          5.0,
+          0.0,
+          6.0
+        ],
+        "weights": [
+          0.478208,
+          0.119252,
+          0.083789,
+          0.242111,
+          0.07664
+        ]
+      },
+      {
+        "afterOneMs": 0.0001275,
+        "destination": "bands",
+        "hold": 135,
+        "interruptedMae": 0.0,
+        "layers": 5,
+        "maxMeanLuma": 29.044,
+        "maxSaturatedPercent": 0.015097,
+        "retainedToneEffect": 3.379749,
+        "tone": "F",
+        "tones": [
+          5.792,
+          2.0,
+          5.0,
+          0.538002,
+          6.0
+        ],
+        "weights": [
+          0.392449,
+          0.097866,
+          0.068763,
+          0.378026,
+          0.062896
+        ]
+      },
+      {
+        "afterOneMs": 0.0002055,
+        "destination": "grid",
+        "hold": 500,
+        "interruptedMae": 0.0,
+        "layers": 1,
+        "maxMeanLuma": 29.987,
+        "maxSaturatedPercent": 0.010064,
+        "retainedToneEffect": 2.820138,
+        "tone": "G",
+        "tones": [
+          5.792,
+          2.0,
+          2.0,
+          0.538002,
+          6.0
+        ],
+        "weights": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "label": "glA2",
+    "pairs": 20,
+    "phaseMs": 18000,
+    "referenceCases": 35,
+    "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+    "reportSha256": "f7049267012152965bfd6b3b0287b51f2397a710fcce203d962c02a4f6427e48",
+    "resetFrameMatches": 75,
+    "sameFrameReverse": {
+      "arcs": {
+        "halfway": 0.0,
+        "minimumToneChange": 3.3048783615231514,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "bands": {
+        "halfway": 0.0,
+        "minimumToneChange": 2.764492970891297,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "clouds": {
+        "halfway": 0.0,
+        "minimumToneChange": 6.303605725988746,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "grid": {
+        "halfway": 0.0,
+        "minimumToneChange": 3.8320561358705163,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "limb": {
+        "halfway": 0.0,
+        "minimumToneChange": 0.59429339482449,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      }
+    },
+    "steadyCases": 75,
+    "targetsAtEndpointsIdentical": true,
+    "testedViewports": 1189,
+    "transitionMs": 500
+  },
+  "client": "isolated Forge, integrated server, loopback only",
+  "comparisons": {
+    "classic": {
+      "matrixSourcesSha256": "d5dc69fad19d5d208a5e4eb1ec1c05fc43df446924c9b236994327ac8f67e143",
+      "published": [
+        "classic-matrix.png"
+      ],
+      "sheetCount": 3
+    },
+    "console": {
+      "matrixSourcesSha256": "e37a6da9604a7300829414476ebf1450ea668fc89f37f7738206c95c1a06961a",
+      "published": [
+        "matrix.png",
+        "controls.png",
+        "recovery.png"
+      ],
+      "sheetCount": 3
+    }
+  },
+  "consoleClock": {
+    "assets": {
+      "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+      "heliolift_sky.fsh": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+      "heliolift_sky.json": "e6ffaaa4fdb4bcffcd1dd603109cd18b323bf457ed3f0cddce77fb0ed1fc1224"
+    },
+    "capturedMovieSha": "65c68189f0d330e491a60ff9794615380df2b7911a538d4d80c8332da703dc64",
+    "capturedProofSha": "17039bfb632e0581bb4a878aeb864e3b6dfba6aceeec9461b3b105e37cd8e5e1",
+    "categories": {
+      "interruptions": 265,
+      "millisecond": 10040,
+      "movie": 5400,
+      "quiet": 200,
+      "reversal": 280
+    },
+    "classes": [
+      "HelioliftSkyMotion",
+      "ReferenceStar",
+      "SkyStyle",
+      "HelioliftDeskKt"
+    ],
+    "headless": true,
+    "helperSha": "fece509a3e99535c795e9dd7c15337e6a1dfbe1789ecff52908417d53d2c9460",
+    "jarSha256": "09dd2644c9516865861ac26e0837153653b4696efa6c6148e2e4c31c8f8a370b",
+    "javaExit": 0,
+    "kffSha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae",
+    "maxAbs": 0.0,
+    "maxReconstructedFifthAbs": 1.2293457984924316e-07,
+    "measured": [
+      "phase",
+      "target",
+      "reference",
+      "weights[5]",
+      "tones[5]"
+    ],
+    "note": "Shader weights, phase, spectral inputs and Kotlin target at each command. At zero elapsed time the film paints the identical outgoing frame.",
+    "numericDifferences": 0,
+    "requestSha256": "a273581aa3a33e5c220ebc142667c6f70cad550fd878cfbeb0f8caf09b4e6c88",
+    "responseSha256": "a80251ce72e653d0c5bd29087a4ddc124e3886c80577ade3f7d14b103e1b1ea9",
+    "samples": 16185
+  },
+  "deployed": false,
+  "earlierChecks": {
+    "firstCapture": {
+      "reason": [
+        "viewport-1 Error: timeout viewport-1 world"
+      ],
+      "receipt": "f8fa7e05b86b926bb430d630969be1df885c473f63db0e4b1e2c4821afc51a4c",
+      "recovery": "Changed physical size and scale from 320 by 180 at 1 to 640 by 360 at 2. Retained 320 by 180 logical size.",
+      "result": "excluded"
+    },
+    "firstReplay": {
+      "minimumWithinTwo": 0.904389,
+      "originalLimits": {
+        "bandY": [
+          0.2,
+          0.8
+        ],
+        "errorMeasure": "MAE of RGB bytes; withinTwo counts pixels with max channel error <= 2",
+        "maxMeanExclusive": 2.5,
+        "minSamplesExclusive": 3000,
+        "minimumWithinTwo": 0.95,
+        "radiusMin": 1.06,
+        "railsX": [
+          0.025,
+          0.16,
+          0.84,
+          0.975
+        ],
+        "tinyBandY": [
+          0.16,
+          0.84
+        ],
+        "tinyRailsX": [
+          0.025,
+          0.18,
+          0.82,
+          0.975
+        ],
+        "warmMeanLessThanUncoated": true
+      },
+      "reason": [
+        "pixel mismatch tiny-before",
+        "pixel mismatch tiny-editor",
+        "pixel mismatch tiny-after"
+      ],
+      "reportSha256": "a204b85f8e4f50e40b84287d1a8f944bbef9303bf38dca382d60c5a6dedd1c91",
+      "result": "failed",
+      "worstMean": 5.917971
+    }
+  },
+  "forge": "47.4.16",
+  "game": {
+    "classic": {
+      "clock": {
+        "callbackMs": 54020,
+        "longestFrameMs": 87,
+        "maxRenderLagMs": 6,
+        "maxSkewMs": 2.551,
+        "monotonicMs": 54018.207,
+        "periodMs": 18000,
+        "ptsMs": 54021,
+        "rate": 19.992,
+        "wraps": 3
+      },
+      "editorCases": 30,
+      "exitCode": 0,
+      "fileHash": "afb16c75a0dd63dbff414a15fee1b1b6154bc3366fe50345fe5e08a6f8f66a1b",
+      "fixture": {
+        "client": "8aeb4e416820b8f91eb3004875b9c260cda86affff6e0af4e95d503921798c9a",
+        "helper": "5a3667eae12dd974ea3a2bba4008fad45b8b8d08e90d3f74929b5cc48e03d5d2",
+        "helperSource": "e404fc07f47cab6d34f2be9b3347d48dd84ab8c9808d72b74d1be7f892559aee",
+        "launcher": "562015091b5af5c512aafa5659c9beacf46428578e12145aabddeac919baf9ef",
+        "server": "d5ba39885eaa88ffe97ddc4c50b100072645c7f5d38d76c22ed062da85d2aaa9",
+        "startup": "716faecbbde5f0a6dce5569d9655ec19700a4e0ff8430a9c7ae191696bd0ead0"
+      },
+      "jarSha256": "3ba15a9f094046f60f1515fb5ffb68ff7d93f27b2b9612319740285cd3326aec",
+      "keyRepeat": [
+        {
+          "code": 256.0,
+          "editing": false,
+          "mods": 0.0
+        },
+        {
+          "code": 66.0,
+          "editing": true,
+          "mods": 0.0
+        },
+        {
+          "code": 83.0,
+          "editing": false,
+          "mods": 2.0
+        }
+      ],
+      "keyboardFocus": [
+        {
+          "editing": false,
+          "hops": 0.0,
+          "index": 0.0,
+          "kind": "focus",
+          "name": "SKY",
+          "tick": 1024.0
+        },
+        {
+          "editing": true,
+          "hops": 3.0,
+          "index": 3.0,
+          "kind": "focus",
+          "name": "STYLE",
+          "tick": 1024.0
+        },
+        {
+          "editing": true,
+          "hops": 3.0,
+          "index": 0.0,
+          "kind": "focus",
+          "name": "MOTION",
+          "tick": 1024.0
+        },
+        {
+          "editing": true,
+          "hops": 1.0,
+          "index": 0.0,
+          "kind": "focus",
+          "name": "CANCEL",
+          "tick": 1024.0
+        }
+      ],
+      "languages": {
+        "references": [
+          {
+            "amount": 0.0,
+            "kind": "reference",
+            "lang": "zh_cn",
+            "limit": 0.0,
+            "spoken": true,
+            "text": "《更多巨构》分级模式第 5 阶段。\n本装置不产矿、不耗电。",
+            "tick": 4319.0
+          },
+          {
+            "amount": 0.0,
+            "kind": "reference",
+            "lang": "en_us",
+            "limit": 0.0,
+            "spoken": true,
+            "text": "Gigastructures, stage 5 (scaled).\nNo mining or power use here.",
+            "tick": 4826.0
+          },
+          {
+            "amount": 0.0,
+            "kind": "reference",
+            "lang": "zh_tw",
+            "limit": 0.0,
+            "spoken": true,
+            "text": "《更多巨構》分級模式第 5 階段。\n本裝置不產礦、不耗電。",
+            "tick": 5375.0
+          }
+        ],
+        "reloads": [
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "zh_cn",
+            "model": true,
+            "replaced": false,
+            "sky": true,
+            "tick": 4115.0,
+            "title": "举星者"
+          },
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "en_us",
+            "model": true,
+            "replaced": true,
+            "sky": true,
+            "tick": 4622.0,
+            "title": "Heliolift"
+          },
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "zh_tw",
+            "model": true,
+            "replaced": true,
+            "sky": true,
+            "tick": 5171.0,
+            "title": "舉星者"
+          },
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "zh_cn",
+            "model": true,
+            "replaced": true,
+            "sky": true,
+            "tick": 5697.0,
+            "title": "举星者"
+          }
+        ],
+        "scroll": [
+          {
+            "after": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "before": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "diskAfter": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "diskBefore": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "kind": "scrollReturn",
+            "lang": "zh_cn",
+            "tick": 4319.0
+          },
+          {
+            "after": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "before": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "diskAfter": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "diskBefore": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "kind": "scrollReturn",
+            "lang": "en_us",
+            "tick": 4826.0
+          },
+          {
+            "after": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "before": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "diskAfter": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "diskBefore": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "kind": "scrollReturn",
+            "lang": "zh_tw",
+            "tick": 5375.0
+          }
+        ],
+        "shortWindow": {
+          "after": {
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "limit": 53.0,
+            "offset": 53.0
+          },
+          "before": {
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "limit": 53.0,
+            "offset": 53.0
+          },
+          "kind": "tinyScroll",
+          "tick": 5903.0
+        },
+        "viewports": [
+          {
+            "gui": 2.0,
+            "height": 360,
+            "kind": "geometry",
+            "logicalHeight": 180,
+            "logicalWidth": 320,
+            "name": "probe",
+            "tick": 69.0,
+            "width": 640
+          },
+          {
+            "gui": 4.0,
+            "height": 1080,
+            "kind": "geometry",
+            "logicalHeight": 270,
+            "logicalWidth": 480,
+            "name": "record",
+            "tick": 90.0,
+            "width": 1920
+          },
+          {
+            "gui": 2.0,
+            "height": 360,
+            "kind": "geometry",
+            "logicalHeight": 180,
+            "logicalWidth": 320,
+            "name": "scroll",
+            "tick": 5721.0,
+            "width": 640
+          },
+          {
+            "gui": 4.0,
+            "height": 1080,
+            "kind": "geometry",
+            "logicalHeight": 270,
+            "logicalWidth": 480,
+            "name": "restore",
+            "tick": 5942.0,
+            "width": 1920
+          }
+        ]
+      },
+      "loaded": [
+        "HelioliftArt",
+        "HelioliftCanvas",
+        "HelioliftDesk",
+        "HelioliftMesh",
+        "HelioliftProjection",
+        "HelioliftReadout",
+        "HelioliftSkyMotion",
+        "HelioliftSkyPicker",
+        "HelioliftSkyPreferences",
+        "HelioliftSurvey",
+        "HelioliftTerminal",
+        "SkyPickerLayout",
+        "SkyStyle"
+      ],
+      "movie": {
+        "audioTracks": 0,
+        "codec": "libx264",
+        "contactSha256": "b5f3754735d8353a185f98f496dc3c3320dd39bb4208b7d0dfdbd3752f67a3d6",
+        "contactSheet": "heliolift-backgrounds.png",
+        "file": "heliolift-backgrounds.mp4",
+        "frames": 1080,
+        "height": 1080,
+        "maxRgbMae": 2.078981,
+        "sha256": "a0edcef1cd67124785667dddbfea4ce31a6e9c83060e1a183c441755e96c59d9",
+        "sky": {
+          "minimumMeanRgbChange": 0.0468389,
+          "pairs": 1079,
+          "unchangedPairs": 0
+        },
+        "timelineSha256": "8975d1c7ad84e7f00fac8690b39922fed28d68c1bc3aec50b8aa9ab33902f233",
+        "timing": "variable",
+        "uniqueDecoded": 1080,
+        "uniqueSources": 1080,
+        "width": 1920
+      },
+      "preferencesRestored": {
+        "gui": 4.0,
+        "home": true,
+        "kind": "restore",
+        "lang": "zh_cn",
+        "preferences": true,
+        "tick": 5953.0,
+        "world": true
+      },
+      "realTransitions": {
+        "durationMs": 54021,
+        "maxToneError": 0.0,
+        "maxWeightError": 8.296966558241081e-08,
+        "maximumSimultaneousLayers": 2,
+        "renders": 2154,
+        "transitionMs": 500,
+        "transitions": [
+          {
+            "atMs": 5743,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "clouds",
+            "startWeights": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "arcs"
+          },
+          {
+            "atMs": 8546,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "arcs",
+            "startWeights": [
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "grid"
+          },
+          {
+            "atMs": 11333,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "grid",
+            "startWeights": [
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": "bands"
+          },
+          {
+            "atMs": 14144,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "bands",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "target": "limb"
+          },
+          {
+            "atMs": 16977,
+            "capturedSamples": 9,
+            "mixedSamples": 18,
+            "source": "limb",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": "clouds"
+          },
+          {
+            "atMs": 19735,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "clouds",
+            "startWeights": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "arcs"
+          },
+          {
+            "atMs": 23940,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "arcs",
+            "startWeights": [
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "grid"
+          },
+          {
+            "atMs": 28134,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "grid",
+            "startWeights": [
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": "bands"
+          },
+          {
+            "atMs": 32350,
+            "capturedSamples": 9,
+            "mixedSamples": 18,
+            "source": "bands",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "target": "limb"
+          },
+          {
+            "atMs": 36541,
+            "capturedSamples": 9,
+            "mixedSamples": 18,
+            "source": "limb",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": "clouds"
+          },
+          {
+            "atMs": 41978,
+            "capturedSamples": 9,
+            "mixedSamples": 18,
+            "source": "clouds",
+            "startWeights": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "arcs"
+          },
+          {
+            "atMs": 44382,
+            "capturedSamples": 9,
+            "mixedSamples": 18,
+            "source": "arcs",
+            "startWeights": [
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "grid"
+          },
+          {
+            "atMs": 46734,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "grid",
+            "startWeights": [
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": "bands"
+          },
+          {
+            "atMs": 49138,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "bands",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "target": "limb"
+          },
+          {
+            "atMs": 51543,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "limb",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": "clouds"
+          }
+        ],
+        "verifiedDialDiameter": 177.0,
+        "verifiedViews": 2154
+      },
+      "saveResults": {
+        "final": {
+          "sha256": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65",
+          "values": {
+            "pages": {
+              "paths": "grid",
+              "plan": "bands",
+              "site": "arcs",
+              "stars": "limb",
+              "theory": "clouds"
+            },
+            "reducedMotion": false
+          }
+        },
+        "first": {
+          "sha256": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65",
+          "values": {
+            "pages": {
+              "paths": "grid",
+              "plan": "bands",
+              "site": "arcs",
+              "stars": "limb",
+              "theory": "clouds"
+            },
+            "reducedMotion": false
+          }
+        },
+        "retry": {
+          "sha256": "2859af9863e33b9c78f158da23b2d582f60a127f6b8aa2f676d302ef1987ae23",
+          "values": {
+            "pages": {
+              "paths": "grid",
+              "plan": "bands",
+              "site": "limb",
+              "stars": "limb",
+              "theory": "clouds"
+            },
+            "reducedMotion": true
+          }
+        }
+      },
+      "screens": {
+        "auto-paths": "a5711644db9a316bdb885bd57edd8feb6bf8df377e95c42d1765b8f3ee7d4478",
+        "auto-plan": "8ccf28e3b3a8d2b5a0ea86300778c7d864bb0cf61b836d95405f99286830dfdd",
+        "auto-site": "a9cc5d93cc2ace17613f7e0cef5ca2ab5a7d3029ba71b9684b6d48ad7a1e3d69",
+        "auto-stars": "7a4588629b78c13b5ed40d8a411374f23cdcd9bdf05269288b6ef8b9b9d789e5",
+        "auto-theory": "c59072722dcf3fe90f4dfa5e3ea2fada8ed0ac8fa6029a0914f090ee05b13ea7",
+        "cancel-folded": "4e653ccff1fc9998fa2bc8280061610afa222dc21897e78fb5f5c228a96d6c70",
+        "focus-cancel": "8a6e7e23e527f607613a9294b63fe906bcbe5fdf6c7d371541da4920fb460359",
+        "global-quiet": "a7e8891a9d4a35de618734a4424048c42739e72c088178a775ba01037dbb59b9",
+        "global-strong": "d83ce753e6dfd83efe2464c1379b2e2ade0ea56b2308ae86da30714e8eb41f2a",
+        "malformed": "a49aafbbfdb14636a67f1e4d7363c329182985bc78d8a97bc2ee9a4a2506d2de",
+        "matrix-paths-arcs": "1132a2af7c118ce1af953c524bba1890658a36718312879906a94842dd979be2",
+        "matrix-paths-auto": "de2385942e6bc652afc42fa399068d8f9f73aeb6099038687e7d1084bcf6976f",
+        "matrix-paths-bands": "f33d7aca25042a5ccbce1c98aa50e1bc570679d571cf4ac270ed23ef152bc09f",
+        "matrix-paths-clouds": "f743efd21fdf3b412962b84549841610d139b2e386b49a37e83399653665f790",
+        "matrix-paths-grid": "d8c57b411bb5ef3c9a001ed6731403cb1d80573db118d96f559e4a8ede8cbded",
+        "matrix-paths-limb": "bcf5707ed1a70fb2bc5bc3995ee0ddffb4e4d01f32dfa79328e4523766765314",
+        "matrix-plan-arcs": "0f0e9960ade84a660541a11c6c805cb6364c43f79d61dbac7c8d9e2f57a9d80f",
+        "matrix-plan-auto": "51109bc86a4cea6e4fa34c3a79436e1a469aa8b562a2b2c26147b3c0e08df040",
+        "matrix-plan-bands": "4be89808d25e8126fcc31eae731984977f67ae4c0268d9691632b0994b45cca3",
+        "matrix-plan-clouds": "ccc65cbe8db8082bf24d359c833eba021326128650c0ed414229e355e6af6bbe",
+        "matrix-plan-grid": "d39fd2ae583b85cd10c51f28d74987296d4a66056eef1d92b7c9ae1bb3da2512",
+        "matrix-plan-limb": "07dee234b25e6ce236e55f8a44a8af5c8cb6e94d50c083c0675f1e1d7c8fe83e",
+        "matrix-site-arcs": "572d46104e0547c8bc920992eab2d7468a7285b5a8f5dd83bb9c047864ffa615",
+        "matrix-site-auto": "9f5e1a8f5fcd857d00bd49103615529c6d67cc6a0eec5e7e13d36d4973a22164",
+        "matrix-site-bands": "1b4e9007af6c2e75e2bcc1122fce316d375b088eec2d1ca2172351edd40ac789",
+        "matrix-site-clouds": "1785b0e9fe2798a94444e754c71ecf850a98e7a2dc748b9e98cdd2c18c9b0bf9",
+        "matrix-site-grid": "fca85c049df2606dec15a96027eaf74e5791f37ee1f50913028dbcc7eacef6cd",
+        "matrix-site-limb": "2c72e24de0fb7fedc751a6ed21b9ce38822a6d2dd2efbe7be8c9736afc8c64c3",
+        "matrix-stars-arcs": "815c24f91a77b7354f4f3b055e2f61e8131eeeee7cf79e7d7e4c1d71c8295821",
+        "matrix-stars-auto": "592e75afb0da0206a22546f418d50dadbf140cfaa6b10515062cd99e585d12d5",
+        "matrix-stars-bands": "04b78126a916fecb81c72a6f62407557a0363325f7eb0f245b8de92c17732f97",
+        "matrix-stars-clouds": "3b228a3ed0fbb58f3e06f940861ebfe4fc831015a3b1d8d3cff6917c62016bc4",
+        "matrix-stars-grid": "50c87e09e79e9032b4b0b2499d330e0fb5fa41a64635e27af90c21cc48de2a65",
+        "matrix-stars-limb": "cc521f62827dbfe7fb0066990e973dce606edbae6c82006e70746b8acd282fe6",
+        "matrix-theory-arcs": "4843c0efdf3dd41d1b429b820ac1fdb519a39bcb016b3cd26f6eed958b73db1c",
+        "matrix-theory-auto": "111554acef873b310a363d3bc32a56036990a52e469860ceb1f2d2f221158b86",
+        "matrix-theory-bands": "6d5405b67a5af7782efc86b3376b81abb22ff40c0dc5725666e07653befd927c",
+        "matrix-theory-clouds": "54f366ce0b4c8f6437e58b7d34565a8fb837c2f784bf2c33d4650be119e16a43",
+        "matrix-theory-grid": "a924ef5e35b969e1f077e374ddf9a590b72646f41dffeb3ea7212d4463adbef8",
+        "matrix-theory-limb": "9d4b2ccb8937afc1a9eda8a77e71b0225511ad4beab3114ab6bcf34b9e0ccfc0",
+        "picker-en_us": "fc75c11be87ec65fe472640c7bbccd098b2cee5d5b562ddb4909c06d88505ec0",
+        "picker-zh_cn": "1fda9c0c65760bafe16b77d3a14256c082b7a4af152cb3c22bb3affbf8b59ea8",
+        "picker-zh_tw": "6540e552e5ff81cc86869db2cfd334546da808a624af8f8560bceabae4168c02",
+        "preview-en_us": "7550ec48218d3b7dc7fd6c4f8ea9f66354220f3d2efd9b91ed5ab5b95bf2dc73",
+        "preview-limb": "be3b8c179ae6b9d96fdfcdc4108e237917fab2087df75e3a431c7b98937367ec",
+        "preview-quiet": "8a5410f99b7771c2011c624cc3ca2d95d1faa819edcf78abb9758a5e6a4ee288",
+        "preview-zh_cn": "4bc6a48855c5eaf9af33d06ad4284f7471e0ad11536e21ad9cde17275eb42146",
+        "preview-zh_tw": "cceff41f6042a9a1723b00b319b5d853936ea954383441da0417977c1de85330",
+        "recovered-arcs": "2036274e7890d208df25d359f379690a1b5f12109d095bbd4a887b203b78f96f",
+        "recovered-limb": "13709f606d0c87f80ab66b69c22560df28e78103efb9fab042faf359e47a9f47",
+        "reference-en_us": "16e96531f9ec8c8242e1ae81c72371ce309905fb127321e4ecda3e4b3eee41f7",
+        "reference-zh_cn": "246aca88281b0dbdcde2d1cce840e63c170aef9222232ba4da6b7b9495481e5f",
+        "reference-zh_tw": "f2ba93791ec434648924e8ba3ff50f16c4cde8d29cedaacb921678a15fe34089",
+        "resume": "380e849e143de70b742acaf95bcb70c8800f40c25e519a36a641a5dd6d5e2f4b",
+        "resume-preview": "1e15dfc18a68cce6577a746502d5c6b82146b991066052ec96651169311a6534",
+        "save-failed": "8a2dd6672d375f272bc91f87f1933884352b8649d5de9f2f1412ec565184319f",
+        "save-retried": "abf5aa5a3717309f10370d856b3a64472bf5b25bd0ef788d7335c6831d5b1891",
+        "saved-paths": "0c8ad493bf80037ff7a65c80fe8ed48c34edc4d32bcb36a239b40620d6ba53c4",
+        "saved-plan": "b7bc0d93efc23d9a3aaef348659d2a0a0d465eb1a1d83dd7839f1b30b263ddaa",
+        "saved-site": "180031fef66a5f29c1ae5becc5703042b451bafe3002902e34a4b20d2a477127",
+        "saved-stars": "f97d224402d702ef9f3f3fa6ef775320d4ca7d948db924ee2cf126eaca4f11a2",
+        "saved-theory": "672ab80a5a1ffe5fab3eda81de36ad7b53f305f0318fd928c33c4fb198f2477b",
+        "tiny-after": "96835dbd0720786910d4706f60554afb3eff9f2b9ef020177ecbcf28123e0125",
+        "tiny-before": "cc811634c12fda47e6cb96ec848ac6a7d81dca5a5bf665574a9ac0c409410e4c",
+        "tiny-editor": "3f8cc5bff2d3ae30007b4ed59d3429c340dee81bec455c00ddae8f97e779335f",
+        "unavailable-grid": "77a196085eff44e95aedbca8938b7413fe09959013d83db7d3b06c4fb0dde7bc",
+        "unavailable-limb": "c90e0f542c4302d00fec05fa4ba08f5fe32135ab60277d08ea59e0415e2e3cb1"
+      },
+      "settings": {
+        "sha256": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65",
+        "values": {
+          "pages": {
+            "paths": "grid",
+            "plan": "bands",
+            "site": "arcs",
+            "stars": "limb",
+            "theory": "clouds"
+          },
+          "reducedMotion": false
+        }
+      },
+      "shaderRecovery": {
+        "programs": [
+          {
+            "active": true,
+            "config": "file/sky_picker_short_weights",
+            "count": 9,
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "kind": "guardProgram",
+            "mode": "reject",
+            "program": {
+              "LimbTone": {
+                "count": 1.0,
+                "glSize": 1,
+                "glType": 5126,
+                "type": 4.0
+              },
+              "Tones": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "Weights": {
+                "count": 1.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 4.0
+              },
+              "chartLink": true,
+              "instance": true,
+              "link": true,
+              "modelLink": true,
+              "scene": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "used": false,
+              "view": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              }
+            },
+            "restored": false,
+            "retained": false,
+            "tick": 3489.0
+          },
+          {
+            "active": false,
+            "config": "mod_resources",
+            "count": 8,
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264116819",
+            "kind": "guardProgram",
+            "mode": "repair",
+            "program": {
+              "LimbTone": {
+                "count": 1.0,
+                "glSize": 1,
+                "glType": 5126,
+                "type": 4.0
+              },
+              "Tones": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "Weights": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "chartLink": true,
+              "instance": true,
+              "link": true,
+              "modelLink": true,
+              "scene": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "used": true,
+              "view": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              }
+            },
+            "restored": true,
+            "retained": true,
+            "tick": 4027.0
+          }
+        ],
+        "selection": [
+          {
+            "active": true,
+            "count": 9,
+            "kind": "guardToggle",
+            "mode": "reject",
+            "tick": 3045.0
+          },
+          {
+            "active": false,
+            "count": 8,
+            "kind": "guardToggle",
+            "mode": "repair",
+            "tick": 3643.0
+          }
+        ]
+      },
+      "shaderSha256": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+      "site": {
+        "camera": [
+          -0.38999998569488525,
+          0.5199999809265137,
+          1.0
+        ],
+        "clear": 8,
+        "matched": 60662,
+        "missing": 0,
+        "mounted": true,
+        "tier": "O",
+        "unknown": 0,
+        "unloaded": 0
+      },
+      "skyDifferences": {
+        "paths": {
+          "arcs-bands": 26.9356,
+          "arcs-grid": 20.1361,
+          "arcs-limb": 28.1806,
+          "bands-limb": 21.2585,
+          "clouds-arcs": 33.351,
+          "clouds-bands": 24.6821,
+          "clouds-grid": 26.4714,
+          "clouds-limb": 32.4294,
+          "grid-bands": 29.5001,
+          "grid-limb": 34.6254
+        },
+        "plan": {
+          "arcs-bands": 22.6999,
+          "arcs-grid": 12.889,
+          "arcs-limb": 37.9352,
+          "bands-limb": 24.3732,
+          "clouds-arcs": 29.8438,
+          "clouds-bands": 22.2464,
+          "clouds-grid": 27.8395,
+          "clouds-limb": 35.5718,
+          "grid-bands": 23.4205,
+          "grid-limb": 38.1456
+        },
+        "site": {
+          "arcs-bands": 25.6893,
+          "arcs-grid": 19.3301,
+          "arcs-limb": 28.2125,
+          "bands-limb": 23.5789,
+          "clouds-arcs": 36.5364,
+          "clouds-bands": 20.2183,
+          "clouds-grid": 25.5893,
+          "clouds-limb": 31.8748,
+          "grid-bands": 27.5368,
+          "grid-limb": 36.5019
+        },
+        "stars": {
+          "arcs-bands": 30.8304,
+          "arcs-grid": 23.9704,
+          "arcs-limb": 31.2917,
+          "bands-limb": 23.8706,
+          "clouds-arcs": 41.2776,
+          "clouds-bands": 22.2002,
+          "clouds-grid": 26.1798,
+          "clouds-limb": 34.0004,
+          "grid-bands": 31.4424,
+          "grid-limb": 36.9315
+        },
+        "theory": {
+          "arcs-bands": 23.9997,
+          "arcs-grid": 23.6215,
+          "arcs-limb": 29.3342,
+          "bands-limb": 21.4183,
+          "clouds-arcs": 36.3243,
+          "clouds-bands": 27.8379,
+          "clouds-grid": 29.4843,
+          "clouds-limb": 34.5984,
+          "grid-bands": 26.2229,
+          "grid-limb": 36.5786
+        }
+      },
+      "traces": {
+        "interrupt": {
+          "durationMs": 1476.0,
+          "maxToneError": 0.0,
+          "maxWeightError": 6.20500535397639e-08,
+          "maximumSimultaneousLayers": 4,
+          "renders": 60,
+          "transitionMs": 500,
+          "transitions": [
+            {
+              "atMs": 203.0,
+              "mixedSamples": 6,
+              "source": "clouds",
+              "startWeights": [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "target": "arcs"
+            },
+            {
+              "atMs": 405.0,
+              "mixedSamples": 7,
+              "source": "arcs",
+              "startWeights": [
+                0.6422305,
+                0.3577695,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "target": "bands"
+            },
+            {
+              "atMs": 606.0,
+              "mixedSamples": 18,
+              "source": "bands",
+              "startWeights": [
+                0.4143142,
+                0.2308034,
+                0.0,
+                0.3548824,
+                0.0
+              ],
+              "target": "limb"
+            }
+          ]
+        },
+        "local": {
+          "frames": 50,
+          "immediatePages": [
+            "site",
+            "paths",
+            "plan",
+            "stars",
+            "theory",
+            "site"
+          ],
+          "modelPhases": 50,
+          "zeroPhase": true
+        },
+        "spectral": {
+          "durationMs": 1320.0,
+          "maxToneError": 0.0,
+          "maxWeightError": 7.273187252465618e-08,
+          "maximumSimultaneousLayers": 2,
+          "renders": 49,
+          "transitionMs": 500,
+          "transitions": [
+            {
+              "atMs": 201.0,
+              "mixedSamples": 16,
+              "source": "clouds",
+              "startWeights": [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "target": "bands"
+            }
+          ]
+        }
+      }
+    },
+    "console": {
+      "clock": {
+        "callbackMs": 54022,
+        "longestFrameMs": 87,
+        "maxRenderLagMs": 5,
+        "maxSkewMs": 1.856,
+        "monotonicMs": 54020.637,
+        "periodMs": 18000,
+        "ptsMs": 54022,
+        "rate": 19.992,
+        "wraps": 3
+      },
+      "editorCases": 30,
+      "exitCode": 0,
+      "fileHash": "7746067b5709c79847df8fbc5a0aa2ec4fcddb3cabbe3176c22d7d24af550c9b",
+      "fixture": {
+        "client": "5658fa540b5d6eaa3bea3d05faf93d5ddd0467085cdec8183b02ef951b078209",
+        "helper": "5a3667eae12dd974ea3a2bba4008fad45b8b8d08e90d3f74929b5cc48e03d5d2",
+        "helperSource": "e404fc07f47cab6d34f2be9b3347d48dd84ab8c9808d72b74d1be7f892559aee",
+        "launcher": "562015091b5af5c512aafa5659c9beacf46428578e12145aabddeac919baf9ef",
+        "server": "d5ba39885eaa88ffe97ddc4c50b100072645c7f5d38d76c22ed062da85d2aaa9",
+        "startup": "716faecbbde5f0a6dce5569d9655ec19700a4e0ff8430a9c7ae191696bd0ead0"
+      },
+      "jarSha256": "09dd2644c9516865861ac26e0837153653b4696efa6c6148e2e4c31c8f8a370b",
+      "keyRepeat": [
+        {
+          "code": 256.0,
+          "editing": false,
+          "mods": 0.0
+        },
+        {
+          "code": 66.0,
+          "editing": true,
+          "mods": 0.0
+        },
+        {
+          "code": 83.0,
+          "editing": false,
+          "mods": 2.0
+        }
+      ],
+      "keyboardFocus": [
+        {
+          "editing": false,
+          "hops": 0.0,
+          "index": 0.0,
+          "kind": "focus",
+          "name": "SKY",
+          "tick": 1024.0
+        },
+        {
+          "editing": true,
+          "hops": 3.0,
+          "index": 3.0,
+          "kind": "focus",
+          "name": "STYLE",
+          "tick": 1024.0
+        },
+        {
+          "editing": true,
+          "hops": 3.0,
+          "index": 0.0,
+          "kind": "focus",
+          "name": "MOTION",
+          "tick": 1024.0
+        },
+        {
+          "editing": true,
+          "hops": 1.0,
+          "index": 0.0,
+          "kind": "focus",
+          "name": "CANCEL",
+          "tick": 1024.0
+        }
+      ],
+      "languages": {
+        "references": [
+          {
+            "amount": 0.0,
+            "kind": "reference",
+            "lang": "zh_cn",
+            "limit": 0.0,
+            "spoken": true,
+            "text": "《更多巨构》分级模式第 5 阶段。\n本装置不产矿、不耗电。",
+            "tick": 4601.0
+          },
+          {
+            "amount": 0.0,
+            "kind": "reference",
+            "lang": "en_us",
+            "limit": 0.0,
+            "spoken": true,
+            "text": "Gigastructures, stage 5 (scaled).\nNo mining or power use here.",
+            "tick": 5194.0
+          },
+          {
+            "amount": 0.0,
+            "kind": "reference",
+            "lang": "zh_tw",
+            "limit": 0.0,
+            "spoken": true,
+            "text": "《更多巨構》分級模式第 5 階段。\n本裝置不產礦、不耗電。",
+            "tick": 5846.0
+          }
+        ],
+        "reloads": [
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "zh_cn",
+            "model": true,
+            "replaced": false,
+            "sky": true,
+            "tick": 4397.0,
+            "title": "举星者"
+          },
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "en_us",
+            "model": true,
+            "replaced": true,
+            "sky": true,
+            "tick": 4990.0,
+            "title": "Heliolift"
+          },
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "zh_tw",
+            "model": true,
+            "replaced": true,
+            "sky": true,
+            "tick": 5642.0,
+            "title": "舉星者"
+          },
+          {
+            "chart": true,
+            "kind": "resources",
+            "lang": "zh_cn",
+            "model": true,
+            "replaced": true,
+            "sky": true,
+            "tick": 6441.0,
+            "title": "举星者"
+          }
+        ],
+        "scroll": [
+          {
+            "after": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "before": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "diskAfter": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "diskBefore": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "kind": "scrollReturn",
+            "lang": "zh_cn",
+            "tick": 4601.0
+          },
+          {
+            "after": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "before": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "diskAfter": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "diskBefore": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "kind": "scrollReturn",
+            "lang": "en_us",
+            "tick": 5194.0
+          },
+          {
+            "after": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "before": {
+              "limit": 0.0,
+              "scroll": 0.0
+            },
+            "diskAfter": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "diskBefore": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "kind": "scrollReturn",
+            "lang": "zh_tw",
+            "tick": 5846.0
+          }
+        ],
+        "shortWindow": {
+          "after": {
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "limit": 25.0,
+            "offset": 25.0
+          },
+          "before": {
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "limit": 25.0,
+            "offset": 25.0
+          },
+          "kind": "tinyScroll",
+          "tick": 6647.0
+        },
+        "viewports": [
+          {
+            "gui": 2.0,
+            "height": 360,
+            "kind": "geometry",
+            "logicalHeight": 180,
+            "logicalWidth": 320,
+            "name": "probe",
+            "tick": 69.0,
+            "width": 640
+          },
+          {
+            "gui": 4.0,
+            "height": 1080,
+            "kind": "geometry",
+            "logicalHeight": 270,
+            "logicalWidth": 480,
+            "name": "record",
+            "tick": 90.0,
+            "width": 1920
+          },
+          {
+            "gui": 2.0,
+            "height": 360,
+            "kind": "geometry",
+            "logicalHeight": 180,
+            "logicalWidth": 320,
+            "name": "scroll",
+            "tick": 6465.0,
+            "width": 640
+          },
+          {
+            "gui": 4.0,
+            "height": 1080,
+            "kind": "geometry",
+            "logicalHeight": 270,
+            "logicalWidth": 480,
+            "name": "restore",
+            "tick": 6686.0,
+            "width": 1920
+          }
+        ]
+      },
+      "loaded": [
+        "HelioliftArt",
+        "HelioliftCanvas",
+        "HelioliftDesk",
+        "HelioliftMesh",
+        "HelioliftProjection",
+        "HelioliftReadout",
+        "HelioliftSkyMotion",
+        "HelioliftSkyPicker",
+        "HelioliftSkyPreferences",
+        "HelioliftSurvey",
+        "HelioliftTerminal",
+        "SkyPickerLayout",
+        "SkyStyle"
+      ],
+      "movie": {
+        "audioTracks": 0,
+        "codec": "libx264",
+        "contactSha256": "94aa9b2c2cf69134800a8de96d95b37cb77ed6b4b274d8597234f578a455da0d",
+        "contactSheet": "heliolift-backgrounds.png",
+        "file": "heliolift-backgrounds.mp4",
+        "frames": 1080,
+        "height": 1080,
+        "maxRgbMae": 2.454156,
+        "sha256": "9da97b00d1ab9609f72b7ddca3c076e978eee6f1ead18a0beb71f4a432087fe9",
+        "sky": {
+          "minimumMeanRgbChange": 0.01673525,
+          "pairs": 1079,
+          "unchangedPairs": 0
+        },
+        "timelineSha256": "185a81601105c89ca8b6f5dc1cf10c9f2cffada7909f80031326648113b5fdfb",
+        "timing": "variable",
+        "uniqueDecoded": 1080,
+        "uniqueSources": 1080,
+        "width": 1920
+      },
+      "preferencesRestored": {
+        "gui": 4.0,
+        "home": true,
+        "kind": "restore",
+        "lang": "zh_cn",
+        "preferences": true,
+        "tick": 6697.0,
+        "world": true
+      },
+      "realTransitions": {
+        "durationMs": 54022,
+        "maxToneError": 0.0,
+        "maxWeightError": 8.296966558241081e-08,
+        "maximumSimultaneousLayers": 2,
+        "renders": 2155,
+        "transitionMs": 500,
+        "transitions": [
+          {
+            "atMs": 5731,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "clouds",
+            "startWeights": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "arcs"
+          },
+          {
+            "atMs": 8537,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "arcs",
+            "startWeights": [
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "grid"
+          },
+          {
+            "atMs": 11376,
+            "capturedSamples": 9,
+            "mixedSamples": 17,
+            "source": "grid",
+            "startWeights": [
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": "bands"
+          },
+          {
+            "atMs": 14131,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "bands",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "target": "limb"
+          },
+          {
+            "atMs": 16938,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "limb",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": "clouds"
+          },
+          {
+            "atMs": 19767,
+            "capturedSamples": 9,
+            "mixedSamples": 17,
+            "source": "clouds",
+            "startWeights": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "arcs"
+          },
+          {
+            "atMs": 23932,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "arcs",
+            "startWeights": [
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "grid"
+          },
+          {
+            "atMs": 28165,
+            "capturedSamples": 9,
+            "mixedSamples": 17,
+            "source": "grid",
+            "startWeights": [
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": "bands"
+          },
+          {
+            "atMs": 32377,
+            "capturedSamples": 9,
+            "mixedSamples": 17,
+            "source": "bands",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "target": "limb"
+          },
+          {
+            "atMs": 36538,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "limb",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": "clouds"
+          },
+          {
+            "atMs": 41977,
+            "capturedSamples": 9,
+            "mixedSamples": 18,
+            "source": "clouds",
+            "startWeights": [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "arcs"
+          },
+          {
+            "atMs": 44378,
+            "capturedSamples": 9,
+            "mixedSamples": 17,
+            "source": "arcs",
+            "startWeights": [
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "target": "grid"
+          },
+          {
+            "atMs": 46736,
+            "capturedSamples": 8,
+            "mixedSamples": 18,
+            "source": "grid",
+            "startWeights": [
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            "target": "bands"
+          },
+          {
+            "atMs": 49140,
+            "capturedSamples": 8,
+            "mixedSamples": 17,
+            "source": "bands",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            "target": "limb"
+          },
+          {
+            "atMs": 51569,
+            "capturedSamples": 9,
+            "mixedSamples": 17,
+            "source": "limb",
+            "startWeights": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "target": "clouds"
+          }
+        ],
+        "verifiedDialDiameter": 177.981651,
+        "verifiedViews": 2155
+      },
+      "saveResults": {
+        "final": {
+          "sha256": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65",
+          "values": {
+            "pages": {
+              "paths": "grid",
+              "plan": "bands",
+              "site": "arcs",
+              "stars": "limb",
+              "theory": "clouds"
+            },
+            "reducedMotion": false
+          }
+        },
+        "first": {
+          "sha256": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65",
+          "values": {
+            "pages": {
+              "paths": "grid",
+              "plan": "bands",
+              "site": "arcs",
+              "stars": "limb",
+              "theory": "clouds"
+            },
+            "reducedMotion": false
+          }
+        },
+        "retry": {
+          "sha256": "2859af9863e33b9c78f158da23b2d582f60a127f6b8aa2f676d302ef1987ae23",
+          "values": {
+            "pages": {
+              "paths": "grid",
+              "plan": "bands",
+              "site": "limb",
+              "stars": "limb",
+              "theory": "clouds"
+            },
+            "reducedMotion": true
+          }
+        }
+      },
+      "screens": {
+        "auto-paths": "985395bbf6d1671baf3f6d9173873628eb3c8e2db19068132ec4b99295ebe201",
+        "auto-plan": "44feea84cafd9ebb7dc6095c0a9337e14a8c43934eb6004e8d8bbee7a06ca95a",
+        "auto-site": "2bd5d90e16da90315fde19cf46fa3c83655691213818eecf0399f32b9788fe98",
+        "auto-stars": "62aa3d232670d59ab252616f48d4918cf0d6ba96d40749882b38225433d4bb3f",
+        "auto-theory": "f2fbc834be77db2b639f8f03ddb19343b293fb0669b1c1faaa60fa6003dda845",
+        "cancel-folded": "f5329567529a2932778a45df951b7106e5fbad5f53f27c3ed2486006b1f01286",
+        "focus-cancel": "d885c0f6b17f5b6b2d3a894a639e9d35497745a80554ec752f4d7037cd53d5bf",
+        "global-quiet": "23d7ba6a75b01ccece6e528b5f58abba46be0fc68af3b972e569c2d39d8b7831",
+        "global-strong": "31fa90c485ff6b83cbca7c1bbae6f0e1588fe5fb95b5b8fe22ffe9373067abdc",
+        "malformed": "460077bcf21e8ffeaf15400fd900ee6815b6662e852c0db7d1726d441edca7a3",
+        "matrix-paths-arcs": "332522dd0e7646e3ef9aa95b0007bcc4d1744e4279fb7b7d879f1410c87a111d",
+        "matrix-paths-auto": "6a8ac63804de7f349617476f41e39c3fe36bfc2c7ca3f925b89ea254221f4df3",
+        "matrix-paths-bands": "2bca81fcdcf6e88f5371f50b4fd7d4c5ca12ba51d14d382e38278d12148f4fa5",
+        "matrix-paths-clouds": "21227eb7785e198f61c0766b4ec63486a8c9ba1189832d19bd71d6afe256ec88",
+        "matrix-paths-grid": "a2967cb5fd8386e8edf6897699fd18ae1ff56441af82b633821f29a7bfe13983",
+        "matrix-paths-limb": "9a7376cb06b8671bf5eddd1604da5794d8337f469a1d2ae7988eeec8dc4d1a1c",
+        "matrix-plan-arcs": "49d805e162d1567df8828e00651465292681daa44b2f70f100ecc042414183dc",
+        "matrix-plan-auto": "8db0fcbcbccdaadc75702c23d36f7a93ab9c970fc86f2336765d3315669551fa",
+        "matrix-plan-bands": "ff3283524f3deb19c276349dd008ee9941ecb64a03d9b2611a91fbc8a31a8133",
+        "matrix-plan-clouds": "cf3c160e60b811b2ff4111f04ec50d78a17f6ee2692783a4523b0cdaec2a7eb8",
+        "matrix-plan-grid": "1e4373b1ca56d150456e65fe7b91ff43b2baab3bcd1507a850a957a27873ccf6",
+        "matrix-plan-limb": "35c6d8a7d3331f9ff3af8d958a24b286bf9290325dcd1efded65c839d966675e",
+        "matrix-site-arcs": "5ca8a30894357a97efab1827ebd8b3e8da55f0e28983951b6df189277e7705b5",
+        "matrix-site-auto": "dde9be8fac80431046f1c506aacd3b0c5094e64478567c55e6215e7199e54a58",
+        "matrix-site-bands": "c9d390f50cde1be85c7f7116e9e2d0808fda7db94484b7bb1af3bf3ceca4eb2f",
+        "matrix-site-clouds": "74ac3f00de88d3ef75aa9f4cac5533e4c338334d9c5546122a17b88fe6b732b6",
+        "matrix-site-grid": "473812c582a65678b78482871ae15a5335cafaed591a7493354ef317db816ce6",
+        "matrix-site-limb": "63184a0cec03d5708b6e2542b89d204a481f8dd034254b435764ab30cbe44f1e",
+        "matrix-stars-arcs": "bc63e1f49322c6dc848adfc22d374895e1177559b35e5ab618c0f78f4bd4061f",
+        "matrix-stars-auto": "0521450f956f9e9bf729514334b3a8a5ed8b72fabfbd268539f177753cbd80bb",
+        "matrix-stars-bands": "5515afe4549bb7a6af7cef14d4b05c8220e1d6b5c433b16d9bc6961813d2d93c",
+        "matrix-stars-clouds": "849ebf37c85c77be68e83eafcc52827af16407d8d0b40f094b29bc67c4e8288d",
+        "matrix-stars-grid": "32dd9783f80d01e6c6d5ba6a9168528dd625f2ef0d3efab9c5f11eb8ccf03714",
+        "matrix-stars-limb": "f1651c8e4f5201987e1c5fe67e8bba0d389a0df28b08d0f1f32240a7cf68efe8",
+        "matrix-theory-arcs": "5be0304cc57835119b8f619c3a5c9bc60755069cdb30a02c2ee342d60914ab54",
+        "matrix-theory-auto": "7d294afcfab91576a31f2ca71744d04d0b5cc6b17bc0c06b558f182c0f12c426",
+        "matrix-theory-bands": "7386bf48e89f9cf375f34a9fef51f066fe7639d94bb095f3ee14522eb6c83dc5",
+        "matrix-theory-clouds": "6852a6155e84b08c33f8bc552885441bfc1f2821e8b05ec1e27c7fc088794e15",
+        "matrix-theory-grid": "33212b54537a344119cc0542025dd5667b851d3a2d8c00b897142a81bf9ac2cb",
+        "matrix-theory-limb": "e98a48f500659be60aa5c772af940a5f551a4c6c8045865bd7b3a5035c92f926",
+        "picker-en_us": "f9861cfc759019d12f1ff0ddaf6959eabf592a8aa276da79b05c4a95e9a028b8",
+        "picker-zh_cn": "08cced958aa71fe644173337878a29f5b82328fc64da31750fd8190a261db015",
+        "picker-zh_tw": "3ad8f314abeba6f676983759a9fc3ce9036ecfb51aa977a4421d9633f83dcae8",
+        "preview-en_us": "4c309d31df23a49505e282a932f1fe24f61e80d1ee0c8aacfeb430a4919c2492",
+        "preview-limb": "c387c55ccac0cb22edd7ccf46e3121ed795035cdd2765161a4ac2ffa86c086ce",
+        "preview-quiet": "95a0905e653623590033aaab19dd912637624f61ffb3c37fe8f5f1e7297e42e2",
+        "preview-zh_cn": "4486bec5751855ce3ad10f32484a5b66e4d13629f5f245ad2600724e995ae947",
+        "preview-zh_tw": "fff5d70de68f6cb0ab9ce7cbbe633faae9197ec85e482885766f6a492131bdea",
+        "recovered-arcs": "0e6e8311f391e995151f06ac43f965eca06188907c07ad9db908759f36c67b2f",
+        "recovered-limb": "04fe3b894f8faf1b36d6aec21f08bb152571cd04bb90c4d28a07cec4490f18d9",
+        "reference-en_us": "17ac7483d5274e9e4d3c5eb0d80fd4d5c84ff2c93c2384547ad8c0671a8fbf6c",
+        "reference-zh_cn": "274bf15285499d3d5c05beece856f8c48827e7af0b7910afbc3f370b4858f9c2",
+        "reference-zh_tw": "828650c71e2d4e10c9a59a516bbd3fb84607b5a0eaa4cce9e3539a18d6f6ea2c",
+        "resume": "1c8244d688d0911accf952488a999fef3e2ee52f5f7f6e65859fc7a58c45901f",
+        "resume-preview": "83a9943e0edf02cfdcdc56d683f7a03a15f0649ee3c1b10b483430047e0097ad",
+        "save-failed": "b8910cf2eda1ce94a21eb7c47292fad792f6c86e8cb26bfb058b6360e3e9f20f",
+        "save-retried": "ebd79ac9f35716e6867ab5bd71acdc8bc1e0351f0ac5d0c3e1d816702307f99d",
+        "saved-paths": "2a576c24b1afb0edd66c0b7e9bccda2f92639f54fcf40ab595ed56a3c0eb05f7",
+        "saved-plan": "1002e0c9322983505c4377494cbaffcb942a916dfe910e10b010d2abe3b728e8",
+        "saved-site": "01524886e1b071eaebe530e32b58c67a5b69777f8e6f2d79846e295efad2da80",
+        "saved-stars": "853178b1defb06685216f71d3b62e3750c1603ef53f109d3874d6b95556cdcb6",
+        "saved-theory": "b6b2821533c6eb4622d820e8e5a490bb5b168fb81e812588e23511f9376bb3ad",
+        "tiny-after": "d839d6481dc4c75ed2a1bcd1da230eef95f103c250fe5bfd30182574f1d7673c",
+        "tiny-before": "cf0d38a80bacda241554b3f821117455a6eed7b6719a39a099feed6c8638855d",
+        "tiny-editor": "97ad1827addf151da50fa835e6f07efbc726674e57682a186f5637ef55cd8830",
+        "unavailable-grid": "ff17c22557a87ba6c15ea2f22f91c210536264d3000569d87e4c04cb3cf1a038",
+        "unavailable-limb": "895aed2337f107e640a28b9381933d34b16d20d748bebf7c9e9d1a34f232420b"
+      },
+      "settings": {
+        "sha256": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65",
+        "values": {
+          "pages": {
+            "paths": "grid",
+            "plan": "bands",
+            "site": "arcs",
+            "stars": "limb",
+            "theory": "clouds"
+          },
+          "reducedMotion": false
+        }
+      },
+      "shaderRecovery": {
+        "programs": [
+          {
+            "active": true,
+            "config": "file/sky_picker_short_weights",
+            "count": 9,
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "kind": "guardProgram",
+            "mode": "reject",
+            "program": {
+              "LimbTone": {
+                "count": 1.0,
+                "glSize": 1,
+                "glType": 5126,
+                "type": 4.0
+              },
+              "Tones": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "Weights": {
+                "count": 1.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 4.0
+              },
+              "chartLink": true,
+              "instance": true,
+              "link": true,
+              "modelLink": true,
+              "scene": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "used": false,
+              "view": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              }
+            },
+            "restored": false,
+            "retained": false,
+            "tick": 3612.0
+          },
+          {
+            "active": false,
+            "config": "mod_resources",
+            "count": 8,
+            "disk": "14f925acd2880bbf6e194825741cee53a2685bda540bcf039b18991e3dea1e65/1798264908324",
+            "kind": "guardProgram",
+            "mode": "repair",
+            "program": {
+              "LimbTone": {
+                "count": 1.0,
+                "glSize": 1,
+                "glType": 5126,
+                "type": 4.0
+              },
+              "Tones": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "Weights": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "chartLink": true,
+              "instance": true,
+              "link": true,
+              "modelLink": true,
+              "scene": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              },
+              "used": true,
+              "view": {
+                "count": 4.0,
+                "glSize": 1,
+                "glType": 35666,
+                "type": 7.0
+              }
+            },
+            "restored": true,
+            "retained": true,
+            "tick": 4309.0
+          }
+        ],
+        "selection": [
+          {
+            "active": true,
+            "count": 9,
+            "kind": "guardToggle",
+            "mode": "reject",
+            "tick": 3045.0
+          },
+          {
+            "active": false,
+            "count": 8,
+            "kind": "guardToggle",
+            "mode": "repair",
+            "tick": 3767.0
+          }
+        ]
+      },
+      "shaderSha256": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+      "site": {
+        "camera": [
+          -0.38999998569488525,
+          0.5199999809265137,
+          1.0
+        ],
+        "clear": 8,
+        "matched": 60662,
+        "missing": 0,
+        "mounted": true,
+        "tier": "O",
+        "unknown": 0,
+        "unloaded": 0
+      },
+      "skyDifferences": {
+        "paths": {
+          "arcs-bands": 13.773,
+          "arcs-grid": 14.78,
+          "arcs-limb": 16.1869,
+          "bands-limb": 12.3232,
+          "clouds-arcs": 16.9172,
+          "clouds-bands": 13.0177,
+          "clouds-grid": 15.9033,
+          "clouds-limb": 17.2165,
+          "grid-bands": 17.5248,
+          "grid-limb": 18.6598
+        },
+        "plan": {
+          "arcs-bands": 8.4718,
+          "arcs-grid": 11.0742,
+          "arcs-limb": 13.4461,
+          "bands-limb": 12.5234,
+          "clouds-arcs": 13.6383,
+          "clouds-bands": 13.8996,
+          "clouds-grid": 15.1352,
+          "clouds-limb": 19.9321,
+          "grid-bands": 13.5921,
+          "grid-limb": 21.0923
+        },
+        "site": {
+          "arcs-bands": 13.5536,
+          "arcs-grid": 14.0316,
+          "arcs-limb": 18.3566,
+          "bands-limb": 12.5987,
+          "clouds-arcs": 18.4475,
+          "clouds-bands": 11.1314,
+          "clouds-grid": 13.8113,
+          "clouds-limb": 17.6152,
+          "grid-bands": 12.7961,
+          "grid-limb": 20.0326
+        },
+        "stars": {
+          "arcs-bands": 16.2153,
+          "arcs-grid": 15.3155,
+          "arcs-limb": 17.6782,
+          "bands-limb": 13.0394,
+          "clouds-arcs": 18.41,
+          "clouds-bands": 11.0226,
+          "clouds-grid": 13.6363,
+          "clouds-limb": 18.159,
+          "grid-bands": 14.3653,
+          "grid-limb": 20.0334
+        },
+        "theory": {
+          "arcs-bands": 14.3844,
+          "arcs-grid": 11.211,
+          "arcs-limb": 18.9026,
+          "bands-limb": 11.7288,
+          "clouds-arcs": 16.8439,
+          "clouds-bands": 13.9749,
+          "clouds-grid": 16.972,
+          "clouds-limb": 18.5972,
+          "grid-bands": 17.3314,
+          "grid-limb": 20.3785
+        }
+      },
+      "traces": {
+        "interrupt": {
+          "durationMs": 1476.0,
+          "maxToneError": 0.0,
+          "maxWeightError": 5.81406056632261e-08,
+          "maximumSimultaneousLayers": 4,
+          "renders": 60,
+          "transitionMs": 500,
+          "transitions": [
+            {
+              "atMs": 200.0,
+              "mixedSamples": 6,
+              "source": "clouds",
+              "startWeights": [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "target": "arcs"
+            },
+            {
+              "atMs": 401.0,
+              "mixedSamples": 7,
+              "source": "arcs",
+              "startWeights": [
+                0.6451176,
+                0.3548824,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "target": "bands"
+            },
+            {
+              "atMs": 601.0,
+              "mixedSamples": 18,
+              "source": "bands",
+              "startWeights": [
+                0.4180362,
+                0.2299638,
+                0.0,
+                0.352,
+                0.0
+              ],
+              "target": "limb"
+            }
+          ]
+        },
+        "local": {
+          "frames": 50,
+          "immediatePages": [
+            "site",
+            "paths",
+            "plan",
+            "stars",
+            "theory",
+            "site"
+          ],
+          "modelPhases": 50,
+          "zeroPhase": true
+        },
+        "spectral": {
+          "durationMs": 1329.0,
+          "maxToneError": 0.0,
+          "maxWeightError": 6.398388663342303e-08,
+          "maximumSimultaneousLayers": 2,
+          "renders": 50,
+          "transitionMs": 500,
+          "transitions": [
+            {
+              "atMs": 200.0,
+              "mixedSamples": 16,
+              "source": "clouds",
+              "startWeights": [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ],
+              "target": "bands"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "gamePixelReplay": {
+    "classic": {
+      "excluded": [
+        "unavailable-grid",
+        "unavailable-limb"
+      ],
+      "excludedByControls": 6399,
+      "geometrySha": "a8d7911187cd285823adcd4418e70656220382c0c38afb526aabd0aba07113f8",
+      "host": "cool",
+      "initialSha": "a204b85f8e4f50e40b84287d1a8f944bbef9303bf38dca382d60c5a6dedd1c91",
+      "inputSha": "afb16c75a0dd63dbff414a15fee1b1b6154bc3366fe50345fe5e08a6f8f66a1b",
+      "limits": {
+        "bandY": [
+          0.2,
+          0.8
+        ],
+        "errorMeasure": "MAE of RGB bytes; withinTwo counts pixels with max channel error <= 2",
+        "maxMeanExclusive": 2.5,
+        "minSamplesExclusive": 3000,
+        "minimumWithinTwo": 0.95,
+        "radiusMin": 1.06,
+        "railsX": [
+          0.025,
+          0.16,
+          0.84,
+          0.975
+        ],
+        "tinyBandY": [
+          0.16,
+          0.84
+        ],
+        "tinyRailsX": [
+          0.025,
+          0.18,
+          0.82,
+          0.975
+        ],
+        "warmMeanLessThanUncoated": true
+      },
+      "medianMean": 0.0,
+      "method": "Apply packaged desk camera guards to the original mask. Also reserve Canvas captionRoom and zoom room with the same two-unit padding. Independent of control visibility, label length, phase and RGB.",
+      "minimumSamplesPerImage": 12813,
+      "minimumWithinTwo": 1.0,
+      "name": "replayA2Fixed",
+      "negativeControlsRejected": 6,
+      "originalSamples": 8559096,
+      "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+      "reportSha256": "d4907eaa18e24a9dc4e1dc0dbb91a01630380cbfac8ad71099e132462f195577",
+      "run": "skySelect2",
+      "samples": 8552697,
+      "smallScreen": {
+        "tiny-after": {
+          "excluded": 2133,
+          "matched": {
+            "mae": 0.0,
+            "max": 0,
+            "p99": 0,
+            "withinOne": 1.0,
+            "withinTwo": 1.0
+          },
+          "negativeControls": {
+            "wrongPhase": {
+              "admitted": false,
+              "mae": 15.576498,
+              "max": 142,
+              "p99": 100,
+              "withinOne": 0.093889,
+              "withinTwo": 0.161789
+            },
+            "wrongStyle": {
+              "admitted": false,
+              "mae": 31.594084,
+              "max": 225,
+              "p99": 144,
+              "withinOne": 0.00359,
+              "withinTwo": 0.014595
+            }
+          },
+          "original": {
+            "mae": 3.362951,
+            "max": 208,
+            "p99": 84,
+            "withinOne": 0.904122,
+            "withinTwo": 0.904389
+          },
+          "originalSamples": 14946,
+          "outsideTolerance": {
+            "excluded": {
+              "caption": 153,
+              "sky": 634,
+              "toggle": 284,
+              "tools": 0,
+              "zoom": 358
+            },
+            "original": 1429,
+            "retained": 0
+          },
+          "samples": 12813
+        },
+        "tiny-before": {
+          "excluded": 2133,
+          "matched": {
+            "mae": 0.0,
+            "max": 0,
+            "p99": 0,
+            "withinOne": 1.0,
+            "withinTwo": 1.0
+          },
+          "negativeControls": {
+            "wrongPhase": {
+              "admitted": false,
+              "mae": 16.591822,
+              "max": 162,
+              "p99": 110,
+              "withinOne": 0.094513,
+              "withinTwo": 0.158277
+            },
+            "wrongStyle": {
+              "admitted": false,
+              "mae": 31.487761,
+              "max": 203,
+              "p99": 141,
+              "withinOne": 0.00078,
+              "withinTwo": 0.00718
+            }
+          },
+          "original": {
+            "mae": 2.427717,
+            "max": 127,
+            "p99": 62,
+            "withinOne": 0.904255,
+            "withinTwo": 0.904456
+          },
+          "originalSamples": 14946,
+          "outsideTolerance": {
+            "excluded": {
+              "caption": 153,
+              "sky": 633,
+              "toggle": 284,
+              "tools": 0,
+              "zoom": 358
+            },
+            "original": 1428,
+            "retained": 0
+          },
+          "samples": 12813
+        },
+        "tiny-editor": {
+          "excluded": 2133,
+          "matched": {
+            "mae": 0.0,
+            "max": 0,
+            "p99": 0,
+            "withinOne": 1.0,
+            "withinTwo": 1.0
+          },
+          "negativeControls": {
+            "wrongPhase": {
+              "admitted": false,
+              "mae": 20.632456,
+              "max": 202,
+              "p99": 115,
+              "withinOne": 0.031765,
+              "withinTwo": 0.062671
+            },
+            "wrongStyle": {
+              "admitted": false,
+              "mae": 24.911522,
+              "max": 205,
+              "p99": 140,
+              "withinOne": 0.0,
+              "withinTwo": 0.002419
+            }
+          },
+          "original": {
+            "mae": 5.917971,
+            "max": 226,
+            "p99": 214,
+            "withinOne": 0.923257,
+            "withinTwo": 0.924194
+          },
+          "originalSamples": 14946,
+          "outsideTolerance": {
+            "excluded": {
+              "caption": 153,
+              "sky": 621,
+              "toggle": 0,
+              "tools": 0,
+              "zoom": 359
+            },
+            "original": 1133,
+            "retained": 0
+          },
+          "samples": 12813
+        }
+      },
+      "totalShots": 65,
+      "worstMean": 0.0
+    },
+    "console": {
+      "excluded": [
+        "unavailable-grid",
+        "unavailable-limb"
+      ],
+      "geometrySha": "469cf9b530f75a73558119de843e81a9267fcd25ced5f14fa47b6ef5cb06468c",
+      "host": "dashboard",
+      "inputSha": "7746067b5709c79847df8fbc5a0aa2ec4fcddb3cabbe3176c22d7d24af550c9b",
+      "limits": {
+        "bandY": [
+          0.2,
+          0.8
+        ],
+        "errorMeasure": "MAE of RGB bytes; withinTwo counts pixels with max channel error <= 2",
+        "maxMeanExclusive": 2.5,
+        "minSamplesExclusive": 3000,
+        "minimumWithinTwo": 0.95,
+        "radiusMin": 1.06,
+        "railsX": [
+          0.025,
+          0.16,
+          0.84,
+          0.975
+        ],
+        "tinyBandY": [
+          0.16,
+          0.84
+        ],
+        "tinyRailsX": [
+          0.025,
+          0.18,
+          0.82,
+          0.975
+        ],
+        "warmMeanLessThanUncoated": true
+      },
+      "medianMean": 0.0,
+      "minimumSamplesPerImage": 13066,
+      "minimumWithinTwo": 1.0,
+      "name": "replayW3",
+      "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+      "reportSha256": "154f0f1ff36a3f7dbd21cba317e30c8861f4214bdbf66eea78e85a17ee25f952",
+      "run": "skySelect3",
+      "samples": 2960247,
+      "totalShots": 65,
+      "uncoatedMedian": 13.935833,
+      "worstMean": 0.0
+    }
+  },
+  "media": {
+    "all-transitions.mp4": {
+      "bytes": 9343410,
+      "sha256": "65c68189f0d330e491a60ff9794615380df2b7911a538d4d80c8332da703dc64"
+    },
+    "classic-matrix.png": {
+      "bytes": 5162707,
+      "sha256": "f66f4ff38ad0740479f4b847bc21daff857f3c9a251e0fcd065e9e9851c2a2ea"
+    },
+    "classic-terminal.mp4": {
+      "bytes": 16827089,
+      "sha256": "a0edcef1cd67124785667dddbfea4ce31a6e9c83060e1a183c441755e96c59d9"
+    },
+    "classic-terminal.png": {
+      "bytes": 1132131,
+      "sha256": "020240f3c1ec7598299ae2d58b3539a2435645e79476afd336da7c8f32a7e4f5"
+    },
+    "controls.png": {
+      "bytes": 621830,
+      "sha256": "30b69e0069f562b1de70533b0662852f21ef895b033560fddaf66d83282bfb5c"
+    },
+    "frames.png": {
+      "bytes": 1966598,
+      "sha256": "94aa9b2c2cf69134800a8de96d95b37cb77ed6b4b274d8597234f578a455da0d"
+    },
+    "index.html": {
+      "bytes": 48251,
+      "sha256": "eaf8ea42a1aa5ca581895e67b1c7b8c29c808df7df9006e9f5286158ecfc2ed3"
+    },
+    "matrix.png": {
+      "bytes": 5956837,
+      "sha256": "c37b1da123cddac8f4450c87f4dac8dfbfc9fe6f5e767865bb93d7c9c7c12b23"
+    },
+    "recovery.png": {
+      "bytes": 1650521,
+      "sha256": "6d245f35e546b216ad981ec327da58ca6a9e618daa7f2f8b67680e64230dfeb5"
+    },
+    "terminal.mp4": {
+      "bytes": 10891240,
+      "sha256": "9da97b00d1ab9609f72b7ddca3c076e978eee6f1ead18a0beb71f4a432087fe9"
+    },
+    "terminal.png": {
+      "bytes": 997769,
+      "sha256": "8ad9e6d68258d1052d98983ac29215155b661fbd3d412c7d924b00b7cc7305b6"
+    },
+    "transitions.png": {
+      "bytes": 1688904,
+      "sha256": "f07bec5dae5080f35cc9b45c121e98e364fb6d3fca7423ad4b5af9f942746a1f"
+    }
+  },
+  "minecraft": "1.20.1",
+  "overlay": {
+    "classicPositions": 1189,
+    "consolePositions": 1306,
+    "coverage": [
+      [
+        900,
+        808
+      ],
+      [
+        604,
+        648
+      ],
+      [
+        934,
+        820
+      ],
+      [
+        1932,
+        1096
+      ],
+      [
+        604,
+        1564
+      ]
+    ],
+    "gpuTime": {
+      "draws": 240,
+      "inspector": "expanded",
+      "method": "GL_TIME_ELAPSED (ms), one RGBA8 background pass, no UI or model",
+      "results": {
+        "baseline": {
+          "arcs": {
+            "max": 2.151424,
+            "p50": 0.229376,
+            "p95": 1.343539
+          },
+          "bands": {
+            "max": 2.204672,
+            "p50": 0.211968,
+            "p95": 1.321011
+          },
+          "clouds": {
+            "max": 3.487744,
+            "p50": 0.82432,
+            "p95": 2.206208
+          },
+          "grid": {
+            "max": 1.913856,
+            "p50": 0.18432,
+            "p95": 1.304115
+          },
+          "limb": {
+            "max": 4.30592,
+            "p50": 0.838144,
+            "p95": 2.14528
+          }
+        },
+        "interrupted": {
+          "limb": {
+            "max": 4.839424,
+            "p50": 1.708032,
+            "p95": 4.008909
+          }
+        },
+        "selected": {
+          "arcs": {
+            "max": 1.86368,
+            "p50": 0.248832,
+            "p95": 1.357056
+          },
+          "bands": {
+            "max": 2.016256,
+            "p50": 0.228352,
+            "p95": 1.334528
+          },
+          "clouds": {
+            "max": 3.508224,
+            "p50": 0.649216,
+            "p95": 2.158285
+          },
+          "grid": {
+            "max": 2.173952,
+            "p50": 0.200704,
+            "p95": 1.389466
+          },
+          "limb": {
+            "max": 3.086336,
+            "p50": 0.761344,
+            "p95": 2.045389
+          }
+        },
+        "transition": {
+          "arcs": {
+            "max": 4.21376,
+            "p50": 0.779264,
+            "p95": 2.38807
+          },
+          "bands": {
+            "max": 2.195456,
+            "p50": 0.292864,
+            "p95": 1.703987
+          },
+          "clouds": {
+            "max": 4.465664,
+            "p50": 1.426944,
+            "p95": 3.629312
+          },
+          "grid": {
+            "max": 2.16064,
+            "p50": 0.333824,
+            "p95": 1.688832
+          },
+          "limb": {
+            "max": 3.974144,
+            "p50": 0.864256,
+            "p95": 2.536448
+          }
+        }
+      },
+      "screen": [
+        1920,
+        1080,
+        4
+      ],
+      "warmup": 80
+    },
+    "interruptions": [
+      {
+        "afterOneMs": 3.35e-05,
+        "destination": "arcs",
+        "hold": 160,
+        "interruptedMae": 0.0,
+        "layers": 2,
+        "maxMeanLuma": 34.821,
+        "maxSaturatedPercent": 0.026403,
+        "retainedToneEffect": 5.546516,
+        "tone": "G",
+        "tones": [
+          6.0,
+          2.0,
+          6.0,
+          6.0,
+          6.0
+        ],
+        "weights": [
+          0.758336,
+          0.241664,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "afterOneMs": 0.0002074,
+        "destination": "grid",
+        "hold": 120,
+        "interruptedMae": 0.0,
+        "layers": 3,
+        "maxMeanLuma": 34.821,
+        "maxSaturatedPercent": 0.024202,
+        "retainedToneEffect": 4.858505,
+        "tone": "B",
+        "tones": [
+          6.0,
+          2.0,
+          5.0,
+          6.0,
+          6.0
+        ],
+        "weights": [
+          0.648262,
+          0.206586,
+          0.145152,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "afterOneMs": 0.0001752,
+        "destination": "bands",
+        "hold": 180,
+        "interruptedMae": 0.0,
+        "layers": 4,
+        "maxMeanLuma": 32.548,
+        "maxSaturatedPercent": 0.015402,
+        "retainedToneEffect": 3.893386,
+        "tone": "M",
+        "tones": [
+          6.0,
+          2.0,
+          5.0,
+          0.0,
+          6.0
+        ],
+        "weights": [
+          0.456708,
+          0.145542,
+          0.102261,
+          0.295488,
+          0.0
+        ]
+      },
+      {
+        "afterOneMs": 0.0001437,
+        "destination": "limb",
+        "hold": 90,
+        "interruptedMae": 0.0,
+        "layers": 5,
+        "maxMeanLuma": 30.529,
+        "maxSaturatedPercent": 0.006601,
+        "retainedToneEffect": 2.187327,
+        "tone": "O",
+        "tones": [
+          6.0,
+          2.0,
+          5.0,
+          0.0,
+          6.0
+        ],
+        "weights": [
+          0.417643,
+          0.133093,
+          0.093514,
+          0.270213,
+          0.085536
+        ]
+      },
+      {
+        "afterOneMs": 0.0004721,
+        "destination": "clouds",
+        "hold": 100,
+        "interruptedMae": 0.0,
+        "layers": 5,
+        "maxMeanLuma": 30.258,
+        "maxSaturatedPercent": 0.013201,
+        "retainedToneEffect": 2.522204,
+        "tone": "A",
+        "tones": [
+          5.792,
+          2.0,
+          5.0,
+          0.0,
+          6.0
+        ],
+        "weights": [
+          0.478208,
+          0.119252,
+          0.083789,
+          0.242111,
+          0.07664
+        ]
+      },
+      {
+        "afterOneMs": 9.24e-05,
+        "destination": "bands",
+        "hold": 135,
+        "interruptedMae": 0.0,
+        "layers": 5,
+        "maxMeanLuma": 30.326,
+        "maxSaturatedPercent": 0.008801,
+        "retainedToneEffect": 2.641205,
+        "tone": "F",
+        "tones": [
+          5.792,
+          2.0,
+          5.0,
+          0.538002,
+          6.0
+        ],
+        "weights": [
+          0.392449,
+          0.097866,
+          0.068763,
+          0.378026,
+          0.062896
+        ]
+      },
+      {
+        "afterOneMs": 0.0001594,
+        "destination": "grid",
+        "hold": 500,
+        "interruptedMae": 0.0,
+        "layers": 1,
+        "maxMeanLuma": 31.691,
+        "maxSaturatedPercent": 0.008801,
+        "retainedToneEffect": 2.147847,
+        "tone": "G",
+        "tones": [
+          5.792,
+          2.0,
+          2.0,
+          0.538002,
+          6.0
+        ],
+        "weights": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "measurement": {
+      "method": "One quarter linear resolution, RGBA8 attachment. Geometry is rendered independently for each desk. Dashboard output includes straight alpha source-over. No model or text.",
+      "region": "radius >= 0.93, vertical fractions 0.10..0.84 of exposed sky",
+      "summary": {
+        "cool_highContrast": {
+          "maxBlendError": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 25
+          },
+          "minimumMidPointResidual": {
+            "max": 0.66049,
+            "median": 0.47113,
+            "min": 0.33732,
+            "n": 100
+          },
+          "minimumMidPointRms": {
+            "max": 5.74391,
+            "median": 3.84914,
+            "min": 2.09309,
+            "n": 100
+          },
+          "minimumMotionMae": {
+            "max": 4.817,
+            "median": 2.22224,
+            "min": 1.40844,
+            "n": 25
+          },
+          "minimumPairAreaPercent": {
+            "max": 67.4793,
+            "median": 66.2688,
+            "min": 57.1646,
+            "n": 5
+          },
+          "minimumPairMae": {
+            "max": 5.02494,
+            "median": 4.16323,
+            "min": 3.76846,
+            "n": 5
+          }
+        },
+        "cool_normal": {
+          "maxBlendError": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 25
+          },
+          "minimumMidPointResidual": {
+            "max": 0.65956,
+            "median": 0.46961,
+            "min": 0.33564,
+            "n": 100
+          },
+          "minimumMidPointRms": {
+            "max": 23.83434,
+            "median": 15.96356,
+            "min": 8.60906,
+            "n": 100
+          },
+          "minimumMotionMae": {
+            "max": 20.03288,
+            "median": 9.2457,
+            "min": 5.85258,
+            "n": 25
+          },
+          "minimumPairAreaPercent": {
+            "max": 94.0447,
+            "median": 93.0186,
+            "min": 78.8092,
+            "n": 5
+          },
+          "minimumPairMae": {
+            "max": 20.85496,
+            "median": 17.28798,
+            "min": 15.58934,
+            "n": 5
+          }
+        },
+        "dashboard_highContrast": {
+          "maxBlendError": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 75
+          },
+          "minimumMidPointResidual": {
+            "max": 0.67347,
+            "median": 0.47173,
+            "min": 0.31988,
+            "n": 300
+          },
+          "minimumMidPointRms": {
+            "max": 1.57412,
+            "median": 1.09459,
+            "min": 0.70203,
+            "n": 300
+          },
+          "minimumMotionMae": {
+            "max": 1.34031,
+            "median": 0.58851,
+            "min": 0.38691,
+            "n": 75
+          },
+          "minimumPairAreaPercent": {
+            "max": 24.2059,
+            "median": 18.4447,
+            "min": 15.7585,
+            "n": 15
+          },
+          "minimumPairMae": {
+            "max": 1.33434,
+            "median": 1.18079,
+            "min": 1.08976,
+            "n": 15
+          },
+          "minimumPreBlendMae": {
+            "max": 4.91703,
+            "median": 4.1147,
+            "min": 3.69219,
+            "n": 15
+          },
+          "motionRetained": {
+            "max": 0.28142,
+            "median": 0.27313,
+            "min": 0.26844,
+            "n": 75
+          }
+        },
+        "dashboard_normal": {
+          "maxBlendError": {
+            "max": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 75
+          },
+          "minimumMidPointResidual": {
+            "max": 0.66111,
+            "median": 0.45167,
+            "min": 0.31049,
+            "n": 300
+          },
+          "minimumMidPointRms": {
+            "max": 13.96615,
+            "median": 9.43659,
+            "min": 5.1137,
+            "n": 300
+          },
+          "minimumMotionMae": {
+            "max": 12.13457,
+            "median": 5.31267,
+            "min": 3.42401,
+            "n": 75
+          },
+          "minimumPairAreaPercent": {
+            "max": 88.6864,
+            "median": 86.3364,
+            "min": 75.2265,
+            "n": 15
+          },
+          "minimumPairMae": {
+            "max": 12.00808,
+            "median": 10.00452,
+            "min": 8.833,
+            "n": 15
+          },
+          "minimumPreBlendMae": {
+            "max": 20.43939,
+            "median": 17.04083,
+            "min": 15.10539,
+            "n": 15
+          },
+          "motionRetained": {
+            "max": 0.58905,
+            "median": 0.5883,
+            "min": 0.58772,
+            "n": 75
+          }
+        }
+      }
+    },
+    "name": "glassW3",
+    "openGL": "3.3.0 NVIDIA 621.24",
+    "overlay": {
+      "highContrast": "ba030912",
+      "normal": "6905101b"
+    },
+    "pairs": 20,
+    "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+    "reportSha256": "469cf9b530f75a73558119de843e81a9267fcd25ced5f14fa47b6ef5cb06468c",
+    "reversals": {
+      "arcs": {
+        "halfway": 0.0,
+        "minimumToneChange": 3.0327780498191714,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "bands": {
+        "halfway": 0.0,
+        "minimumToneChange": 2.3354454059153795,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "clouds": {
+        "halfway": 0.0,
+        "minimumToneChange": 5.174939939752221,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "grid": {
+        "halfway": 0.0,
+        "minimumToneChange": 2.8871036041527987,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      },
+      "limb": {
+        "halfway": 0.0,
+        "minimumToneChange": 0.6681104900781065,
+        "sameFrame": 0.0,
+        "samples": 7,
+        "settled": 0.0
+      }
+    },
+    "sliding": {
+      "apertureAnchors": 270,
+      "comparisons": 450,
+      "maxCoordinateErrorPx": 0.0006103515625,
+      "method": "Quarter-resolution post-blend test of all five midpoint transitions in two contrast modes over the visible aperture. Four corners and two centre pixels per coordinate pass."
+    },
+    "smallPositions": 170,
+    "steadyCases": 75,
+    "ticks": {
+      "maxCoordinateErrorPx": 0.0004939271311741322,
+      "method": "Native-resolution unchanged sky and chart angular tick terms with the actual vertex shader. Omits all other ink, model and foreground widgets.",
+      "minUnmarkedPixels": 12,
+      "rows": [
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 15936,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0870147208277792,
+            "ticks": 120
+          },
+          "dialDiameter": 177.9816436767578,
+          "inspector": "collapsed",
+          "left": 176,
+          "maxVertexErrorPx": 0.0001324560580542311,
+          "modelDiameter": 190,
+          "openness": 0.0,
+          "scale": 1,
+          "screen": [
+            1920,
+            1080,
+            4
+          ],
+          "sky": {
+            "litPixels": 16170,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0885963141352695,
+            "ticks": 120
+          },
+          "step": 0,
+          "viewport": [
+            1744,
+            808
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 15936,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0870147208277792,
+            "ticks": 120
+          },
+          "dialDiameter": 177.9816436767578,
+          "inspector": "half",
+          "left": 176,
+          "maxVertexErrorPx": 0.00015712689855718054,
+          "modelDiameter": 190,
+          "openness": 0.5,
+          "scale": 1,
+          "screen": [
+            1920,
+            1080,
+            4
+          ],
+          "sky": {
+            "litPixels": 16170,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0885963141352695,
+            "ticks": 120
+          },
+          "step": 106,
+          "viewport": [
+            1320,
+            808
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 15936,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0870147208277792,
+            "ticks": 120
+          },
+          "dialDiameter": 177.9816436767578,
+          "inspector": "expanded",
+          "left": 176,
+          "maxVertexErrorPx": 0.00017833709716796875,
+          "modelDiameter": 190,
+          "openness": 1.0,
+          "scale": 1,
+          "screen": [
+            1920,
+            1080,
+            4
+          ],
+          "sky": {
+            "litPixels": 16170,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0885963141352695,
+            "ticks": 120
+          },
+          "step": 211,
+          "viewport": [
+            900,
+            808
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 12320,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.087103590200018,
+            "ticks": 120
+          },
+          "dialDiameter": 141.28439331054688,
+          "inspector": "collapsed",
+          "left": 0,
+          "maxVertexErrorPx": 0.00015227356925606728,
+          "modelDiameter": 150,
+          "openness": 0.0,
+          "scale": 1,
+          "screen": [
+            1280,
+            960,
+            4
+          ],
+          "sky": {
+            "litPixels": 12474,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0883931491744463,
+            "ticks": 120
+          },
+          "step": 0,
+          "viewport": [
+            1280,
+            648
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 12320,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.087103590200018,
+            "ticks": 120
+          },
+          "dialDiameter": 141.28439331054688,
+          "inspector": "half",
+          "left": 0,
+          "maxVertexErrorPx": 0.00022125244140625,
+          "modelDiameter": 150,
+          "openness": 0.5,
+          "scale": 1,
+          "screen": [
+            1280,
+            960,
+            4
+          ],
+          "sky": {
+            "litPixels": 12474,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0883931491744463,
+            "ticks": 120
+          },
+          "step": 85,
+          "viewport": [
+            940,
+            648
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 11116,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0875410783853674,
+            "ticks": 120
+          },
+          "dialDiameter": 130.2752227783203,
+          "inspector": "expanded",
+          "left": 0,
+          "maxVertexErrorPx": 0.00015970412641763687,
+          "modelDiameter": 137,
+          "openness": 1.0,
+          "scale": 1,
+          "screen": [
+            1280,
+            960,
+            4
+          ],
+          "sky": {
+            "litPixels": 11196,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0880827331194682,
+            "ticks": 120
+          },
+          "step": 169,
+          "viewport": [
+            604,
+            648
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 16438,
+            "longTicks": 12,
+            "minimumRequiredPx": 12,
+            "nearestUnmarkedMarginPx": 13,
+            "outerRadiusRatio": 1.08789408977032,
+            "ticks": 120
+          },
+          "dialDiameter": 365.1376037597656,
+          "inspector": "collapsed",
+          "left": 142,
+          "maxVertexErrorPx": 0.00010573863983154297,
+          "modelDiameter": 391,
+          "openness": 0.0,
+          "scale": 1,
+          "screen": [
+            1920,
+            1080,
+            2
+          ],
+          "sky": {
+            "litPixels": 16644,
+            "longTicks": 12,
+            "minimumRequiredPx": 12,
+            "nearestUnmarkedMarginPx": 12,
+            "outerRadiusRatio": 1.0888933275764954,
+            "ticks": 120
+          },
+          "step": 0,
+          "viewport": [
+            1778,
+            820
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 16438,
+            "longTicks": 12,
+            "minimumRequiredPx": 12,
+            "nearestUnmarkedMarginPx": 13,
+            "outerRadiusRatio": 1.08789408977032,
+            "ticks": 120
+          },
+          "dialDiameter": 365.1376037597656,
+          "inspector": "half",
+          "left": 142,
+          "maxVertexErrorPx": 0.0002999305725097656,
+          "modelDiameter": 391,
+          "openness": 0.5,
+          "scale": 1,
+          "screen": [
+            1920,
+            1080,
+            2
+          ],
+          "sky": {
+            "litPixels": 16644,
+            "longTicks": 12,
+            "minimumRequiredPx": 12,
+            "nearestUnmarkedMarginPx": 12,
+            "outerRadiusRatio": 1.0888933275764954,
+            "ticks": 120
+          },
+          "step": 211,
+          "viewport": [
+            1356,
+            820
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 16438,
+            "longTicks": 12,
+            "minimumRequiredPx": 12,
+            "nearestUnmarkedMarginPx": 13,
+            "outerRadiusRatio": 1.08789408977032,
+            "ticks": 120
+          },
+          "dialDiameter": 365.1376037597656,
+          "inspector": "expanded",
+          "left": 142,
+          "maxVertexErrorPx": 0.0003129243850708008,
+          "modelDiameter": 391,
+          "openness": 1.0,
+          "scale": 1,
+          "screen": [
+            1920,
+            1080,
+            2
+          ],
+          "sky": {
+            "litPixels": 16644,
+            "longTicks": 12,
+            "minimumRequiredPx": 12,
+            "nearestUnmarkedMarginPx": 12,
+            "outerRadiusRatio": 1.0888933275764954,
+            "ticks": 120
+          },
+          "step": 422,
+          "viewport": [
+            934,
+            820
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 23136,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0873133204136474,
+            "ticks": 120
+          },
+          "dialDiameter": 244.0366973876953,
+          "inspector": "collapsed",
+          "left": 188,
+          "maxVertexErrorPx": 0.0004939271311741322,
+          "modelDiameter": 261,
+          "openness": 0.0,
+          "scale": 1,
+          "screen": [
+            3440,
+            1440,
+            4
+          ],
+          "sky": {
+            "litPixels": 23362,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0889760451458028,
+            "ticks": 120
+          },
+          "step": 0,
+          "viewport": [
+            3252,
+            1096
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 23134,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0873133204136474,
+            "ticks": 120
+          },
+          "dialDiameter": 244.0366973876953,
+          "inspector": "half",
+          "left": 188,
+          "maxVertexErrorPx": 0.00019820895977318287,
+          "modelDiameter": 261,
+          "openness": 0.5,
+          "scale": 1,
+          "screen": [
+            3440,
+            1440,
+            4
+          ],
+          "sky": {
+            "litPixels": 23364,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0889760451458028,
+            "ticks": 120
+          },
+          "step": 165,
+          "viewport": [
+            2592,
+            1096
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 23136,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0873133204136474,
+            "ticks": 120
+          },
+          "dialDiameter": 244.0366973876953,
+          "inspector": "expanded",
+          "left": 188,
+          "maxVertexErrorPx": 0.0003535747528076172,
+          "modelDiameter": 261,
+          "openness": 1.0,
+          "scale": 1,
+          "screen": [
+            3440,
+            1440,
+            4
+          ],
+          "sky": {
+            "litPixels": 23362,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0889760451458028,
+            "ticks": 120
+          },
+          "step": 330,
+          "viewport": [
+            1932,
+            1096
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 28295,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0875653705039316,
+            "ticks": 120
+          },
+          "dialDiameter": 286.238525390625,
+          "inspector": "collapsed",
+          "left": 0,
+          "maxVertexErrorPx": 0.00030100904405117035,
+          "modelDiameter": 306,
+          "openness": 0.0,
+          "scale": 1,
+          "screen": [
+            1280,
+            1920,
+            4
+          ],
+          "sky": {
+            "litPixels": 28770,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0888439804901395,
+            "ticks": 120
+          },
+          "step": 0,
+          "viewport": [
+            1280,
+            1564
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 19155,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0874267495133392,
+            "ticks": 120
+          },
+          "dialDiameter": 207.33944702148438,
+          "inspector": "half",
+          "left": 0,
+          "maxVertexErrorPx": 0.00032381832716055214,
+          "modelDiameter": 221,
+          "openness": 0.5,
+          "scale": 1,
+          "screen": [
+            1280,
+            1920,
+            4
+          ],
+          "sky": {
+            "litPixels": 19209,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.088794928656434,
+            "ticks": 120
+          },
+          "step": 85,
+          "viewport": [
+            940,
+            1564
+          ]
+        },
+        {
+          "anchorCount": 6,
+          "chart": {
+            "litPixels": 11116,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 17,
+            "outerRadiusRatio": 1.0875410783853674,
+            "ticks": 120
+          },
+          "dialDiameter": 130.2752227783203,
+          "inspector": "expanded",
+          "left": 0,
+          "maxVertexErrorPx": 0.0002539711713325232,
+          "modelDiameter": 137,
+          "openness": 1.0,
+          "scale": 1,
+          "screen": [
+            1280,
+            1920,
+            4
+          ],
+          "sky": {
+            "litPixels": 11196,
+            "longTicks": 12,
+            "minimumRequiredPx": 16,
+            "nearestUnmarkedMarginPx": 16,
+            "outerRadiusRatio": 1.0880827331194682,
+            "ticks": 120
+          },
+          "step": 169,
+          "viewport": [
+            604,
+            1564
+          ]
+        }
+      ]
+    }
+  },
+  "preview": {
+    "browserLocalPreferences": true,
+    "comparisonVideo": {
+      "decodedFrames": [
+        1080,
+        1080,
+        1080,
+        1080,
+        1080
+      ],
+      "media": {
+        "all-transitions.mp4": {
+          "bytes": 9343410,
+          "sha256": "65c68189f0d330e491a60ff9794615380df2b7911a538d4d80c8332da703dc64"
+        },
+        "index.html": {
+          "bytes": 48251,
+          "sha256": "eaf8ea42a1aa5ca581895e67b1c7b8c29c808df7df9006e9f5286158ecfc2ed3"
+        },
+        "transitions.png": {
+          "bytes": 1688904,
+          "sha256": "f07bec5dae5080f35cc9b45c121e98e364fb6d3fca7423ad4b5af9f942746a1f"
+        }
+      },
+      "shader": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+      "transitions": [
+        [
+          "clouds",
+          "arcs"
+        ],
+        [
+          "arcs",
+          "grid"
+        ],
+        [
+          "grid",
+          "bands"
+        ],
+        [
+          "bands",
+          "limb"
+        ],
+        [
+          "limb",
+          "clouds"
+        ],
+        [
+          "arcs",
+          "bands"
+        ],
+        [
+          "grid",
+          "limb"
+        ],
+        [
+          "bands",
+          "clouds"
+        ],
+        [
+          "limb",
+          "arcs"
+        ],
+        [
+          "clouds",
+          "grid"
+        ],
+        [
+          "bands",
+          "grid"
+        ],
+        [
+          "limb",
+          "bands"
+        ],
+        [
+          "clouds",
+          "limb"
+        ],
+        [
+          "arcs",
+          "clouds"
+        ],
+        [
+          "grid",
+          "arcs"
+        ],
+        [
+          "grid",
+          "clouds"
+        ],
+        [
+          "bands",
+          "arcs"
+        ],
+        [
+          "limb",
+          "grid"
+        ],
+        [
+          "clouds",
+          "bands"
+        ],
+        [
+          "arcs",
+          "limb"
+        ]
+      ]
+    },
+    "distinctBrowserCombinations": 114,
+    "resultLog": "2820d1fbc563e14d60a68edf03ca453767cc066b4e3f2b2add954bfc2b1e4609",
+    "shaderBodyFromSource": true,
+    "standalone": true
+  },
+  "product": "GTSH Heliolift terminal backgrounds",
+  "projection": {
+    "compiledStandaloneClasses": 69,
+    "liveChangesSinceStandalone": [
+      "src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDesk.kt",
+      "src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftReadout.kt",
+      "src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDeskTest.kt"
+    ],
+    "matchedStandaloneUiSources": true,
+    "retainedI3Reference": true,
+    "skyLabelHashes": {
+      "en_us": "dd88995c167dec944a459ecbd7192148afd2b9b39d40906fb136404aadc2385f",
+      "zh_cn": "3733be70019c5242a91093da6ac742c305b9ebbd20ca744f5a978da995166eec",
+      "zh_tw": "5b0e3a42ae3e989f6d22fe032a59d199c6a10f3de4279ba9ee119516558dd94c"
+    },
+    "twoLayoutDifferences": [
+      "g/src/main/java/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftArt.java",
+      "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftCanvas.kt",
+      "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDesk.kt",
+      "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftReadout.kt",
+      "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftTerminal.kt",
+      "g/src/main/resources/assets/gt_shanhai/lang/en_us.json",
+      "g/src/main/resources/assets/gt_shanhai/lang/zh_cn.json",
+      "g/src/main/resources/assets/gt_shanhai/lang/zh_tw.json",
+      "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDeskTest.kt",
+      "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftHitTest.kt",
+      "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftTraceTest.kt"
+    ]
+  },
+  "release": {
+    "classic": {
+      "additional": {
+        "easterEggCompilerPassed": true,
+        "guidance": {
+          "GuideME": 93,
+          "UKN": 106,
+          "errors": 0,
+          "helioliftReviewNotes": 0,
+          "languageKeys": 12745,
+          "reviewNotes": 24
+        },
+        "kubeJs": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 12,
+          "skipped": 0,
+          "tests": 12,
+          "todo": 0
+        },
+        "nativeProbe": {
+          "abi": 1,
+          "cumulativeCalls": 198,
+          "observations": 9
+        },
+        "pythonPassed": 83,
+        "rustPassed": {
+          "testGTBSS": 11,
+          "testStarLifterRust": 8
+        },
+        "verifiedStructures": 30
+      },
+      "approvedChanges": [
+        "g/src/main/java/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftArt.java",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftCanvas.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDesk.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyMotion.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPicker.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPreferences.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftTerminal.kt",
+        "g/src/main/resources/assets/gt_shanhai/lang/en_us.json",
+        "g/src/main/resources/assets/gt_shanhai/lang/zh_cn.json",
+        "g/src/main/resources/assets/gt_shanhai/lang/zh_tw.json",
+        "g/src/main/resources/assets/gt_shanhai/shaders/core/heliolift_sky.fsh",
+        "g/src/main/resources/assets/gt_shanhai/shaders/core/heliolift_sky.json",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/arcs.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/auto.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/bands.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/clouds.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/grid.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/limb.svg",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyMotionTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPickerTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPreferencesTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyTest.kt"
+      ],
+      "archiveComparisonSha256": "3e5b02cdc884bb64e5e221072d78c56b2ff69b319f5daaacc76cf75b721c5bb1",
+      "baseline": "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27",
+      "binaryProof": {
+        "changedCount": 32,
+        "entryCount": [
+          11124,
+          11139
+        ],
+        "generated": {
+          "abi": 1,
+          "exports": [
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_chaosSkyPlanNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_compileNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_guideEllipsePathsNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_guideGraphLayoutNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_nativeAbi",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_recipeArchiveChecksumNative"
+          ],
+          "kotlinAddedFacades": [],
+          "nativeNormalizedSha256": "68a9e8bcd811ad308af725ea90b27e9173f64acdb639fc2b541a8f3ddd0522d8",
+          "nativeTextSha256": "34fe9c36d0050290e4698b70105cbbc2537c462b7a7f0840cee1c4fc6d1d8037",
+          "onlyPanicPathInMeta": {
+            "normalizedSha256": "ecba474cf60a852883b646744c54f2cce648034bd3d6bb92443f2c6a1a99fb7e",
+            "pathBytes": 92,
+            "pathOffset": 1090,
+            "size": 3218
+          },
+          "onlyPanicPathInWasm": {
+            "normalizedSha256": "a07a0d70388be6cf29e301721dc2e4bc67fafa64e8c6b9ba1c78e06a700f2e44",
+            "pathBytes": 92,
+            "pathOffset": 35657,
+            "size": 43587
+          },
+          "otherKotlinPackagesSha256": "a962c696a06bd1a8e4c7cba18d1672c8b37475bc074e366c5a0c2caf81bf16fc",
+          "sameNativeAfterMaskingTimestampsAndRsds": true
+        },
+        "guiClassChanges": 19,
+        "identicalEntries": 11107,
+        "locales": {
+          "lang/en_us.json": {
+            "added": 25,
+            "distinct": 12745,
+            "referenceUnchanged": true,
+            "unchanged": 12720,
+            "valuesSha256": "a4b231984802e5b6cd9ca18ce7c7ef5e7686568ae799856c7852ccf43361e824"
+          },
+          "lang/zh_cn.json": {
+            "added": 25,
+            "distinct": 12745,
+            "referenceUnchanged": true,
+            "unchanged": 12720,
+            "valuesSha256": "67500fbfb425f3a90b82f9446d0db76e6862c1e9cac8c3db5cad81a7a4ea73ee"
+          },
+          "lang/zh_tw.json": {
+            "added": 25,
+            "distinct": 9585,
+            "referenceUnchanged": true,
+            "unchanged": 9560,
+            "valuesSha256": "bf51438fd0ab92e26b8f5cfc23123752bb5b671f3fce6455ba62bf33ff4a4cc6"
+          }
+        },
+        "outside": [
+          "META-INF/gtbss/native/windows-x86_64/gtbss_native.dll",
+          "META-INF/gtbss/native/windows-x86_64/gtbss_native.dll.sha256",
+          "com/dishanhai/gt_shanhai/common/machine/starlifter/StarLifterModule.meta"
+        ],
+        "sameAreas": {
+          "blueprints": {
+            "files": 3,
+            "sha256": "d6dbccc625bceedc4c1afbbcfa395df8a70c0ed888349821fdc9c6e05ab086b5"
+          },
+          "chart": {
+            "files": 3,
+            "sha256": "43fe0a60079ed5741675845e2bdafb54c78b7abb620b60bf387cdf3e96ceb300"
+          },
+          "data": {
+            "files": 698,
+            "sha256": "de74a64963a6cef9e2d753114ae0c27c980b1aed8acb1c5342a98bacf271ef48"
+          },
+          "jade": {
+            "files": 5,
+            "sha256": "d17b3679f75cb5b4eca690601b4077685ecfc46a45bb4aaee10dbfbdfcbdf8d6"
+          },
+          "network": {
+            "files": 140,
+            "sha256": "0d1d952864131d7040f07e450c8e06ea5509fcd8ae0668a103cdc173b7ce6c25"
+          },
+          "structure": {
+            "files": 16,
+            "sha256": "03e123f16fd278e42c22e3db1b2e13bfaa58408bd8a8f9599440d64ce952b7d9"
+          },
+          "survey": {
+            "files": 9,
+            "sha256": "b49a773dbdc8b4ed24351e83e122d2be770828b6ed46b4cf2db1d4b56bad8f9f"
+          },
+          "tier": {
+            "files": 3,
+            "sha256": "683e363239e9ce2d31917941c6a8301c0e78ace1ad26727ca919751b35a59593"
+          },
+          "tooltip": {
+            "files": 6,
+            "sha256": "9a2fd0ff39876eb34e669a445023e6468fbe629b91b563d13c7929fce8050619"
+          },
+          "worldRenderer": {
+            "files": 13,
+            "sha256": "01ad2e6c516e9b8f0f819f50fe6dd31dbef92a1e87850e3c158b4b400d16ce97"
+          }
+        }
+      },
+      "covered": 4865,
+      "gradleRuns": {
+        "full": {
+          "gradle": "8.8",
+          "jdk": "21.0.11",
+          "sha256": "680482407b15853eda058456053dc677e4ae5ebdfe7b93c27da69c10ac5f6196",
+          "successful": true,
+          "tasks": {
+            "buildGTStructureNative": "UP-TO-DATE",
+            "check": "executed",
+            "compileGtsTextAssets": "executed",
+            "compileStarLifterRust": "UP-TO-DATE",
+            "compileStarLifterWasm": "UP-TO-DATE",
+            "fullTest": "executed",
+            "packageGTStructureNative": "UP-TO-DATE",
+            "probeGTStructureNative": "executed",
+            "releaseJar": "executed",
+            "reobfJar": "executed",
+            "stageGtl40": "UP-TO-DATE",
+            "test": "executed",
+            "testEasterEggCompiler": "executed",
+            "testGTBSS": "executed",
+            "testGtl40": "executed",
+            "testKubeJs": "executed",
+            "testPython": "executed",
+            "testStarLifterRust": "executed",
+            "verifyEasterEggBinary": "executed",
+            "verifyEasterEggPackaging": "executed",
+            "verifyGTStructures": "executed",
+            "verifyModJar": "executed",
+            "verifyReobfuscatedEasterEggPackaging": "executed"
+          }
+        },
+        "optins": {
+          "gradle": "8.8",
+          "jdk": "21.0.11",
+          "sha256": "806c1ee57cdd0b61b29137a901f777f5d9442b92e9e49eab57eaa8017ca5d5c6",
+          "successful": true,
+          "tasks": {
+            "test": "executed",
+            "verifyModJar": "executed"
+          }
+        }
+      },
+      "inputSha256": "4dfc09a2c6ed7c70a195aba45d5f7a8af5960ae314446c8a78f36916d86dd9a7",
+      "package": {
+        "bytes": 52736592,
+        "sha256": "1e46121ffdef9d2b4bd8e61625840b5fd349d66d253806852a4f9020fbd8be3b"
+      },
+      "packaging": {
+        "bytes": 45293003,
+        "easterEgg": {
+          "entriesScanned": 9058,
+          "sha256": "0a9cfcb21fa3273b9d5d11e7990cfc05d4e29c49628ce46071931412f3425641",
+          "signatures": 4205
+        },
+        "embeddedLibraryCount": 10,
+        "entries": 11139,
+        "externalKotlinForForge": {
+          "file": "kotlinforforge-4.12.0-all.jar",
+          "sha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae"
+        },
+        "file": "gt_shanhai-5.0.1.Alpha.1.jar",
+        "icons": {
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/arcs.svg": "fade60af40c06f4101355634834b1aa50a02e8eafe92957e155462bd9168bbec",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/auto.svg": "31328e7ac22d961771114d31e2389477bc67bfbe8252046c1366602fec97b39c",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/bands.svg": "986b5631cb628386dc908f5952afc77b64add6cac13e026133797ca81c8cab1a",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/clouds.svg": "dbc7ac5e2447d4d5796f4e44f4221d581d3d446c11bf6680902f122aa924f193",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/grid.svg": "08fcab8d784c697f3f7e7f7bd55dbf0d7761454a0b318418562db8b9cea0f0e2",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/limb.svg": "d43e2ca1d505faff8395951c7af9563a25958770475cf6e6dcf82b071eecb4d0"
+        },
+        "loader": "Forge 1.20.1",
+        "locales": {
+          "en_us": {
+            "selectorKeys": 25,
+            "terminalUiKeys": 113,
+            "total": 12745
+          },
+          "zh_cn": {
+            "selectorKeys": 25,
+            "terminalUiKeys": 113,
+            "total": 12745
+          },
+          "zh_tw": {
+            "selectorKeys": 25,
+            "terminalUiKeys": 113,
+            "total": 9585
+          }
+        },
+        "mixinConfigs": 14,
+        "nativeDllSha256": "724754db31e36dd891514fdcec02ae6e23af67a9aeec269c951d33c654945165",
+        "nativeSidecarMatches": true,
+        "packagingRecordSha256": "3e5b02cdc884bb64e5e221072d78c56b2ff69b319f5daaacc76cf75b721c5bb1",
+        "protocol": 55,
+        "requiredClasses": 2159,
+        "sha256": "3ba15a9f094046f60f1515fb5ffb68ff7d93f27b2b9612319740285cd3326aec",
+        "shaders": {
+          "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+          "heliolift_model.vsh": "326819597c9b3ca4fc63472f2591c9902563dc5bf0913bec584b24914923e1b1",
+          "heliolift_sky.fsh": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+          "heliolift_sky.json": "e6ffaaa4fdb4bcffcd1dd603109cd18b323bf457ed3f0cddce77fb0ed1fc1224"
+        },
+        "zipReadback": true
+      },
+      "regressionResultsSha256": "facbbc57c938b5075968da0b4c179e77c5ff287b62b56983b0564602d2ec1eb4",
+      "revision": "a2",
+      "skippedRetested": 6,
+      "skyChecks": 25,
+      "tests": {
+        "optins": {
+          "entries": 8,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 0,
+            "errors": 0,
+            "failed": 0,
+            "passed": 0,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "8f8bbea850aba0b3b05f2c0ba256108a5ecab1ad5a598eb749348054ee0ba76f",
+          "passed": 8,
+          "skipped": 0
+        },
+        "test": {
+          "entries": 4865,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 127,
+            "errors": 0,
+            "failed": 0,
+            "passed": 127,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "4a37374aa313a4782426804184329d1610871ea8070e1b5dc2e3fbddc02fb281",
+          "passed": 4859,
+          "skipped": 6
+        },
+        "testGtl40": {
+          "entries": 13,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 0,
+            "errors": 0,
+            "failed": 0,
+            "passed": 0,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "d73b20030bfd91ed60deeacef1d1fd37f9945b7b3bc9d07bf9bc1489cb1c1d04",
+          "passed": 13,
+          "skipped": 0
+        }
+      }
+    },
+    "console": {
+      "additional": {
+        "easterEggCompilerPassed": true,
+        "guidance": {
+          "GuideME": 93,
+          "UKN": 106,
+          "errors": 0,
+          "helioliftReviewNotes": 0,
+          "languageKeys": 12748,
+          "reviewNotes": 24
+        },
+        "kubeJs": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 12,
+          "skipped": 0,
+          "tests": 12,
+          "todo": 0
+        },
+        "nativeProbe": {
+          "abi": 1,
+          "cumulativeCalls": 198,
+          "observations": 9
+        },
+        "pythonPassed": 83,
+        "rustPassed": {
+          "testGTBSS": 11,
+          "testStarLifterRust": 8
+        },
+        "verifiedStructures": 30
+      },
+      "approvedChanges": [
+        "g/src/main/java/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftArt.java",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftCanvas.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDesk.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftReadout.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyMotion.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPicker.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPreferences.kt",
+        "g/src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftTerminal.kt",
+        "g/src/main/resources/assets/gt_shanhai/lang/en_us.json",
+        "g/src/main/resources/assets/gt_shanhai/lang/zh_cn.json",
+        "g/src/main/resources/assets/gt_shanhai/lang/zh_tw.json",
+        "g/src/main/resources/assets/gt_shanhai/shaders/core/heliolift_sky.fsh",
+        "g/src/main/resources/assets/gt_shanhai/shaders/core/heliolift_sky.json",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/arcs.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/auto.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/bands.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/clouds.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/grid.svg",
+        "g/src/main/resources/assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/limb.svg",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDeskTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftHitTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyMotionTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPickerTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyPreferencesTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftSkyTest.kt",
+        "g/src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftTraceTest.kt"
+      ],
+      "archiveComparisonSha256": "a1a61022b849f3034f47b9f53df1a46f9261b17c2a00d679ca40071d78e05652",
+      "baseline": "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27",
+      "binaryProof": {
+        "changedCount": 42,
+        "entryCount": [
+          11124,
+          11140
+        ],
+        "generated": {
+          "abi": 1,
+          "exports": [
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_chaosSkyPlanNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_compileNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_guideEllipsePathsNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_guideGraphLayoutNative",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_nativeAbi",
+            "Java_com_dishanhai_gt_1shanhai_api_structure_GTStructureNative_recipeArchiveChecksumNative"
+          ],
+          "kotlinAddedFacades": [],
+          "nativeNormalizedSha256": "68a9e8bcd811ad308af725ea90b27e9173f64acdb639fc2b541a8f3ddd0522d8",
+          "nativeTextSha256": "34fe9c36d0050290e4698b70105cbbc2537c462b7a7f0840cee1c4fc6d1d8037",
+          "onlyPanicPathInMeta": {
+            "normalizedSha256": "ecba474cf60a852883b646744c54f2cce648034bd3d6bb92443f2c6a1a99fb7e",
+            "pathBytes": 92,
+            "pathOffset": 1090,
+            "size": 3218
+          },
+          "onlyPanicPathInWasm": {
+            "normalizedSha256": "a07a0d70388be6cf29e301721dc2e4bc67fafa64e8c6b9ba1c78e06a700f2e44",
+            "pathBytes": 92,
+            "pathOffset": 35657,
+            "size": 43587
+          },
+          "otherKotlinPackagesSha256": "a962c696a06bd1a8e4c7cba18d1672c8b37475bc074e366c5a0c2caf81bf16fc",
+          "sameNativeAfterMaskingTimestampsAndRsds": true
+        },
+        "guiClassChanges": 29,
+        "identicalEntries": 11100,
+        "locales": {
+          "lang/en_us.json": {
+            "added": 28,
+            "distinct": 12748,
+            "referenceUnchanged": true,
+            "revised": [
+              "gt_shanhai.heliolift.ui.head.stars",
+              "gt_shanhai.heliolift.ui.outside"
+            ],
+            "unchanged": 12718,
+            "valuesSha256": "bdfebafa4ffd29bffdcbb73278492af430fd1fb5066ac25741643f04ff865bcc"
+          },
+          "lang/zh_cn.json": {
+            "added": 28,
+            "distinct": 12748,
+            "referenceUnchanged": true,
+            "revised": [
+              "gt_shanhai.heliolift.ui.outside"
+            ],
+            "unchanged": 12719,
+            "valuesSha256": "cf12e492a77793423798a88bb438064c6b25c723cd9c7e452abd09aec57b7628"
+          },
+          "lang/zh_tw.json": {
+            "added": 28,
+            "distinct": 9588,
+            "referenceUnchanged": true,
+            "revised": [
+              "gt_shanhai.heliolift.ui.outside"
+            ],
+            "unchanged": 9559,
+            "valuesSha256": "481e5f93ce446103c59184ea1207e0196028207c720e8688fd6644a07375658d"
+          }
+        },
+        "outside": [
+          "META-INF/gtbss/native/windows-x86_64/gtbss_native.dll",
+          "META-INF/gtbss/native/windows-x86_64/gtbss_native.dll.sha256",
+          "com/dishanhai/gt_shanhai/common/machine/starlifter/StarLifterModule.meta"
+        ],
+        "sameAreas": {
+          "blueprints": {
+            "files": 3,
+            "sha256": "d6dbccc625bceedc4c1afbbcfa395df8a70c0ed888349821fdc9c6e05ab086b5"
+          },
+          "chart": {
+            "files": 3,
+            "sha256": "43fe0a60079ed5741675845e2bdafb54c78b7abb620b60bf387cdf3e96ceb300"
+          },
+          "data": {
+            "files": 698,
+            "sha256": "de74a64963a6cef9e2d753114ae0c27c980b1aed8acb1c5342a98bacf271ef48"
+          },
+          "jade": {
+            "files": 5,
+            "sha256": "d17b3679f75cb5b4eca690601b4077685ecfc46a45bb4aaee10dbfbdfcbdf8d6"
+          },
+          "mesh": {
+            "files": 1,
+            "sha256": "ce75605a78ffa9100431ba4909a565313870c02aec7aed63f1a3ef9c2bb9be03"
+          },
+          "network": {
+            "files": 140,
+            "sha256": "0d1d952864131d7040f07e450c8e06ea5509fcd8ae0668a103cdc173b7ce6c25"
+          },
+          "projection": {
+            "files": 1,
+            "sha256": "f34566cabf58dad041169b34ec84f564d22ce70cf740a63c2063876507690d38"
+          },
+          "structure": {
+            "files": 16,
+            "sha256": "03e123f16fd278e42c22e3db1b2e13bfaa58408bd8a8f9599440d64ce952b7d9"
+          },
+          "survey": {
+            "files": 9,
+            "sha256": "b49a773dbdc8b4ed24351e83e122d2be770828b6ed46b4cf2db1d4b56bad8f9f"
+          },
+          "tooltip": {
+            "files": 6,
+            "sha256": "9a2fd0ff39876eb34e669a445023e6468fbe629b91b563d13c7929fce8050619"
+          },
+          "worldRenderer": {
+            "files": 13,
+            "sha256": "01ad2e6c516e9b8f0f819f50fe6dd31dbef92a1e87850e3c158b4b400d16ce97"
+          }
+        }
+      },
+      "covered": 4876,
+      "gradleRuns": {
+        "full": {
+          "gradle": "8.8",
+          "jdk": "21.0.11",
+          "sha256": "a4fd9465e394c7c8532b2b43644dddea54bb074ad1e1595d90acecf4cec748cf",
+          "successful": true,
+          "tasks": {
+            "buildGTStructureNative": "UP-TO-DATE",
+            "check": "executed",
+            "compileGtsTextAssets": "UP-TO-DATE",
+            "compileStarLifterRust": "UP-TO-DATE",
+            "compileStarLifterWasm": "UP-TO-DATE",
+            "fullTest": "executed",
+            "packageGTStructureNative": "UP-TO-DATE",
+            "probeGTStructureNative": "executed",
+            "releaseJar": "executed",
+            "reobfJar": "executed",
+            "stageGtl40": "UP-TO-DATE",
+            "test": "executed",
+            "testEasterEggCompiler": "executed",
+            "testGTBSS": "executed",
+            "testGtl40": "executed",
+            "testKubeJs": "executed",
+            "testPython": "executed",
+            "testStarLifterRust": "executed",
+            "verifyEasterEggBinary": "executed",
+            "verifyEasterEggPackaging": "executed",
+            "verifyGTStructures": "executed",
+            "verifyModJar": "executed",
+            "verifyReobfuscatedEasterEggPackaging": "executed"
+          },
+          "verifyModJarAfterRelease": false
+        },
+        "optins": {
+          "gradle": "8.8",
+          "identityReceiptSha256": "39038acdd031edb2dbd53b96feca4cd6363b3fb75ef0e6b1378c0a72278edd55",
+          "jdk": "21.0.11",
+          "sha256": "5cc9a1c7f6825f754a38dd1cceb3d35f8eaf1675765fade7f2ec46bf2df911d8",
+          "successful": true,
+          "tasks": {
+            "test": "executed",
+            "verifyModJar": "executed"
+          },
+          "verifiedReleaseSha256": "09dd2644c9516865861ac26e0837153653b4696efa6c6148e2e4c31c8f8a370b"
+        }
+      },
+      "inputSha256": "871fdba11f91fe3a1f97a14da44a2051cdef398c5faa100df60686ff376c76d3",
+      "package": {
+        "bytes": 52745264,
+        "sha256": "2a6b6e75d33129332ee4fe12b595221809c2b1d38d5dc224ca46e1eb2c61c403"
+      },
+      "packaging": {
+        "bytes": 45301675,
+        "easterEgg": {
+          "entriesScanned": 9059,
+          "sha256": "0a9cfcb21fa3273b9d5d11e7990cfc05d4e29c49628ce46071931412f3425641",
+          "signatures": 4205
+        },
+        "embeddedLibraryCount": 10,
+        "entries": 11140,
+        "externalKotlinForForge": {
+          "file": "kotlinforforge-4.12.0-all.jar",
+          "sha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae"
+        },
+        "file": "gt_shanhai-5.0.1.Alpha.1.jar",
+        "icons": {
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/arcs.svg": "fade60af40c06f4101355634834b1aa50a02e8eafe92957e155462bd9168bbec",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/auto.svg": "31328e7ac22d961771114d31e2389477bc67bfbe8252046c1366602fec97b39c",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/bands.svg": "986b5631cb628386dc908f5952afc77b64add6cac13e026133797ca81c8cab1a",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/clouds.svg": "dbc7ac5e2447d4d5796f4e44f4221d581d3d446c11bf6680902f122aa924f193",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/grid.svg": "08fcab8d784c697f3f7e7f7bd55dbf0d7761454a0b318418562db8b9cea0f0e2",
+          "assets/gt_shanhai/textures/gui/ultimate_terminal/heliolift/limb.svg": "d43e2ca1d505faff8395951c7af9563a25958770475cf6e6dcf82b071eecb4d0"
+        },
+        "loader": "Forge 1.20.1",
+        "locales": {
+          "en_us": {
+            "selectorKeys": 25,
+            "terminalUiKeys": 116,
+            "total": 12748
+          },
+          "zh_cn": {
+            "selectorKeys": 25,
+            "terminalUiKeys": 116,
+            "total": 12748
+          },
+          "zh_tw": {
+            "selectorKeys": 25,
+            "terminalUiKeys": 116,
+            "total": 9588
+          }
+        },
+        "mixinConfigs": 14,
+        "nativeDllSha256": "3cce190229315e9ee6fa9b1d8a9681d29b525e912368dadf75a5211ae0ba3139",
+        "nativeSidecarMatches": true,
+        "packagingRecordSha256": "a1a61022b849f3034f47b9f53df1a46f9261b17c2a00d679ca40071d78e05652",
+        "protocol": 55,
+        "requiredClasses": 2159,
+        "sha256": "09dd2644c9516865861ac26e0837153653b4696efa6c6148e2e4c31c8f8a370b",
+        "shaders": {
+          "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+          "heliolift_model.vsh": "326819597c9b3ca4fc63472f2591c9902563dc5bf0913bec584b24914923e1b1",
+          "heliolift_sky.fsh": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+          "heliolift_sky.json": "e6ffaaa4fdb4bcffcd1dd603109cd18b323bf457ed3f0cddce77fb0ed1fc1224"
+        },
+        "zipReadback": true
+      },
+      "regressionResultsSha256": "c4404004b8a46bc5d4e8f737b2865a214453cf39a7a740f68ec704384e120c82",
+      "revision": "w3",
+      "skippedRetested": 6,
+      "skyChecks": 25,
+      "tests": {
+        "optins": {
+          "entries": 8,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 0,
+            "errors": 0,
+            "failed": 0,
+            "passed": 0,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "7178bc289fa1ea93122e58a848f3687905160f36f137295dd37e2eed986ded07",
+          "passed": 8,
+          "skipped": 0
+        },
+        "test": {
+          "entries": 4876,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 138,
+            "errors": 0,
+            "failed": 0,
+            "passed": 138,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "70115ddf5127efb4a67d6c3f18e2aa6af67c1aff54c243e0bb6a18f5dfb0026f",
+          "passed": 4870,
+          "skipped": 6
+        },
+        "testGtl40": {
+          "entries": 13,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 0,
+            "errors": 0,
+            "failed": 0,
+            "passed": 0,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "719f9a4e1378c6d4f1bd7c649e3e5e9aa361ab282722f14bd0e12b99705c573b",
+          "passed": 13,
+          "skipped": 0
+        }
+      }
+    }
+  },
+  "revision": "b907bfa357ccfdfc26fadf413520dc3580cac8da",
+  "shader": "337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9",
+  "source": {
+    "classCount": 69,
+    "compiledSha256": "6c5221a8b78838873147865a8ca3bd829fe25b517bbff3edcddd8319d6506965",
+    "compiler": {
+      "javaTarget": 21,
+      "kotlin": "2.2.21"
+    },
+    "counts": {
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftDeskTest": 16,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftHitTest": 6,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftMeshTest": 4,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProjectionTest": 6,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyMotionTest": 7,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyPickerTest": 7,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyPreferencesTest": 6,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyTest": 5,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurveyTest": 9,
+      "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftTraceTest": 6
+    },
+    "dependencyOrigin": "isolated i3 test worker classpath, i3 development classes with prior UI removed",
+    "found": 72,
+    "inputs": "c9bc1ddb7bdf600bb15a7068e5806ceadee6be061edc811e0f280579b039603c",
+    "label": "u5",
+    "logSha256": "130204b0ead4b4481f37f9e0e217cc15a095de892ce4ef98b8dbfe6cfa6e6655",
+    "passed": 72,
+    "scope": "standalone JDK+K2 compilation and JUnit; not a release or gameplay check",
+    "sourceOrigin": "live UI, including diagnostic overlays"
+  },
+  "supplementalCheckout": {
+    "changedSinceCheck": [],
+    "changes": "Alignment of readout action row, note wrapping and corresponding layout test",
+    "checkedAfterSnapshot": {
+      "src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDesk.kt": "918b402c46d43af1419f7bb834894ec934438a09e71eda8d34a32ba5d1276ab9",
+      "src/main/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftReadout.kt": "c9bc2d9222f43d111d53a183d4905f7173d71886a1593d873a5be6ccd33d3b10",
+      "src/test/kotlin/com/dishanhai/gt_shanhai/client/gui/heliolift/HelioliftDeskTest.kt": "d101667ddd006802820ef7fa1fcc63987b6373d5b89cadb3001afc5fd3ed0349"
+    },
+    "identicalSkyClasses": 13,
+    "packaged": false,
+    "results": {
+      "classCount": 69,
+      "compiledSha256": "4bf8e78e71a9e96bb9a1b010759b0cfd23bc640162633d22a2d6c3fd98d94acc",
+      "compiler": {
+        "javaTarget": 21,
+        "kotlin": "2.2.21"
+      },
+      "counts": {
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftDeskTest": 16,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftHitTest": 6,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftMeshTest": 4,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftProjectionTest": 6,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyMotionTest": 7,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyPickerTest": 7,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyPreferencesTest": 6,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSkyTest": 5,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftSurveyTest": 9,
+        "com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftTraceTest": 6
+      },
+      "dependencyOrigin": "isolated i3 test worker classpath, i3 development classes with prior UI removed",
+      "found": 72,
+      "inputs": "3d234c1c1bf538b218c9ca9a39d6fb8abce25eb4946d10b1f2a47db599347de5",
+      "label": "u6",
+      "logSha256": "a476c22c00eadf50b70961674b0dd03604104760a1af92bd561a5e4a03596392",
+      "passed": 72,
+      "scope": "standalone JDK+K2 compilation and JUnit; not a release or gameplay check",
+      "sourceOrigin": "live UI, including diagnostic overlays"
+    }
+  }
+}

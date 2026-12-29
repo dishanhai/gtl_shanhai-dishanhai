@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Per-controller production orders. Only a paid, assigned batch may decrement its order. */
 final class MillenniumSchedule {
@@ -73,6 +74,10 @@ final class MillenniumSchedule {
     boolean running() { return running; }
     boolean damaged() { return preserved != null; }
     boolean automatic() { return !running && !finished && preserved == null; }
+    boolean keepSubscribing() {
+        // A debit on the team grid does not notify this machine's input hatches.
+        return running || automatic() && (reason.equals("wireless_full") || reason.equals("wireless_unavailable"));
+    }
     long revision() { return revision; }
     int size() { return queue.size(); }
     @Nullable Step step() { return running ? queue.get(index) : null; }
@@ -204,13 +209,21 @@ final class MillenniumSchedule {
         return queue.isEmpty() ? "queue_empty" : "queue_ready";
     }
 
-    CompoundTag view(int grade, MillenniumTech tech, boolean enabled) {
+    CompoundTag view(int grade, boolean enabled, MillenniumTech manual, MillenniumTech plasma,
+                     MillenniumTech calculation, Predicate<ResourceLocation> registered) {
         var tag = state();
         tag.putInt("Grade", grade);
-        tag.putInt("FuelMask", tech.mask());
-        tag.putLong("GenerationCWU", tech.cwu(false));
-        tag.putString("FuelProfile", tech.profile());
-        tag.putBoolean("Compute", tech.has("c1"));
+        tag.putInt("FuelMask", plasma.mask());
+        tag.putString("FuelProfile", plasma.profile());
+        tag.putLong("GenerationCWU", manual.cwu(false));
+        tag.putLong("PlasmaCWU", plasma.cwu(false));
+        tag.putLong("CalculationCWU", calculation.cwu(false));
+        tag.putBoolean("Compute", manual.has("c1"));
+        var fuels = new CompoundTag();
+        for (var fuel : MillenniumFuel.ALL) {
+            if (registered.test(fuel.id())) fuels.putBoolean(fuel.job(), true);
+        }
+        tag.put("RegisteredFuels", fuels);
         tag.putString("Reason", statusReason(enabled));
         return tag;
     }

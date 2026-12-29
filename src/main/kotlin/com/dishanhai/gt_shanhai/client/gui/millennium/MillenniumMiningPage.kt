@@ -182,19 +182,21 @@ internal class MillenniumMiningPage(
             action, index, pulseText("review_buy", cost), denied)
     }
 
-    private fun toggle(key: String, name: Component, active: Boolean, details: List<Component>) =
-        command(key, name, state(active), details, key, if (active) 0 else 1, pulseText(if (active) "hide" else "show"))
+    private fun toggle(key: String, name: Component, active: Boolean, details: List<Component>, gate: Component? = null) =
+        command(key, name, state(active), details, key, if (active) 0 else 1, pulseText(if (active) "hide" else "show"), gate)
 
     private fun collection() = buildList {
         add(MiningEntry("pulse.account", pulseText("balance"), purse, listOf(
             pair(ui("charts"), collected), pulseText("acquired", paid.countOneBits()),
             goal, pulseText("colors"), pulseText("private"))))
         val batches = tag.getInt("AutoBatches")
+        val tuningEnabled = tag.getBoolean("Auto")
+        val tuningLock = if (sample.research().current().has("x")) null else pulseText("requires", techName("x"))
         val tune = pulseText("auto")
-        val auto = listOf(pulseText("auto_note", PulseLedger.AUTO_BATCHES), pulseText("auto_cost"))
-        if (batches > 0) add(toggle("auto", tune, tag.getBoolean("Auto"), listOf(pulseText("remaining", batches)) + auto))
-        else add(purchase("auto", tune, PulseLedger.AUTO, auto, "buyAuto", gate =
-            if (!sample.research().current().has("x")) pulseText("requires", techName("x")) else null))
+        val auto = listOf(pulseText("remaining", batches), pulseText("auto_note", PulseLedger.AUTO_BATCHES), pulseText("auto_cost"))
+        if (tuningEnabled || batches > 0) {
+            add(toggle("auto", tune, tuningEnabled, auto, if (tuningEnabled) null else tuningLock))
+        } else add(purchase("auto", tune, PulseLedger.AUTO, auto, "buyAuto", gate = tuningLock))
         fun effect(key: String, product: Int, flag: String, active: String, buy: String, gate: Component? = null) {
             val title = pulseText(key)
             val detail = listOf(pulseText("about.$key"))

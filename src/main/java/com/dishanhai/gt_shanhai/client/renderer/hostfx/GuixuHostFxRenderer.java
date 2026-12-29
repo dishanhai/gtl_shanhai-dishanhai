@@ -124,8 +124,19 @@ public class GuixuHostFxRenderer extends WorkableCasingMachineRenderer {
     /** 上一次喂给黑洞渲染件的<b>主机接管透镜开关</b>（{@code null} = 还没喂过）。 */
     private static Boolean lastLensEnabled;
 
-    /** 上一帧所在的 Level（换维度/离开世界时复位台账与降级级别，不依赖任何外部事件类）。 */
-    private static Level lastLevel;
+    static void releaseWorldResources() {
+        HostFxState.clear();
+        clearBlackHoleIfOurs();
+        resetSwitchAndOverrides();
+        HostFxFallback.reset();
+        HostFxHideAudit.reset();
+        LAST_LOG_MS.clear();
+        lastDrawMs = null;
+        HostFxPillarBeam.reset();
+        HostFxBeamRing.reset();
+        HostFxGlassArText.reset();
+        HostFxDraw.releaseStaticMeshes();
+    }
 
     /** 节流表：reason → 上次打印的毫秒。 */
     private static final java.util.Map<String, Long> LAST_LOG_MS = new java.util.HashMap<>();
@@ -265,25 +276,8 @@ public class GuixuHostFxRenderer extends WorkableCasingMachineRenderer {
             final BlockPos controllerPos = blockEntity.getBlockPos();
             final Direction facing = meta.getFrontFacing();
 
-            // ⓪ 换维度 / 离开世界：台账与降级级别一起复位（不依赖任何外部事件类，纯渲染侧自管）
-            if (lastLevel != clientLevel) {
-                if (lastLevel != null) {
-                    // 🔴 2026-10-24 傍晚用户第 ① 条：换维度/退世界<b>先按台账写回</b>再丢表。
-                    //    旧实现是 `HostFxHide.clearAll()` —— 只丢表不写回 ⇒ 那些格子在客户端永远是空气。
-                    HostFxHide.clearAll(lastLevel);
-                    HostFxFallback.reset();
-                    HostFxHideAudit.reset();
-                    // 第八改：光柱环的 shader/缓冲、玻璃 AR 文字的缓存也跟着换维度复位
-                    HostFxBeamRing.reset();
-                    HostFxGlassArText.reset();
-                    // 第二十改：换维度也把"红两束 / 主机接管半径 / 主机接管透镜"还原
-                    //（跨维度那份覆盖没有任何意义，留着只会让另一维的黑洞用错半径/透镜）
-                    resetSwitchAndOverrides();
-                    LAST_LOG_MS.clear();
-                    lastDrawMs = null;
-                }
-                lastLevel = clientLevel;
-            }
+            if (clientLevel != Minecraft.getInstance().level) return;
+            HostFxHide.bindLevel(clientLevel);
 
             // ① 成型闸门（两道：控制器自己的 isFormed，加本机 @DescSynced 的成型位兜底）
             final boolean formedByController = controller.isFormed();
@@ -322,7 +316,8 @@ public class GuixuHostFxRenderer extends WorkableCasingMachineRenderer {
             }
 
             // ③ 藏真块（配置可关；关掉 = "静帧真块 + 动效"两层，但绝不写方块）
-            if (HostFxFallback.hideBlocks() && GuixuClientConfig.hostFxHideRealBlocks()) {
+            if (HostFxFallback.hideBlocks() && GuixuClientConfig.hostFxHideRealBlocks()
+                    && HostFxRingGroups.admits(controllerPos)) {
                 HostFxHide.hide(clientLevel, controllerPos, facing);
             } else {
                 // 山海：沿用 master 的即時還原，成型心跳不能阻止設定停用後還原。

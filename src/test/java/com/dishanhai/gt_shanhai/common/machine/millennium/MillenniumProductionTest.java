@@ -191,6 +191,30 @@ class MillenniumProductionTest {
     }
 
     @Test
+    void automaticRestartResolvesTheCurrentRegistrationEvenWhenTheIdDidNotChange() {
+        var id = MillenniumFuel.find("draconium_antimatter_fuel_rod").id();
+        var cached = generation(id, 600);
+        var registry = new HashMap<ResourceLocation, GTRecipe>();
+        registry.put(id, cached);
+        assertSame(cached, AUTOMATIC.resolve(cached, registry::get));
+        registry.clear();
+        assertNull(AUTOMATIC.resolve(cached, registry::get));
+        registry.put(id, generation(MillenniumFuel.find("neutronium_antimatter_fuel_rod").id(), 400));
+        assertNull(AUTOMATIC.resolve(cached, registry::get));
+        var replacement = generation(id, 600);
+        registry.put(id, replacement);
+        assertSame(replacement, AUTOMATIC.resolve(cached, registry::get));
+        assertEquals(600, cached.duration);
+        var external = generation(new ResourceLocation("other", id.getPath()), 120);
+        assertSame(external, AUTOMATIC.resolve(external, registry::get));
+    }
+
+    private static GTRecipe generation(ResourceLocation id, int duration) {
+        return new GTRecipe(null, id, new HashMap<>(), new HashMap<>(), Map.of(), Map.of(),
+                Map.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of(), new CompoundTag(), duration, false);
+    }
+
+    @Test
     void retryOnlyReducedRecipesInTheSelectedModeAndNeverTheHatch() {
         assertEquals(List.of(), discounted(GENERATION, BASE));
         var automatic = MillenniumProduction.fallback(GENERATION, BASE, true);

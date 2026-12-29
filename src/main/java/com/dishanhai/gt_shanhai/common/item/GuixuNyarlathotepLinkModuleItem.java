@@ -44,10 +44,12 @@ public final class GuixuNyarlathotepLinkModuleItem extends Item {
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide) {
                 if (machine instanceof GuixuVisionCoreMachine host && host.hasNyarlathotepLink()) {
+                    if (!GuixuLinkAccess.mayEdit(player, host)) return InteractionResult.CONSUME;
                     GuixuNyarlathotepLink.unlinkHost(host);
                     send(player, "unlinked", ChatFormatting.YELLOW);
                     if (!host.hasNyarlathotepLink()) emitUnlinked(player, clickedPos);
                 } else if (machine instanceof ShanhaiNyarlathotepPreviewMachine target && target.hasGuixuLink()) {
+                    if (!GuixuLinkAccess.mayEdit(player, target)) return InteractionResult.CONSUME;
                     GuixuNyarlathotepLink.unlinkTarget(target);
                     send(player, "unlinked", ChatFormatting.YELLOW);
                     if (!target.hasGuixuLink()) emitUnlinked(player, clickedPos);
@@ -63,7 +65,9 @@ public final class GuixuNyarlathotepLinkModuleItem extends Item {
                 if (!host.isFormed()) {
                     send(player, "host_invalid", ChatFormatting.RED);
                 } else {
+                    if (!GuixuLinkAccess.mayEdit(player, host)) return InteractionResult.CONSUME;
                     CompoundTag binding = new CompoundTag();
+                    GuixuLinkAccess.record(binding, host.guixuInstanceId());
                     binding.putString(KEY_DIMENSION, GuixuEngineLink.dimensionOf(level));
                     binding.putLong(KEY_POSITION, host.getPos().asLong());
                     stack.getOrCreateTag().put(KEY_ROOT, binding);
@@ -87,6 +91,12 @@ public final class GuixuNyarlathotepLinkModuleItem extends Item {
                 BlockPos.of(binding.getLong(KEY_POSITION)));
         if (!(source instanceof GuixuVisionCoreMachine host)) {
             send(player, "source_unavailable", ChatFormatting.RED);
+            return;
+        }
+        if (!GuixuLinkAccess.mayEdit(player, host) || !GuixuLinkAccess.mayEdit(player, target)) return;
+        if (!GuixuLinkAccess.matches(binding, host.guixuInstanceId())) {
+            clearBinding(stack);
+            send(player, "no_source", ChatFormatting.RED);
             return;
         }
         switch (GuixuNyarlathotepLink.bind(host, target)) {

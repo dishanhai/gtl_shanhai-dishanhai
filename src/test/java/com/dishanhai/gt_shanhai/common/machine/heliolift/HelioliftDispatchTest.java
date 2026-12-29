@@ -96,6 +96,39 @@ class HelioliftDispatchTest {
     }
 
     @Test
+    void missingCalibrationDoesNotBlockOtherRecipesOrOutliveTheCurrentQuote() {
+        var f = start(order(ARMOR, PRIORITY, 0, Long.MAX_VALUE, 1, 2),
+                order(ARMOR, LOOP, 0, 0, 4), order(METALS, PRIORITY, 0, 1, 8));
+        f.link.inputs.put(HelioliftProgram.MATRIX, 0L);
+        run(f, 1);
+        assertEquals(1, f.s.industry.started());
+        assertEquals(1, f.s.industry.progress(3));
+        assertEquals("gt_shanhai.heliolift.limit.matrix", f.s.industry.limit());
+        f.link.inputs.put(HelioliftProgram.MATRIX, 1L);
+        f.tick(f.s.site.all & ~1);
+        assertEquals(0, f.s.industry.progress(0));
+        assertEquals(1, f.s.industry.progress(1));
+        assertEquals(1, f.s.industry.progress(2));
+        assertEquals(2, f.s.industry.progress(3));
+        run(f, 1);
+        assertEquals(4, f.s.industry.started());
+        assertEquals(1L, f.link.taken.get(HelioliftProgram.MATRIX));
+        assertPaid(f, 8);
+    }
+
+    @Test
+    void aBlockedGroupStillCoversItsInventoryTargetWhileAnotherOrderStarts() {
+        var f = start(order(ARMOR, PRIORITY, 0, 1, 1, 2), order(METALS, STOCK, 0, 1, 4));
+        f.link.cwu = CWU;
+        run(f, 1);
+        f.tick(f.s.site.all & ~1);
+        assertEquals(1, f.s.industry.progress(0));
+        assertEquals(0, f.s.industry.progress(1));
+        assertEquals(1, f.s.industry.progress(2));
+        assertPaid(f, 2);
+    }
+
+    @Test
     void returningPartialReceiptsWaitsForTheOutputGridAndCannotPayTwice() {
         var f = single();
         f.link.extractLimit = 1;
@@ -311,6 +344,92 @@ class HelioliftDispatchTest {
         assertEquals(0, f.s.industry.progress(0));
         assertEquals(2, f.s.industry.started());
         assertPaid(f, DURATION + 1L);
+    }
+
+    @Test
+    void aOneTickComputeDipCannotKeepAPriorityPairWaitingBehindStaggeredLoops() {
+        var f = new HelioliftIndustrialFixture(Tier.O, true);
+        int duration = HelioliftProgram.Pace.BASE.ticksPerBatch();
+        f.start(new Plan("unlock", List.of(order("naquadah", BATCHES, 0, 1, 1))));
+        run(f, duration);
+        assertTrue(f.ledger.control(f.star, f.s.owner, f.star.revision, HelioliftLedger.Control.CAP, 2));
+        f.start(new Plan("mixed", List.of(order("dwarf_matter", PRIORITY, 0, 1, 0x09),
+                order(METALS, LOOP, 0, 0, 2, 4))));
+        f.link.cwu = CWU;
+        run(f, 1);
+        var state = f.s.industry;
+        assertEquals(2, state.progress(1));
+        int before = f.star.free();
+        f.link.cwu = 2 * CWU;
+        run(f, duration - 1);
+        assertEquals(0, state.progress(1));
+        assertEquals(before, f.star.free(), "a waiting pair only holds space, not quota");
+        assertExported(f, METALS, 1);
+        run(f, duration);
+        assertExported(f, "dwarf_matter", 1);
+        assertEquals(before - 2, f.star.free());
+        run(f, 1);
+        assertEquals(2, state.progress(1));
+        assertEquals(2, state.progress(2));
+        state.check(f.s.account);
+    }
+
+    @Test
+    void aPriorityPairWithNoCalibrationOrBlockedRayMustLetOtherWorkStart() {
+        for (boolean blockedRay : List.of(false, true)) {
+            var f = start(order("dwarf_matter", PRIORITY, 0, 1, 0x05), order(METALS, LOOP, 0, 0, 2, 8));
+            f.link.cwu = CWU;
+            run(f, 1);
+            f.link.cwu = 2 * CWU;
+            if (!blockedRay) f.link.inputs.put(HelioliftProgram.MATRIX, 0L);
+            f.tick(blockedRay ? f.s.site.all & ~1 : f.s.site.all);
+            assertEquals(2, f.s.industry.progress(1));
+            assertEquals(1, f.s.industry.progress(3));
+            assertTrue(f.s.industry.calibrated().isEmpty());
+            assertPaid(f, 3);
+        }
+    }
+
+    @Test
+    void partialSupplyAndAnExternalDeliveryReleaseTheGapWithoutDebitingTheWaitingPair() {
+        var f = start(order("dwarf_matter", PRIORITY, 0, 1, 0x05), order(METALS, LOOP, 0, 0, 2, 8));
+        f.link.cwu = CWU;
+        run(f, 1);
+        int quota = f.star.free();
+        var inputs = Map.copyOf(f.link.taken);
+        f.link.cwu = 2 * CWU;
+        run(f, 1);
+        assertEquals(0, f.s.industry.progress(3));
+        f.link.inputs.put(WATER, 1L);
+        f.tick(f.s.site.all & ~8); // no other start, so a partial transfer would be observable
+        assertEquals(inputs, f.link.taken);
+        assertEquals(0, f.s.industry.held());
+        assertEquals(quota, f.star.free());
+        assertPaid(f, 3);
+        f.link.inputs.remove(WATER);
+        f.link.sent.put(HelioliftRecipe.find("dwarf_matter").outputs().getFirst().id(), 1L);
+        run(f, 1);
+        assertEquals(4, f.s.industry.progress(1));
+        assertEquals(1, f.s.industry.progress(3));
+        assertTrue(f.s.industry.calibrated().isEmpty());
+        assertEquals(quota - 1, f.star.free());
+        assertPaid(f, 5);
+        f.s.industry.check(f.s.account);
+    }
+
+    @Test
+    void aRecoveringEnergySupplyLeavesRoomForOtherWorkAlongsideThePriorityPair() {
+        var f = start(order("dwarf_matter", PRIORITY, 0, 1, 0x05), order(METALS, LOOP, 0, 0, 2, 8, 16));
+        f.link.balance = power(Tier.STANDARD);
+        run(f, 1);
+        assertEquals(1, f.s.industry.progress(1));
+        f.link.balance = power(Tier.STANDARD).multiply(BigInteger.valueOf(3));
+        run(f, 1);
+        assertEquals(2, f.s.industry.progress(1));
+        assertEquals(1, f.s.industry.progress(0));
+        assertEquals(1, f.s.industry.progress(2));
+        assertPaid(f, 4);
+        f.s.industry.check(f.s.account);
     }
 
     @Test

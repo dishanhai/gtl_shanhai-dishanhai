@@ -3,8 +3,10 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAccount.Mode;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
@@ -56,6 +58,7 @@ final class HelioliftLedger {
         final HelioliftAccount account;
         final HelioliftExchange exchange;
         final HelioliftIndustry industry;
+        @Nullable GlobalPos harvester;
         long connection;
         boolean export;
         boolean refund;
@@ -101,6 +104,8 @@ final class HelioliftLedger {
             data.putLong("Center", site.center.asLong());
             data.putLong("Anchor", site.anchor.asLong());
             if (site.unified) data.putBoolean("Unified", true);
+            if (harvester != null) data.put("Harvester", GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, harvester)
+                    .result().orElseThrow());
             data.putString("Layout", account.getPrice().getFingerprint());
             data.put("Account", account.save());
             data.put("Exchange", exchange.save());
@@ -132,6 +137,11 @@ final class HelioliftLedger {
             station.connection = data.getLong("Connection");
             station.export = data.getBoolean("Export");
             station.refund = data.getBoolean("Refund");
+            if (data.contains("Harvester")) {
+                require(unified && data.contains("Harvester", Tag.TAG_COMPOUND));
+                station.harvester = GlobalPos.CODEC.parse(NbtOps.INSTANCE, data.get("Harvester"))
+                        .result().orElseThrow(() -> new IllegalArgumentException("Invalid Star Harvester address"));
+            }
             require(!station.refund || station.mode() == Mode.PAUSED);
             require(station.generation > 0 && station.generation <= station.connection && station.connection <= star.revision);
             require(!station.id.equals(star.lastProject) && station.generation > star.lastGeneration);
@@ -179,7 +189,7 @@ final class HelioliftLedger {
             if (data.contains("IndustrialHistory")) {
                 require(history.getClosed() > 0);
                 industrial.read(data.getCompound("IndustrialHistory"));
-                industrial.check(price, history.getClosed(), Map.of(), 0, true);
+                industrial.check(price, history.getClosed(), Map.of(), true);
                 // Even a retired specialty paid at least one unified tick. Mixed O archives share ID counters.
                 if (industrial.compatible(false)) {
                     for (var receipts : List.of(industrial.completed, industrial.abandoned, industrial.calibrations))
@@ -426,6 +436,24 @@ final class HelioliftLedger {
         projects.put(station.id, star);
     }
 
+    @Nullable Star linkedTo(GlobalPos harvester) {
+        for (var star : bound()) if (harvester.equals(star.station.harvester)) return star;
+        return null;
+    }
+
+    /** The project owns the link. Closing the project releases it even if the remote chunk is unloaded. */
+    boolean linkHarvester(Star star, UUID owner, @Nullable GlobalPos address) {
+        if (!online(star) || star.revision >= LIMIT) return false;
+        var station = star.station;
+        if (!station.site.unified || !station.owner.equals(owner) || station.exchange.busy() || station.industry.settling)
+            return false;
+        if (address == null ? station.harvester == null : station.harvester != null || linkedTo(address) != null)
+            return false;
+        station.harvester = address;
+        star.revision++;
+        return true;
+    }
+
     boolean control(Star star, UUID owner, long expected, Control action, int value) {
         if (!online(star) || !star.current(expected)) return false;
         var s = star.station;
@@ -514,6 +542,7 @@ final class HelioliftLedger {
             if (t.contains("Station")) {
                 require(star.external.isEmpty());
                 star.station = Station.read(star, t.getCompound("Station"));
+                require(star.station.harvester == null || ledger.linkedTo(star.station.harvester) == null);
                 require(seen.add(star.station.id) && ledger.room(star.station.site));
                 ledger.projects.put(star.station.id, star);
             }

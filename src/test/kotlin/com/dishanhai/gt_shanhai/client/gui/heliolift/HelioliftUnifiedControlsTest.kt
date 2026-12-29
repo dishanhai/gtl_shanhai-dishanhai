@@ -331,15 +331,6 @@ class HelioliftUnifiedControlsTest {
         assertTrue(draft.valid)
     }
 
-    private fun withBranches(v: View, branches: Int): View {
-        val m = requireNotNull(v.machine())
-        val machine = HelioliftMachineState(m.target(), m.connection(), m.frame(), m.sampledAt(),
-            m.calibrationTarget(), m.paidConstruction(), m.refund(), m.balances(), m.ports(), m.industrial(), branches)
-        return View(v.system(), v.revision(), v.tier(), v.unlocked(), v.cap(), v.free(), v.export(), v.mode(),
-            v.selected(), v.plans(), v.completed(), v.progress(), v.calibrated(), v.limit(), v.pending(), machine)
-            .also { machine.validate(it) }
-    }
-
     @Test fun paidRingAndLifetimeSheetsUseTheActualStationTariffIncludingBeyondLongRange() {
         val local = HelioliftSurvey.Reading(true, List(8) { HelioliftSurvey.Channel(HelioliftSurvey.Status.CLEAR, null) }, 8, 0)
         val sheet = HelioliftProductionReadout { id, _ -> plain(id) }
@@ -350,13 +341,15 @@ class HelioliftUnifiedControlsTest {
             }.map { requireNotNull(it.value).string }
         }
         for (unified in listOf(false, true)) {
-            val paid = if (unified) withBranches(samples.paid(), RING.bit() - 1) else samples.paid()
-            val closed = if (unified) withBranches(samples.empty(), RING.bit() * 2 - 1) else samples.empty()
+            val ring = if (unified) HelioliftIndustrialSamples.unifiedRing() else samples
+            val paid = ring.paid()
+            val closed = ring.empty()
+            val prior = requireNotNull(ring.unobserved().machine()!!.industrial()).paidSlots().toInt()
             val rate = if (unified) BigInteger.valueOf(503_316_480L) else BigInteger.TEN.pow(32)
             fun eu(slots: Int) = String.format(Locale.ROOT, "%,d EU", rate * slots.toBigInteger())
             assertEquals(listOf(eu(1), eu(8)), amounts(paid, Section.COST, "step.eu"))
             assertEquals(listOf(eu(8), eu(8)), amounts(paid, Section.WORK, "step.eu"))
-            assertEquals(listOf(eu(8 * 240)), amounts(closed, Section.STAR, "step.eu"))
+            assertEquals(listOf(eu(prior + 8 * if (unified) 120 else 240)), amounts(closed, Section.STAR, "step.eu"))
             assertEquals(listOf("16,384 CWU", "131,072 CWU"), amounts(paid, Section.COST, "step.cwu"))
             assertEquals(listOf("524,288,000 mB"), amounts(paid, Section.COST, "industry.water"))
         }

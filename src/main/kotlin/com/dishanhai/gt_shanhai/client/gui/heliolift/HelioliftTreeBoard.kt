@@ -10,6 +10,7 @@ import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftPlanGrid.Area
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftPlanPanel.Cell
 import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftEnergy
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Pace
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftUpgrades.Node
 import com.dishanhai.gt_shanhai.common.machine.starlifter.ResearchInk
@@ -200,7 +201,7 @@ internal class HelioliftTreeBoard {
         private fun tool(box: Area, cell: Cell, icon: String? = null, glyphOnly: Boolean = false,
                          tab: Boolean = false, strong: Boolean = cell.primary) {
             val t = bind(box, cell)
-            val hot = t.hot || t.focused
+            val hot = cell.enabled && (t.hot || t.focused)
             val main = strong && cell.enabled
             val color = when {
                 !cell.enabled -> muted
@@ -231,7 +232,7 @@ internal class HelioliftTreeBoard {
             val dx = if (!glyphOnly && mark) side + u(4) else 0
             val y = box.cy + if (t.down) 1 else 0
             if (mark) c.glyph(requireNotNull(icon), if (glyphOnly) box.cx - side / 2 else box.cx - (span + dx) / 2,
-                y - side / 2, side, if (main || cell.selected) color else BLUE)
+                y - side / 2, side, if (!cell.enabled || main || cell.selected) color else BLUE)
             if (!glyphOnly) c.center(cell.label, box.x + u(2) + dx, y - box.h / 2, box.w - dx - u(4), box.h, size, color, role)
             if (t.focused) c.box(box.x, box.y, box.w, box.h, 3, 0, if (main) NAVY else -1)
             if (over(box) && (glyphOnly || cell.hint != null || span + u(4) > box.w))
@@ -265,7 +266,7 @@ internal class HelioliftTreeBoard {
             for ((i, cell) in tabs.withIndex()) {
                 val area = Area(brand + step * i, 0, step, top.h)
                 if (cell.action == null) label(cell.label, area, 9, dim)
-                else tool(area, cell, listOf("play", "status_orbit", "layers", "knowledge")[i], tab = true)
+                else tool(area, cell, cell.icon, tab = true)
             }
             val middle = brand + tabs.size * step + u(6)
             val room = back.x - middle - u(6)
@@ -275,7 +276,7 @@ internal class HelioliftTreeBoard {
                 label(if (c.width(full, 9) <= room) full else progress, Area(middle, 0, room, top.h), 9, dim, end = true)
             }
             g.fill(back.x, u(5), back.x + 1, top.bottom - u(5), edge)
-            tool(back, header.last(), "previous", tab = true)
+            tool(back, header.last(), header.last().icon, tab = true)
             if (a.legend == null && showRoute) return
             val space = (if (a.wide) d.width - d.margin else a.expand.x - d.pad) - d.margin
             val help = small("keys")
@@ -401,6 +402,8 @@ internal class HelioliftTreeBoard {
                     g.flush()
                     val line = Area(axis + u(10), row.y, row.right - axis - u(10), pitch)
                     label(small("capacity", n), line, 9, color, if (current) Role.ACTION else Role.BODY)
+                    if (over(row)) c.hover = small("capacityWork", n, n * Pace.BASE.work(),
+                        n * Pace.MILLENNIUM.work(), n * Pace.BOTH.work())
                     if (current) c.glyph("next", line.right - u(10), row.cy - u(5), u(10), BLUE)
                 }
                 val divider = first + pitch * stops.size + u(4)

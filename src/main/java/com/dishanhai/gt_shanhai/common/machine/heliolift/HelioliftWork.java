@@ -3,8 +3,11 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAccount.Mode;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftExchange.Flow;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Station;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Pace;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Port;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Limit;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumComputation;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResonanceLinks;
 import com.gregtechceu.gtceu.api.capability.IEnergyContainer;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
 import com.gregtechceu.gtceu.api.capability.forge.GTCapability;
@@ -14,9 +17,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationNetwork;
+import org.gtlcore.gtlcore.api.machine.computation.ComputationNode;
 
+import javax.annotation.Nullable;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.LiftSupply.EU;
 
@@ -26,10 +32,105 @@ final class HelioliftWork {
     interface Computation {
         long quote();
         boolean commit(long amount);
+        default Pace pace() { return Pace.BASE; }
+    }
+
+    /** One route pays the full settlement. The same controller can be visible on both routes. */
+    static final class Linked implements Computation {
+        @Nullable private final Computation optical;
+        private final Computation millennium;
+        private final BooleanSupplier harvesting;
+        private long opticalOffer, millenniumOffer;
+        private Pace pace = Pace.BASE;
+
+        Linked(@Nullable Computation optical, Computation millennium, BooleanSupplier harvesting) {
+            this.optical = optical;
+            this.millennium = millennium;
+            this.harvesting = harvesting;
+        }
+
+        @Override public long quote() {
+            millenniumOffer = millennium.quote();
+            opticalOffer = optical == null ? 0 : optical.quote();
+            return Math.max(millenniumOffer, opticalOffer);
+        }
+
+        @Override public boolean commit(long amount) {
+            pace = Pace.BASE;
+            if (amount <= 0 || amount > Math.max(millenniumOffer, opticalOffer)) return false;
+            boolean dedicated = amount <= millenniumOffer;
+            var source = dedicated ? millennium : optical;
+            opticalOffer = millenniumOffer = 0;
+            boolean active = harvesting.getAsBoolean();
+            if (source == null || !source.commit(amount)) return false;
+            pace = Pace.linked(dedicated, active);
+            return true;
+        }
+
+        @Override public Pace pace() { return pace; }
+    }
+
+    @Nullable
+    static Computation industrial(ServerLevel level, Station station, ServerPlayer owner,
+                                  @Nullable HelioliftHatches.Storage hatches) {
+        var wire = wired(level, station, owner);
+        if (!station.site.unified) return wire;
+        var site = station.site;
+        var host = HelioliftControllerMachine.loaded(HelioliftInspection.chunk(level, site.controller),
+                site.controller, site.layout);
+        if (host == null || !host.unified()) return null;
+        var formation = host.formation();
+        var cable = wire != null && wire.provider() instanceof ComputationNode node ? node : null;
+        var millennium = new Computation() {
+            // Both quotes must see the same receivers and named limits. Recheck after external material transfers.
+            private final MillenniumComputation.Pool offered = resolve();
+
+            private MillenniumComputation.Pool resolve() {
+                return MillenniumComputation.connected(hatches == null ? List.of() : hatches.receivers(), cable);
+            }
+
+            @Nullable private MillenniumComputation.Pool current() {
+                if (host.isInValid() || !host.isFormed() || host.getMultiblockState().hasError()
+                        || !formation.equals(host.formation()) || !HelioliftInspection.access(owner, level, site.controller)
+                        || HelioliftControllerMachine.loaded(HelioliftInspection.chunk(level, site.controller),
+                                site.controller, site.layout) != host) return null;
+                if (wire != null) {
+                    var live = wired(level, station, owner);
+                    if (live == null || live.provider() != wire.provider()) return null;
+                }
+                return resolve();
+            }
+
+            @Override public long quote() { return offered.available(host); }
+            @Override public boolean commit(long amount) {
+                var pool = current();
+                if (pool == null) return false;
+                try (var tx = pool.reserve(amount, host)) {
+                    if (tx == null) return false;
+                    tx.commit();
+                    return true;
+                }
+            }
+        };
+        var optical = wire == null ? null : new Computation() {
+            @Override public long quote() { return millennium.offered.withConsumer(host, wire::quote); }
+            @Override public boolean commit(long amount) {
+                var pool = millennium.current();
+                return pool != null && pool.withConsumer(host, () -> wire.commit(amount));
+            }
+        };
+        return new Linked(optical, millennium, () -> station.harvester != null
+                && StellarResonanceLinks.supportsLift(owner, station.harvester, true));
+    }
+
+    @Nullable
+    static Computation optical(ServerLevel level, Station station, ServerPlayer owner) {
+        return wired(level, station, owner);
     }
 
     /** Only the outward face of the registered receiver is a valid wired route. */
-    static Computation optical(ServerLevel level, Station station, ServerPlayer owner) {
+    @Nullable
+    private static Wired wired(ServerLevel level, Station station, ServerPlayer owner) {
         var a = station.account;
         if (a.getMode() == Mode.UPGRADE || station.industry.selected() < 0 &&
                 a.getUnlocked() <= a.getPrice().getBeams()) return null;
@@ -39,16 +140,19 @@ final class HelioliftWork {
         if (adapter == null || !adapter.matches(station, Port.COMPUTER)
                 || !HelioliftInspection.access(owner, level, contact) || !HelioliftInspection.access(owner, level, pos))
             return null;
-        var be = HelioliftInspection.chunk(level, pos).getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
-        if (!(be instanceof OpticalPipeBlockEntity pipe) || pipe.isRemoved() || !pipe.isConnected(Direction.DOWN)) return null;
+        var chunk = HelioliftInspection.chunk(level, pos);
+        if (chunk == null) return null;
+        var be = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK);
+        if (!(be instanceof OpticalPipeBlockEntity pipe) || pipe.isRemoved() || pipe.getLevel() != level
+                || !pipe.getBlockPos().equals(pos) || !pipe.isConnected(Direction.DOWN)) return null;
         var provider = pipe.getCapability(GTCapability.CAPABILITY_COMPUTATION_PROVIDER, Direction.DOWN).orElse(null);
-        return provider == null ? null : new Wired(List.of(provider));
+        return provider == null ? null : new Wired(provider);
     }
 
-    private record Wired(List<IOpticalComputationProvider> providers) implements Computation {
-        @Override public long quote() { return ComputationNetwork.available(this, providers); }
+    private record Wired(IOpticalComputationProvider provider) implements Computation {
+        @Override public long quote() { return ComputationNetwork.available(this, List.of(provider)); }
         @Override public boolean commit(long amount) {
-            try (var tx = ComputationNetwork.reserve(this, providers, amount, amount)) {
+            try (var tx = ComputationNetwork.reserve(this, List.of(provider), amount, amount)) {
                 if (tx == null || tx.amount() != amount) return false;
                 tx.commit();
                 return true;

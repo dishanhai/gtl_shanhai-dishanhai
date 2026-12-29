@@ -2,6 +2,8 @@
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 
 import java.io.BufferedReader;
@@ -13,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 final class OrbitalTopology {
     private static final class Blueprint {
@@ -47,6 +50,7 @@ final class OrbitalTopology {
     final int matrices;
     private final List<Marker> markers;
     private final Map<String, Marker> telemetryModules;
+    private final Availability required;
 
     enum Group { EXTRACTOR, NODE, SHELL, CLUSTER, CAPTURE, DECOMPOSER, RING }
 
@@ -75,7 +79,7 @@ final class OrbitalTopology {
         static final Availability NONE = new Availability(0, 0, 0, 0, 0, 0);
     }
 
-    record Anchor(BlockPos offset, String module, int matrices) {}
+    record Anchor(BlockPos offset, ResourceLocation block, String module, int matrices) {}
 
     OrbitalTopology() throws IOException { this(OrbitalLayout.LEGACY); }
 
@@ -91,7 +95,7 @@ final class OrbitalTopology {
                 String[] fields = line.split("\t", -1);
                 var offset = new BlockPos(Integer.parseInt(fields[1]), Integer.parseInt(fields[2]),
                         Integer.parseInt(fields[3]));
-                var anchor = new Anchor(offset, fields[5], Integer.parseInt(fields[6]));
+                var anchor = new Anchor(offset, new ResourceLocation(fields[4]), fields[5], Integer.parseInt(fields[6]));
                 if (anchors.put(fields[0], anchor) != null) throw new IllegalArgumentException("Duplicate orbital anchor");
                 var marker = Marker.read(fields[0], anchor);
                 if (marker != null) markers.add(marker);
@@ -101,6 +105,7 @@ final class OrbitalTopology {
         }
         this.anchors = Map.copyOf(anchors);
         this.markers = List.copyOf(markers);
+        required = masks(marker -> true);
         var modules = new LinkedHashMap<String, Marker>();
         for (Marker marker : markers) {
             switch (marker.group()) {
@@ -121,10 +126,10 @@ final class OrbitalTopology {
         Marker marker = telemetryModules.get(module);
         if (marker == null || state.rift() && marker.group() == Group.NODE) return null;
         int mask = switch (marker.group()) {
-            case CLUSTER -> state.operational() ? state.clusterMask() : 0;
+            case CLUSTER -> state.clusterWorkingMask();
             case NODE -> state.rift() ? 0 : state.dysonNodeMask();
             case SHELL -> state.dysonActive();
-            case EXTRACTOR -> state.energized() && state.stage() >= 3 ? state.extractorMask() : 0;
+            case EXTRACTOR -> state.extractorWorkingMask();
             case CAPTURE -> state.captureWorkingMask();
             default -> 0;
         };
@@ -132,9 +137,22 @@ final class OrbitalTopology {
     }
 
     Availability availability(ServerLevel level, BlockPos origin, OrbitalOrientation orientation) {
+        return availability(origin, orientation, pos -> level.hasChunkAt(pos)
+                ? BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()) : null);
+    }
+
+    Availability availability(BlockPos origin, OrbitalOrientation orientation, Function<BlockPos, ResourceLocation> blockAt) {
+        return masks(marker -> marker.anchor().block().equals(blockAt.apply(orientation.world(origin, marker.anchor().offset()))));
+    }
+
+    boolean complete(Availability available) {
+        return required.equals(available);
+    }
+
+    private Availability masks(java.util.function.Predicate<Marker> present) {
         int[] masks = new int[Group.values().length];
         for (Marker marker : markers) {
-            if (level.hasChunkAt(orientation.world(origin, marker.anchor().offset()))) {
+            if (present.test(marker)) {
                 masks[marker.group().ordinal()] |= 1 << marker.bit();
             }
         }

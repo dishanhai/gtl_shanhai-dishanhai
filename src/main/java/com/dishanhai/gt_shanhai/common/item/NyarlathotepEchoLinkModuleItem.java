@@ -30,7 +30,10 @@ public final class NyarlathotepEchoLinkModuleItem extends Item {
         var machine = MetaMachine.getMachine(level, pos);
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide) {
-                if (machine instanceof ShanhaiNyarlathotepEchoMachine echo) echo.clearNyarlathotepLink();
+                if (machine instanceof ShanhaiNyarlathotepEchoMachine echo) {
+                    if (!GuixuLinkAccess.mayEdit(player, echo)) return InteractionResult.CONSUME;
+                    echo.clearNyarlathotepLink();
+                }
                 if (stack.hasTag()) stack.getTag().remove(KEY);
                 send(player, "cleared");
             }
@@ -40,7 +43,9 @@ public final class NyarlathotepEchoLinkModuleItem extends Item {
             if (!level.isClientSide) {
                 if (!source.isFormed() || !source.isNyarlathotepLinkLoaded() || source.isInValid()) send(player, "invalid");
                 else {
+                    if (!GuixuLinkAccess.mayEdit(player, source)) return InteractionResult.CONSUME;
                     var address = new CompoundTag();
+                    GuixuLinkAccess.record(address, source.guixuInstanceId());
                     address.putString("dimension", GuixuEngineLink.dimensionOf(level));
                     address.putLong("position", source.getPos().asLong());
                     stack.getOrCreateTag().put(KEY, address);
@@ -52,7 +57,8 @@ public final class NyarlathotepEchoLinkModuleItem extends Item {
         if (!(machine instanceof ShanhaiNyarlathotepEchoMachine echo)) return InteractionResult.PASS;
         if (!level.isClientSide) {
             CompoundTag address = stack.hasTag() && stack.getTag().contains(KEY) ? stack.getTag().getCompound(KEY) : null;
-            if (address == null) send(player, "no_source");
+            if (address == null || !address.contains("dimension", net.minecraft.nbt.Tag.TAG_STRING)
+                    || !address.contains("position", net.minecraft.nbt.Tag.TAG_LONG)) send(player, "no_source");
             else if (!echo.isFormed() || !echo.isEchoLoaded() || echo.isInValid()) send(player, "invalid");
             else if (echo.hasNyarlathotepLink()) send(player, "occupied");
             else {
@@ -60,7 +66,16 @@ public final class NyarlathotepEchoLinkModuleItem extends Item {
                 if (!(source instanceof ShanhaiNyarlathotepPreviewMachine nyarlathotep) || !nyarlathotep.isFormed()
                         || !nyarlathotep.isNyarlathotepLinkLoaded() || nyarlathotep.isInValid()) send(player, "unavailable");
                 else {
-                    echo.setNyarlathotepLink(address.getString("dimension"), BlockPos.of(address.getLong("position")));
+                    if (!GuixuLinkAccess.mayEdit(player, nyarlathotep) || !GuixuLinkAccess.mayEdit(player, echo)) {
+                        return InteractionResult.CONSUME;
+                    }
+                    if (!GuixuLinkAccess.matches(address, nyarlathotep.guixuInstanceId())) {
+                        stack.getTag().remove(KEY);
+                        send(player, "no_source");
+                        return InteractionResult.CONSUME;
+                    }
+                    echo.setNyarlathotepLink(address.getString("dimension"), BlockPos.of(address.getLong("position")),
+                            nyarlathotep.guixuInstanceId());
                     if (player.getAbilities().instabuild) stack.getTag().remove(KEY); else stack.shrink(1);
                     send(player, "linked");
                 }

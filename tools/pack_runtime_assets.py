@@ -4,6 +4,7 @@ import gzip
 import io
 import lzma
 from pathlib import Path
+import re
 import shutil
 import struct
 import zlib
@@ -14,9 +15,12 @@ ASSETS = "assets/gt_shanhai/"
 DIRECT = (
     *(ASSETS + "text_binary/" + name + ".bin" for name in ("lang", "markdown", "catalog")),
     ASSETS + "repose/cabin.mesh",
+    ASSETS + "shaders/loading/genesis/fire-field.bin",
     "data/gt_shanhai/recipe_binary/recipes.bin",
 )
 BLOCK_LIMIT = 256 * 1024
+OBSERVATORY_COLUMN_ROWS = 65536
+BLOCK_TEXTURES = {"chaos", "chaos_idle", "connected", "heliolift_ctm", "machine", "multiblock"}
 
 
 def xz(data, dictionary=BLOCK_LIMIT):
@@ -75,6 +79,80 @@ def pack_groups(root, groups, write):
           + entries + b"".join(struct.pack(">I", len(block)) + block for block in blocks))
 
 
+def position_runs(data):
+    """Fold distant repeats across the three position columns before gzip."""
+    # Leave nearby matches to DEFLATE. Sample one key every eight bytes and
+    # keep the first occurrence so the decoder can copy from a completed run.
+    span = 40
+    window = 32768
+    seen = {}
+    output = bytearray()
+    start = offset = 0
+    while offset + span <= len(data):
+        key = data[offset:offset + span]
+        previous = seen.get(key)
+        if previous is None or offset - previous < window:
+            if previous is None and offset % 8 == 0:
+                seen[key] = offset
+            offset += 1
+            continue
+
+        distance = offset - previous
+        end = offset + span
+        limit = min(offset + distance, len(data))
+        while end < limit and data[end] == data[end - distance]:
+            end += 1
+        if offset > start:
+            output.extend(struct.pack(">i", offset - start))
+            output.extend(data[start:offset])
+        output.extend(struct.pack(">iI", offset - end, distance))
+        start = offset = end
+    if start < len(data):
+        output.extend(struct.pack(">i", len(data) - start))
+        output.extend(data[start:])
+    return output
+
+
+def compact_observatory(data):
+    """HLR3 adds position runs to the HLR2 delta planes. Indices stay in order."""
+    mesh = memoryview(gzip.decompress(data))
+    if mesh[:4] != b"HLR1":
+        raise ValueError("Expected the authored HLR1 observatory mesh")
+    result = bytearray(b"HLR3")
+    pos = 4
+    while pos < len(mesh):
+        vertices, stride, elements = struct.unpack_from("<III", mesh, pos)
+        result.extend(mesh[pos:pos + 12])
+        pos += 12
+        if not vertices or stride < 3 or (vertices * stride + elements) * 4 > len(mesh) - pos:
+            raise ValueError("Invalid HLR1 layer size")
+        for count, width in ((vertices, stride), (elements, 1)):
+            if not count:
+                continue
+            end = pos + count * width * 4
+            # Predict each field from the preceding row, never rounding the float values.
+            previous = [0] * width
+            deltas = bytearray(end - pos)
+            for i, (word,) in enumerate(struct.iter_unpack("<I", mesh[pos:end])):
+                field = i % width
+                struct.pack_into("<I", deltas, i * 4, (word - previous[field]) & 0xffffffff)
+                previous[field] = word
+            # All vertex layouts start with XYZ. Share repeats only within this
+            # layer, keeping the scratch space bounded by its position count.
+            positions = bytearray()
+            for field in range(width):
+                target = positions if width > 1 and field < 3 else result
+                for row in range(0, count, OBSERVATORY_COLUMN_ROWS):
+                    start = (row * width + field) * 4
+                    stop = (row + OBSERVATORY_COLUMN_ROWS) * width * 4
+                    for byte in range(4):
+                        target.extend(deltas[start + byte:stop:width * 4])
+                if field == 2:
+                    result.extend(position_runs(bytes(positions)))
+            pos = end
+    return gzip.compress(result, compresslevel=9, mtime=0)
+
+
 def pack_asteria(root, write, removed):
     for folder in (ASSETS + "asteria", "data/gt_shanhai/asteria"):
         for source in sorted((root / folder).glob("*.bin.gz")):
@@ -113,9 +191,12 @@ def main():
             groups[0].append(name)
         elif name in ("kinetic/layout.json", "kinetic/meshes.json"):
             groups[1].append(name)
-        elif parts[:2] == ("models", "block") and "chaos" in name and path.suffix == ".json":
+        elif name.startswith(("models/block/", "models/item/")) and name.endswith(".json"):
             groups[2].append(name)
-        elif parts[:3] == ("textures", "block", "chaos"):
+        # These sprites and their animation metadata are opened together by
+        # the block atlas. Keep classpath-loaded startup and preview art loose.
+        elif (parts[:2] == ("textures", "block") and parts[2] in BLOCK_TEXTURES
+              and re.fullmatch(r"[a-z0-9_./-]+[.]png(?:[.]mcmeta)?", name)):
             groups[3].append(name)
         elif path.suffix == ".png":
             raw = path.read_bytes()
@@ -127,6 +208,9 @@ def main():
             if optimized != raw:
                 write(ASSETS + name, optimized)
                 removed.add(ASSETS + name)
+    observatory = ASSETS + "shaders/heliolift/observatory.bin.gz"
+    write(observatory, compact_observatory((root / observatory).read_bytes()))
+    removed.add(observatory)
     pack_asteria(root, write, removed)
     pack_groups(root, groups, write)
     removed.update(ASSETS + path for group in groups for path in group)

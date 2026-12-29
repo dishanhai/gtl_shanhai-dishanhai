@@ -3,14 +3,20 @@ package com.dishanhai.gt_shanhai.common.machine.millennium;
 import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumTransmitter.Address;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationNode;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationScheduler;
 import org.gtlcore.gtlcore.api.machine.computation.ComputationSource;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +27,50 @@ import static com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumCompu
 import static org.junit.jupiter.api.Assertions.*;
 
 class MillenniumComputationTest {
+    @Test
+    void damagedReceiverKeepsWirelessRoutingUntilThePlayerUnpairsIt() {
+        var block = new BlockEntity(BlockEntityType.CHEST, BlockPos.ZERO, Blocks.CHEST.defaultBlockState()) {};
+        var holder = (IMachineBlockEntity) Proxy.newProxyInstance(IMachineBlockEntity.class.getClassLoader(),
+                new Class<?>[]{IMachineBlockEntity.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getSelf" -> block;
+                    case "getRootStorage", "getLevel" -> null;
+                    default -> throw new AssertionError(method);
+                });
+        var hatch = new MillenniumResearchHatch(holder);
+        var key = "MillenniumTransmitter";
+        var valid = new Address(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"),
+                BlockPos.ZERO, UUID.randomUUID()).save();
+        var incomplete = valid.copy();
+        incomplete.remove("Id");
+        for (var broken : List.of(incomplete, StringTag.valueOf("invalid"))) {
+            var saved = new CompoundTag();
+            saved.put(key, broken);
+            hatch.loadCustomPersistedData(saved);
+            assertTrue(hatch.isBound(), "A stored wireless selection must block the optical fallback");
+            assertTrue(hatch.hasInvalidLink());
+            assertNull(hatch.wirelessNode());
+            var reloaded = new CompoundTag();
+            hatch.saveCustomPersistedData(reloaded, false);
+            assertEquals(broken, reloaded.get(key));
+            var drop = new CompoundTag();
+            hatch.saveCustomPersistedData(drop, true);
+            assertFalse(drop.contains(key));
+            assertTrue(hatch.unbind());
+            assertFalse(hatch.hasInvalidLink());
+            assertFalse(hatch.isBound());
+            var cleared = new CompoundTag();
+            hatch.saveCustomPersistedData(cleared, false);
+            assertFalse(cleared.contains(key));
+        }
+        var saved = new CompoundTag();
+        saved.put(key, valid);
+        hatch.loadCustomPersistedData(saved);
+        assertTrue(hatch.isBound());
+        assertFalse(hatch.hasInvalidLink());
+        hatch.loadCustomPersistedData(new CompoundTag());
+        assertFalse(hatch.isBound(), "A protocol 54 receiver without a selection retains its optical route");
+    }
+
     @Test
     void pairingRetainsDimensionPositionAndIdentityAndRejectsIncompleteRecords() {
         var address = new Address(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"),

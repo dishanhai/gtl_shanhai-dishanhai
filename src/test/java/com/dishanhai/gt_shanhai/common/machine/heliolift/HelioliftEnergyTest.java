@@ -13,10 +13,10 @@ import java.util.UUID;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Action.*;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.*;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRegistryTest.*;
-import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff.DURATION;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HelioliftEnergyTest {
+    private static final int DURATION = Pace.BASE.ticksPerBatch();
     private static final BigInteger OPV = BigInteger.valueOf(GTValues.VA[GTValues.OpV]);
     private static final BigInteger MAX = BigInteger.valueOf(GTValues.VA[GTValues.MAX]);
 
@@ -89,7 +89,7 @@ class HelioliftEnergyTest {
         assertEquals(held, link.taken);
         assertTrue(resumed.inputs.isEmpty());
         assertEquals(quota - 1, restored.get("sol").free());
-        assertEquals(1, resumed.progress(0));
+        assertEquals(2, resumed.progress(0));
         assertEquals(OPV, resumed.totals.energy(resumed.price));
         assertEquals(BigInteger.ZERO, link.balance);
         assertEquals(CWU, link.computed);
@@ -107,7 +107,7 @@ class HelioliftEnergyTest {
         link.extractLimit = 1;
         tick(ledger, link, 1);
         assertEquals(1, state.held());
-        assertEquals(2, state.progress(0));
+        assertEquals(4, state.progress(0));
         assertEquals(0, state.progress(1));
         assertEquals(OPV.multiply(BigInteger.TWO), link.spent);
         assertEquals(2 * CWU, link.computed);
@@ -115,8 +115,8 @@ class HelioliftEnergyTest {
         link.extractLimit = Long.MAX_VALUE;
         tick(ledger, link, 1);
         assertEquals(0, state.held());
-        assertEquals(3, state.progress(0));
-        assertEquals(1, state.progress(1));
+        assertEquals(6, state.progress(0));
+        assertEquals(2, state.progress(1));
         assertEquals(2 * water(Tier.O), link.taken.get(WATER));
         assertEquals(BigInteger.ZERO, link.balance);
         assertEquals(4 * CWU, link.computed);
@@ -135,7 +135,7 @@ class HelioliftEnergyTest {
         tick(ledger, link, 1);
         var state = ledger.get("sol").station.industry;
         assertEquals(0, state.progress(0));
-        assertEquals(1, state.progress(1));
+        assertEquals(2, state.progress(1));
         assertEquals(first.add(OPV), link.spent);
         link.balance = BigInteger.TEN.pow(20);
         tick(ledger, link, DURATION);

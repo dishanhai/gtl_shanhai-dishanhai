@@ -1,0 +1,5 @@
+!*.md
+!*.json
+!tools/*.py
+__pycache__/
+.mc-pixel-workspace.lock

@@ -25,17 +25,17 @@ import java.util.Set;
 
 /** 山海：原件保持不動，只解碼一次供顯示和搜尋；母樣板僅編碼第一個可預覽配方。 */
 record StellarCloudPatternPreview(ItemStack definition, Component title, List<Component> tooltip, String searchText,
-                                  boolean originalIcon) {
+                                  List<Component> searchNames, boolean originalIcon) {
     private static final String PREFIX = "gt_shanhai.cloud.";
 
     /** A session holds only unfinished rows. One advance costs one ID or one material, including hasNext(). */
     static final class Scan {
         private final ItemStack original;
         private final Component originalTitle;
-        private final StringBuilder search;
+        private final StringBuilder search = new StringBuilder();
         private final List<Component> lines = new ArrayList<>();
         private final List<Component> shown = new ArrayList<>();
-        private final Set<String> names = new LinkedHashSet<>();
+        private final Set<Component> names = new LinkedHashSet<>();
         private SelectedRecipePattern.CloudCursor selected;
         private Iterator<IPatternDetails> wildcard;
         private ItemStack icon = ItemStack.EMPTY;
@@ -45,7 +45,13 @@ record StellarCloudPatternPreview(ItemStack definition, Component title, List<Co
         Scan(ItemStack original) {
             this.original = original;
             originalTitle = original.getHoverName();
-            search = new StringBuilder(originalTitle.getString());
+            addName(originalTitle);
+        }
+
+        private void addName(Component name) {
+            if (!names.add(name)) return;
+            if (!search.isEmpty()) search.append(' ');
+            search.append(name.getString());
         }
 
         ItemStack icon() { return icon; }
@@ -83,8 +89,7 @@ record StellarCloudPatternPreview(ItemStack definition, Component title, List<Co
                         var entry = PatternGeneratorRecipes.describe(recipe);
                         for (var output : entry.encodedOutputs()) {
                             if (output == null) continue;
-                            String name = output.what().getDisplayName().getString();
-                            if (names.add(name)) search.append(' ').append(name);
+                            addName(output.what().getDisplayName());
                         }
                         if (!attempted && !entry.encodedOutputs().isEmpty()) {
                             attempted = true;
@@ -103,7 +108,7 @@ record StellarCloudPatternPreview(ItemStack definition, Component title, List<Co
                     var pattern = wildcard.next();
                     if (pattern != null) {
                         if (recipes++ == 0) icon = pattern.getDefinition().toStack();
-                        for (var output : pattern.getOutputs()) search.append(' ').append(output.what().getDisplayName().getString());
+                        for (var output : pattern.getOutputs()) addName(output.what().getDisplayName());
                     }
                     return null;
                 }
@@ -129,7 +134,7 @@ record StellarCloudPatternPreview(ItemStack definition, Component title, List<Co
                 }
                 lines.add(tr("ui.outputs", Component.empty()));
                 for (var output : details.getOutputs()) {
-                    search.append(' ').append(output.what().getDisplayName().getString());
+                    addName(output.what().getDisplayName());
                     lines.add(ingredient(output, 1));
                 }
                 if (details instanceof AECraftingPattern crafting) {
@@ -142,7 +147,7 @@ record StellarCloudPatternPreview(ItemStack definition, Component title, List<Co
 
         private StellarCloudPatternPreview result(ItemStack definition, Component title) {
             return new StellarCloudPatternPreview(definition.copy(), title, List.copyOf(lines),
-                    search.toString().toLowerCase(Locale.ROOT), definition == original);
+                    search.toString().toLowerCase(Locale.ROOT), List.copyOf(names), definition == original);
         }
     }
 

@@ -17,4 +17,8 @@ public interface MEPatternBufferSlot2PatternAccessor {
 
     @Accessor("slot2PatternMap")
     Int2ObjectMap<IPatternDetails> gtShanhai$getSlot2PatternMap();
+
+    /** Core 解码得到的固定电路号，独立于订单临时写入的 SlotCacheManager。 */
+    @Accessor("patternCircuitConfigs")
+    int[] gtShanhai$getPatternCircuitConfigs();
 }

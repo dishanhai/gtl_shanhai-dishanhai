@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.heliolift;
 
 import com.dishanhai.gt_shanhai.common.machine.MachineEditAccess;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,7 +12,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -42,31 +42,44 @@ final class HelioliftInspection {
         this.site = site;
         var layout = site.layout;
         expected = STATES.computeIfAbsent(layout.tier(), tier -> {
-            var states = new BlockState[layout.size()];
-            for (int i = 0; i < states.length; i++) states[i] = HelioliftBlocks.state(layout, i);
+            var states = new BlockState[layout.paletteSize()];
+            for (int i = 0; i < layout.size(); i++) {
+                int key = layout.panelKey(i);
+                if (states[key] == null) states[key] = HelioliftBlocks.state(layout, i);
+            }
             return states;
         });
-        // The high bits select a template entry. The low twelve bits select a voxel inside its section.
-        var index = new LinkedHashMap<Long, Map<Integer, Cells>>();
+        // A column spans at most the height of the shell. Address its sections directly, including negative Y.
+        int radius = layout.tier().height() / 2;
+        int bottom = (site.center.getY() - radius) >> 4;
+        int height = ((site.center.getY() + radius) >> 4) - bottom + 1;
+        var index = new Long2ObjectOpenHashMap<Cells[]>(site.chunks.size());
+        for (long column : site.chunks.keySet()) index.put(column, new Cells[height]);
         for (int i = 0; i < layout.size(); i++) {
             if (site.lenses.contains(i)) continue;
             int x = site.center.getX() + layout.x(i), y = site.center.getY() + layout.y(i), z = site.center.getZ() + layout.z(i);
-            index.computeIfAbsent(ChunkPos.asLong(x >> 4, z >> 4), k -> new LinkedHashMap<>())
-                    .computeIfAbsent(y >> 4, k -> new Cells()).add(pack(i, x, y, z));
+            var column = index.get(ChunkPos.asLong(x >> 4, z >> 4));
+            int section = (y >> 4) - bottom;
+            if (column[section] == null) column[section] = new Cells();
+            column[section].add(pack(layout.panelKey(i), x, y, z));
         }
-        var grouped = new ArrayList<Column>();
+        var grouped = new ArrayList<Column>(site.chunks.size());
         site.chunks.forEach((chunk, pos) -> {
-            var sections = index.getOrDefault(chunk, Map.of());
+            var sections = index.get(chunk.longValue());
             var slices = new ArrayList<Section>();
-            sections.forEach((y, cells) -> slices.add(new Section(y, Arrays.copyOf(cells.entries, cells.count))));
+            for (int i = 0; i < sections.length; i++) {
+                var cells = sections[i];
+                if (cells != null) slices.add(new Section(bottom + i, Arrays.copyOf(cells.entries, cells.count)));
+            }
             grouped.add(new Column(pos, slices.toArray(Section[]::new)));
         });
         columns = grouped.toArray(Column[]::new);
         reset(Condition.UNCHECKED);
     }
 
-    static int pack(int i, int x, int y, int z) {
-        return (i << 12) | (x & 15) << 8 | (y & 15) << 4 | (z & 15);
+    // The high bits select an expected state. The low twelve bits select a voxel inside its section.
+    static int pack(int key, int x, int y, int z) {
+        return (key << 12) | (x & 15) << 8 | (y & 15) << 4 | (z & 15);
     }
 
     private static final class Cells {
@@ -177,7 +190,8 @@ final class HelioliftInspection {
         var chunk = chunk(inspecting, cursor);
         if (chunk == null) return HelioliftSite.Reading.UNKNOWN;
         var state = chunk.getBlockState(cursor);
-        boolean clear = lens ? state == expected[site.layout.find(offset)] : state.isAir() && state.getFluidState().isEmpty();
+        boolean clear = lens ? state == expected[site.layout.panelKey(site.layout.find(offset))]
+                : state.isAir() && state.getFluidState().isEmpty();
         return clear ? HelioliftSite.Reading.CLEAR : HelioliftSite.Reading.BLOCKED;
     }
 }

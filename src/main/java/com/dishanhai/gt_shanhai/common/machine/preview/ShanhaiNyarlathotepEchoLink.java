@@ -16,6 +16,7 @@ public final class ShanhaiNyarlathotepEchoLink {
             return null;
         var target = GuixuNyarlathotepLink.machineAt(level.getServer(), echo.getLinkedNyarlathotepDim(), echo.getLinkedNyarlathotepPos());
         return target instanceof ShanhaiNyarlathotepPreviewMachine nyarlathotep && !nyarlathotep.isInValid()
-                && nyarlathotep.isFormed() && nyarlathotep.isNyarlathotepLinkLoaded() ? nyarlathotep : null;
+                && nyarlathotep.isFormed() && nyarlathotep.isNyarlathotepLinkLoaded()
+                && echo.matchesSource(nyarlathotep) ? nyarlathotep : null;
     }
 }

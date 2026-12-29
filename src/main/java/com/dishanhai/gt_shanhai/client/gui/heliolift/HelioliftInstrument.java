@@ -17,6 +17,8 @@ final class HelioliftInstrument {
     private static ShaderInstance shader;
 
     static final int FRAME = 0, INSET = 1, KEY = 2, SOCKET = 3, FINDER = 4, GIMBAL = 5, RULE = 6;
+    private static final int METER = 7;
+    static final int SEGMENTS = 24;
     private static final int HIGH = 16, SELECTED = 32, HOVER = 64, PRESSED = 128;
 
     private HelioliftInstrument() {}
@@ -25,8 +27,11 @@ final class HelioliftInstrument {
         shader = null;
         HelioliftArt.register(event, NAME, DefaultVertexFormat.POSITION_COLOR_TEX, candidate -> {
             int id = candidate.getId();
-            if (StellarShaderInput.acceptsDraw(candidate) && glGetAttribLocation(id, "Position") == 0
+            // Older packs interpret layer 7 as the attitude sphere. Validate the linked stage as well as its JSON.
+            if (StellarShaderInput.acceptsDraw(candidate) && StellarShaderInput.FLOAT.required(candidate, "MeterSegments")
+                    && glGetAttribLocation(id, "Position") == 0
                     && glGetAttribLocation(id, "Color") == 1 && glGetAttribLocation(id, "UV0") == 2) {
+                candidate.safeGetUniform("MeterSegments").set((float) SEGMENTS);
                 shader = candidate;
             } else GTDishanhaiMod.LOGGER.warn("Incompatible Heliolift instrument shader, using plain controls");
         });
@@ -38,6 +43,26 @@ final class HelioliftInstrument {
         int flags = layer | (contrast ? HIGH : 0) | (selected ? SELECTED : 0)
                 | (hovered ? HOVER : 0) | (pressed ? PRESSED : 0);
         quad(g, Layer.TYPE, x, y, width, height, scale, flags, 0, 0, 255);
+        return true;
+    }
+
+    static void frame(GuiGraphics g, int x, int y, int width, int height, float scale, boolean inset, int radius) {
+        if (shader != null) quad(g, Layer.TYPE, x, y, width, height, scale, inset ? INSET : FRAME, radius, 0, 255);
+    }
+
+    // The five upper bits carry the number of complete sectors. Never round a partial scan up.
+    static int filledSegments(int count, int total) {
+        return total <= 0 ? 0 : (int) (Math.clamp(count, 0, total) * (long) SEGMENTS / total);
+    }
+
+    static int meterFlags(int count, int total) {
+        return METER | (filledSegments(count, total) << 3);
+    }
+
+    static boolean meter(GuiGraphics g, int x, int y, int size, float scale, int count, int total, int ink) {
+        if (shader == null) return false;
+        quad(g, Layer.TYPE, x, y, size, size, scale, meterFlags(count, total),
+                ink >> 16 & 255, ink >> 8 & 255, ink & 255);
         return true;
     }
 

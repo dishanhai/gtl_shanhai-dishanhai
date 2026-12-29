@@ -9,7 +9,7 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftHatches;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPart;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
-import com.gregtechceu.gtceu.api.machine.multiblock.part.TieredIOPartMachine;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -72,15 +72,15 @@ public final class HelioliftSurvey {
     }
 
     /** Only inspect existing GT holders. A registered hatch block alone does not prove a machine exists. */
-    private static boolean hatch(LevelChunk chunk, BlockPos pos, BlockState state) {
-        if (!HelioliftHatches.accepts(state) || chunk.getBlockEntityNbt(pos) != null) return false;
+    private static boolean hatch(LevelChunk chunk, BlockPos pos, BlockState state, boolean unified) {
+        if (!HelioliftHatches.accepts(state, unified) || chunk.getBlockEntityNbt(pos) != null) return false;
         var entity = chunk.getBlockEntities().get(pos);
         return entity instanceof IMachineBlockEntity holder && !entity.isRemoved()
                 && entity.getLevel() == chunk.getLevel() && pos.equals(entity.getBlockPos())
                 && entity.getBlockState().is(state.getBlock())
-                && holder.getMetaMachine() instanceof TieredIOPartMachine part && part.getHolder() == holder
-                && part.getDefinition().getBlock() == state.getBlock()
-                && entity.getType() == part.getDefinition().getBlockEntityType();
+                && holder.getMetaMachine() instanceof IMultiPart part && part.self().getHolder() == holder
+                && part.self().getDefinition().getBlock() == state.getBlock()
+                && entity.getType() == part.self().getDefinition().getBlockEntityType();
     }
 
     private static HelioliftLayout universal(ClientLevel level, BlockPos center) {
@@ -146,7 +146,7 @@ public final class HelioliftSurvey {
         if (chunk == null) return null;
         var state = chunk.getBlockState(target);
         String material = state.getBlock() instanceof HelioliftPart part ? part.material() : null;
-        if (material == null && !hatch(chunk, target, state)) return null;
+        if (material == null && !hatch(chunk, target, state, true)) return null;
         var direct = anchor(level, target);
         if (direct != null) return panelSite(level, direct, target, material);
 
@@ -159,7 +159,7 @@ public final class HelioliftSurvey {
             int dx = target.getX() - pos.getX(), dz = target.getZ() - pos.getZ();
             if (dx != (byte) dx || dz != (byte) dz || anchor(level, pos) != pole) continue;
             var site = panelSite(level, pole, target, material);
-            if (site == null) continue;
+            if (site == null || material == null && !HelioliftHatches.accepts(state, site.structure().universal())) continue;
             if (pole.mounted()) return site;
             if (fallback == null) fallback = site;
         }
@@ -284,7 +284,17 @@ public final class HelioliftSurvey {
             if (!envelope.universal()) return envelope.size();
             return (surveyBays() ? envelope : structure).buildSize() + 1;
         }
-        public boolean complete() { return cursor == (envelope.universal() ? envelope.buildSize() + 1 : envelope.size()); }
+        private int passSize() { return envelope.universal() ? envelope.buildSize() + 1 : envelope.size(); }
+        public boolean complete() { return cursor == passSize(); }
+
+        // Annex cells revisit the equator, and the reported total can change as bays are discovered.
+        // Move across the fixed visit range in thirds of a tick so high FPS can reuse the shell.
+        float sweepLayer(float partialTick) {
+            int step = Math.clamp((int) (partialTick * 3), 0, 3);
+            float visited = previousCursor + (cursor - previousCursor) * step / 3f;
+            return (2f * visited / passSize() - 1f) * (.59f * envelope.tier().height());
+        }
+
         public int checked() { return surveyBays() ? cursor : cursor - dry; }
         public int matched() { return checked() - unloaded - mismatched; }
         public int unloaded() { return unloaded; }
@@ -293,14 +303,6 @@ public final class HelioliftSurvey {
         public int mismatched() { return mismatched; }
         @Nullable public BlockPos issue() { return issue; }
         @Nullable public String expected() { return expected; }
-
-        // Interpolate the last real batch in thirds of a tick so high FPS can reuse the shell.
-        float sweepLayer(float partialTick) {
-            int step = Math.clamp((int) (partialTick * 3), 0, 3);
-            float visited = previousCursor + (cursor - previousCursor) * step / 3f;
-            int cells = envelope.universal() ? envelope.buildSize() + 1 : envelope.size();
-            return (2f * visited / cells - 1f) * (.59f * envelope.tier().height());
-        }
 
         public void advance(ClientLevel level, int budget) {
             if (budget <= 0 || complete()) return;
@@ -313,7 +315,8 @@ public final class HelioliftSurvey {
                 var state = chunk.getBlockState(pos);
                 if (index >= envelope.dockStart() && state.isAir() && state.getFluidState().isEmpty()) return Cell.AIR;
                 if (state != HelioliftBlocks.state(envelope, index)) {
-                    return envelope.hatch(index) && hatch(chunk, pos, state) ? Cell.HATCH : Cell.MISMATCH;
+                    return envelope.hatch(index) && hatch(chunk, pos, state, envelope.universal())
+                            ? Cell.HATCH : Cell.MISMATCH;
                 }
                 if (index == envelope.anchorIndex() && anchor(level, pos) == null) return Cell.MISMATCH;
                 return Cell.MATCH;

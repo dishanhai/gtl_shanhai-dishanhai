@@ -1,0 +1,21 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 9 },
+  "duration": 100,
+  "tickInputs": { "eu": [{ "content": 1966080 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:assembly_line_grating"}}},
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:tungsten_carbide_plate"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:graphene_plate"}}},
+      {"content":{"type":"gtceu:circuit","configuration":20},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":576,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": { "item": [{"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gt_shanhai:stellar_foundry_grating"}}}] },
+  "conditions": [
+    {"type":"gt_shanhai:recipe_enabled","recipeId":"gt_shanhai:assembler/stellar_foundry/grating","defaultEnabled":true}
+  ]
+}

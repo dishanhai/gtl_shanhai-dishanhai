@@ -21,7 +21,6 @@ import static org.lwjgl.opengl.GL32C.*;
 
 class HelioliftTraceStripTest {
     private static final int WIDTH = 300, HEIGHT = 11, COUNT = 18;
-    private static final int GOLD = 0xffcc84, CORAL = 0xffa37c, LILAC = 0xcfb9ff;
 
     @Test
     void onlyCreditChecksBeforeALocatedStop() {
@@ -90,34 +89,40 @@ class HelioliftTraceStripTest {
             glfwMakeContextCurrent(window);
             GL.createCapabilities();
             prepare();
+            var normal = new HelioliftPalette(false);
+            var high = new HelioliftPalette(true);
+            int verified = normal.getClear() & 0xffffff;
+            int warning = normal.getWarning() & 0xffffff;
             var blocked = draw(new BeamTrace(8, 8, null), BLOCKED, false);
-            assertEquals(GOLD, blocked.rgb(1, 0));
-            assertEquals(GOLD, blocked.rgb(WIDTH - 2, 0));
-            assertEquals(GOLD, blocked.rgb(126, 5));
+            assertEquals(verified, blocked.rgb(1, 0));
+            assertEquals(verified, blocked.rgb(WIDTH - 2, 0));
+            assertEquals(verified, blocked.rgb(126, 5));
             assertEquals(0, blocked.rgb(126, 0));
-            assertEquals(CORAL, blocked.rgb(142, 0));
-            assertEquals(CORAL, blocked.rgb(142, 5));
+            assertEquals(warning, blocked.rgb(142, 0));
+            assertEquals(warning, blocked.rgb(142, 5));
             blocked.hatched(159);
             var source = draw(new BeamTrace(0, null, 0), LENS, false);
-            assertEquals(CORAL, source.rgb(1, 5));
+            assertEquals(warning, source.rgb(1, 5));
             source.hatched(WIDTH - 2);
             source.hatched(14);
             var sink = draw(new BeamTrace(0, null, 1), UNLOADED, false);
-            assertEquals(GOLD, sink.rgb(1, 5));
-            assertEquals(LILAC, sink.rgb(WIDTH - 2, 5));
+            assertEquals(verified, sink.rgb(1, 5));
+            assertEquals(normal.getPending() & 0xffffff, sink.rgb(WIDTH - 2, 5));
             sink.hatched(14);
             var unknown = draw(new BeamTrace(0, null, null), UNLOADED, false);
             unknown.hatched(1);
             unknown.hatched(14);
             unknown.hatched(WIDTH - 2);
             var pending = draw(new BeamTrace(0, 0, null), UNLOADED, true);
-            assertEquals(0xf5ddff, pending.rgb(14, 0));
-            assertEquals(0xffdb94, pending.rgb(WIDTH - 2, 5));
+            assertEquals(high.getPending() & 0xffffff, pending.rgb(14, 0));
+            assertEquals(high.getClear() & 0xffffff, pending.rgb(WIDTH - 2, 5));
+            var fault = draw(new BeamTrace(8, 8, null), BLOCKED, true);
+            assertEquals(high.getWarning() & 0xffffff, fault.rgb(142, 5));
             var clear = draw(new BeamTrace(COUNT, null, null), CLEAR, false);
             for (int x = 0; x < WIDTH; x++) {
-                assertTrue(clear.rgb(x, 5) == 0 || clear.rgb(x, 5) == GOLD);
+                assertTrue(clear.rgb(x, 5) == 0 || clear.rgb(x, 5) == verified);
             }
-            assertEquals(GOLD, clear.rgb(286, 5));
+            assertEquals(verified, clear.rgb(286, 5));
             assertEquals(GL_NO_ERROR, glGetError());
         } finally {
             GL.setCapabilities(null);
@@ -183,9 +188,9 @@ class HelioliftTraceStripTest {
             boolean dark = false, light = false;
             for (int y = 0; y < HEIGHT; y++) {
                 int color = rgb(x, y);
-                dark |= color == 0x312e2a;
-                light |= color == 0x716961;
-                assertTrue(color == 0 || color == 0x312e2a || color == 0x716961);
+                dark |= color == 0x273147;
+                light |= color == 0x657594;
+                assertTrue(color == 0 || color == 0x273147 || color == 0x657594);
             }
             assertTrue(dark && light, "Expected both hatch shades at " + x);
         }

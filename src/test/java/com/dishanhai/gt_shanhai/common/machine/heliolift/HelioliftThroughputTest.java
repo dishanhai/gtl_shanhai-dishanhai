@@ -221,7 +221,7 @@ class HelioliftThroughputTest {
         HelioliftIndustrialSamples.runUnifiedCatalogue(fixture);
         var batches = new HashMap<String, Integer>();
         HelioliftRecipe.all().forEach(recipe -> batches.put(recipe.id(), 1));
-        assertFinished(fixture, batches, 165, 165 * 65_536_000L, 165 * 3_932_160L);
+        assertFinished(fixture, batches, 165, 165 * 65_536_000L, 165 * 1_966_080L);
         assertEquals(122, fixture.link.sent.size());
         assertEquals(51L, fixture.link.taken.get(MATRIX));
         assertEquals(1L, fixture.link.taken.get(COIL));
@@ -318,7 +318,7 @@ class HelioliftThroughputTest {
         assertEquals(Mode.PAUSED, fixture.s.mode());
         assertEquals(debits, fixture.link.debits);
         assertEquals(0, fixture.link.refunds);
-        assertEquals(power(fixture, slots * 240L), fixture.link.spent);
+        assertEquals(power(fixture, slots * (fixture.s.site.unified ? 120L : 240L)), fixture.link.spent);
         assertEquals(cwu, fixture.link.computed);
         assertEquals(slots, fixture.s.industry.started());
         assertEquals(0, fixture.s.industry.pending());

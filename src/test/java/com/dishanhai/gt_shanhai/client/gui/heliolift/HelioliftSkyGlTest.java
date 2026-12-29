@@ -18,6 +18,7 @@ import static org.lwjgl.opengl.GL32C.*;
 @EnabledIfSystemProperty(named = "gt_shanhai.test.terminalGL", matches = "true")
 class HelioliftSkyGlTest {
     private static final int WIDTH = 240, HEIGHT = 135;
+    private static final int STYLES = SkyStyle.values().length - 1;
     private static long window;
     private static int sky, chart, vao, buffer;
 
@@ -106,17 +107,19 @@ class HelioliftSkyGlTest {
 
     private static void select(int style, int spectrum) {
         glUseProgram(sky);
-        // Index 4 (limb) is represented by the unallocated weight.
-        float[] weights = new float[5];
+        // The limb takes the weight left over after both banks.
+        float[] weights = new float[STYLES];
         weights[style] = 1;
         glUniform4f(location(sky, "Weights"), weights[0], weights[1], weights[2], weights[3]);
         glUniform4f(location(sky, "Tones"), spectrum, spectrum, spectrum, spectrum);
         glUniform1f(location(sky, "LimbTone"), spectrum);
+        glUniform4f(location(sky, "LiftWeights"), weights[5], weights[6], weights[7], weights[8]);
+        glUniform4f(location(sky, "LiftTones"), spectrum, spectrum, spectrum, spectrum);
     }
 
     @Test
     void eachStyleMovesReturnsToItsStillFrameAndDimsForContrast() {
-        int[][] still = new int[5][];
+        int[][] still = new int[STYLES][];
         for (int i = 0; i < still.length; i++) {
             select(i, 6);
             still[i] = draw(sky, 0, i, 6, false);
@@ -137,11 +140,13 @@ class HelioliftSkyGlTest {
     @Test
     void changingTheDestinationPreservesEveryVisibleLayerAndItsSpectrum() {
         glUseProgram(sky);
-        glUniform4f(location(sky, "Weights"), .125f, .25f, .125f, .25f);
+        glUniform4f(location(sky, "Weights"), .125f, .0625f, .125f, .125f);
         glUniform4f(location(sky, "Tones"), 2, 5, 6, 1);
         glUniform1f(location(sky, "LimbTone"), 4);
+        glUniform4f(location(sky, "LiftWeights"), .125f, .125f, .0625f, .125f);
+        glUniform4f(location(sky, "LiftTones"), 4, 0, 3, 6);
         int[] interrupted = draw(sky, .9f, 0, 2, false);
-        for (int i = 1; i < 5; i++) assertArrayEquals(interrupted, draw(sky, .9f, i, 6, false));
+        for (int i = 1; i < STYLES; i++) assertArrayEquals(interrupted, draw(sky, .9f, i, 6, false));
         int[][] spectra = new int[7][];
         for (int i = 0; i < spectra.length; i++) {
             select(3, i);

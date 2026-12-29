@@ -22,6 +22,10 @@ class QuickUploadTargetCopyTest {
         var newId = new ResourceLocation("gt_shanhai", "new");
         Component oldName = Component.literal("old"), newName = Component.literal("new");
         var columns = Target.class.getRecordComponents();
+        if (System.getProperty("gtsh.gtl40Mods") != null) {
+            assertEquals(9, columns.length);
+            assertEquals("provider", columns[8].getName());
+        }
         var ctor = Target.class.getConstructor(Arrays.stream(columns).map(c -> c.getType()).toArray(Class<?>[]::new));
         var params = new Object[columns.length];
         Object[] common = { Level.OVERWORLD, pos, oldName, oldId, oldName, null, null, group };

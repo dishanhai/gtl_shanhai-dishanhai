@@ -110,6 +110,10 @@ internal class MiningConsole(val host: ModularUIGuiContainer, val machine: Aster
     val data get() = widget?.received()
     val letters = TerminalTypography.forMillennium()
     var shown = true
+        set(value) {
+            // F6 and both panel buttons share the GT menu's single latest acknowledgement.
+            if (value || pending == 0) field = value
+        }
     var page = Page.HOME
     val researchMask get() = widget?.researchMask() ?: -2
     val researchBase get() = widget?.legacyBase() ?: 0L

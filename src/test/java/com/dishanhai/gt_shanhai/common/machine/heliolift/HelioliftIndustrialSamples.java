@@ -7,6 +7,8 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Vi
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Reading;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Issue;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,8 +26,45 @@ public final class HelioliftIndustrialSamples {
 
     public record Ring(View unobserved, View paid, View blocked, View stale, View budget, View partial, View empty) {}
 
+    public record Resonance(View paid, View disconnected, View resumed) {}
+
+    public static Resonance resonance() {
+        var f = new HelioliftIndustrialFixture(Tier.O, true);
+        var obs = new HelioliftIndustrialObservation();
+        assertTrue(f.ledger.linkHarvester(f.star, f.s.owner, GlobalPos.of(Level.NETHER, BlockPos.ZERO)));
+        var order = new Order("foundry_metals", List.of(new Group(1, 1)), Policy.BATCHES, 0, 1);
+        f.start(new Plan("resonance", List.of(order)));
+        var source = new HelioliftWork.Linked(null, f.link, () -> f.s.harvester != null);
+        int mask = f.s.site.all;
+        obs.settle(1, f.s, mask, 0, List.of(), () -> f.s.industry.tick(f.s, mask, f.link, source));
+        var paid = snapshot(f.star, 1, obs);
+        assertTrue(f.ledger.linkHarvester(f.star, f.s.owner, null));
+        obs.changed(f.s);
+        f.link.refuseCompute = true;
+        var disconnected = measure(f, obs, 2);
+        f.link.refuseCompute = false;
+        return new Resonance(paid, disconnected, measure(f, obs, 3));
+    }
+
     public static Ring ring() {
-        var f = start(Tier.O, "cosmic_torrent", 0xff, 1);
+        return ring(start(Tier.O, "cosmic_torrent", 0xff, 1), DURATION);
+    }
+
+    public static Ring unifiedRing() {
+        return ring(startUnifiedRing(), Pace.BASE.ticksPerBatch());
+    }
+
+    static HelioliftIndustrialFixture startUnifiedRing() {
+        var f = new HelioliftIndustrialFixture(Tier.O, true);
+        for (var node : HelioliftUpgrades.Node.MAINS) {
+            if (node == HelioliftUpgrades.Node.RING) break;
+            runCatalogueBatch(f, List.of(node.recipes().getFirst()));
+        }
+        f.start(new Plan("observe", List.of(new Order("cosmic_torrent", List.of(new Group(1, 255)), Policy.BATCHES, 0, 1))));
+        return f;
+    }
+
+    private static Ring ring(HelioliftIndustrialFixture f, int duration) {
         var obs = new HelioliftIndustrialObservation();
         var unobserved = snapshot(f.star, 0, obs);
         var paid = measure(f, obs, 1);
@@ -41,11 +80,11 @@ public final class HelioliftIndustrialSamples {
         var stale = snapshot(f.star, 4, obs);
         obs.idle(5, f.s, Condition.BUDGET);
         var budget = snapshot(f.star, 5, obs);
-        for (int tick = 2; tick < DURATION; tick++) f.tick(f.s.site.all);
+        for (int tick = 2; tick < duration; tick++) f.tick(f.s.site.all);
         f.link.insertLimit = 37;
-        var partial = measure(f, obs, DURATION + 4);
+        var partial = measure(f, obs, duration + 4);
         f.link.insertLimit = Long.MAX_VALUE;
-        var empty = measure(f, obs, DURATION + 5);
+        var empty = measure(f, obs, duration + 5);
         return new Ring(unobserved, paid, blocked, stale, budget, partial, empty);
     }
 
@@ -80,7 +119,8 @@ public final class HelioliftIndustrialSamples {
             catalogue.add(new Order(recipe.id(), List.of(group), Policy.BATCHES, 0, 1));
         }
         f.start(new Plan("Catalogue", catalogue));
-        for (int tick = 0; tick < DURATION; tick++) f.tick(f.s.site.all);
+        int duration = f.s.site.unified ? Pace.BASE.ticksPerBatch() : DURATION;
+        for (int tick = 0; tick < duration; tick++) f.tick(f.s.site.all);
     }
 
     static void runUnifiedCatalogue(HelioliftIndustrialFixture f) {
@@ -121,8 +161,9 @@ public final class HelioliftIndustrialSamples {
         for (int i = 0; i < 8; i++) assertTrue(f.act(SAVE, i, new Plan("编".repeat(24), orders)));
         assertTrue(f.act(SELECT, 7, null));
         assertTrue(f.act(RUN, -1, null));
-        for (int tick = 1; tick < DURATION - 1; tick++) f.tick(f.s.site.all);
-        var result = measure(f, new HelioliftIndustrialObservation(), (waves + 1L) * DURATION - 1);
+        int duration = f.s.site.unified ? Pace.BASE.ticksPerBatch() : DURATION;
+        for (int tick = 1; tick < duration - 1; tick++) f.tick(f.s.site.all);
+        var result = measure(f, new HelioliftIndustrialObservation(), (waves + 1L) * duration - 1);
         assertEquals(HelioliftIndustry.MEDIA.keySet(), result.machine().industrial().stock().keySet());
         return result;
     }

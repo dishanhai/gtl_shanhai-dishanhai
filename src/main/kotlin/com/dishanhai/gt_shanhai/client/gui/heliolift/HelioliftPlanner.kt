@@ -12,6 +12,7 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Vi
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Group
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Order
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Pace
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Plan
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Policy
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe
@@ -386,19 +387,19 @@ internal class HelioliftPlanner(
 
     override fun header(): List<Cell> {
         if (page == Page.CONFIRM || page == Page.FIELD || session.state == State.WAITING)
-            return listOf(Cell(planText("title"), weight = 3), Cell(planText("back"), action = ::back))
+            return listOf(Cell(planText("title"), weight = 3), Cell(planText("back"), icon = "previous", action = ::back))
         return buildList {
-            add(Cell(planText("work"), selected = page == Page.WORK) { visit(Page.WORK) })
-            if (unified) add(Cell(planText("tree"), selected = page == Page.TREE) { visit(Page.TREE) })
+            add(Cell(planText("work"), icon = "play", selected = page == Page.WORK) { visit(Page.WORK) })
+            if (unified) add(Cell(planText("tree"), icon = "status_orbit", selected = page == Page.TREE) { visit(Page.TREE) })
             if (session.view != null) {
-                add(Cell(planText("plans"), selected = page == Page.PLAN || page == Page.ORDER || page == Page.GROUP ||
+                add(Cell(planText("plans"), icon = "layers", selected = page == Page.PLAN || page == Page.ORDER || page == Page.GROUP ||
                     page == Page.PRESETS) { visit(Page.PLAN) })
-                add(Cell(planText("recipes"), selected = page == Page.RECIPES || page == Page.RECIPE) {
+                add(Cell(planText("recipes"), icon = "knowledge", selected = page == Page.RECIPES || page == Page.RECIPE) {
                     filter = null
                     visit(Page.RECIPES)
                 })
             }
-            add(Cell(planText("back"), action = ::back))
+            add(Cell(planText("back"), icon = "previous", action = ::back))
         }
     }
 
@@ -495,17 +496,22 @@ internal class HelioliftPlanner(
                     branches(drawTree(0, 0, preview = true))
                     paragraph(canvas, planText("commission.prepare"))
                     paragraph(canvas, planText("tree.stock"))
+                    paragraph(canvas, batchTimes())
                 }
                 return
             }
-            if (session.state == State.WAITING || session.state == State.LOADING) return
-            if (session.state == State.UNCERTAIN || session.state == State.REJECTED)
-                paragraph(canvas, planText("state.${session.state.name}"), true)
+            val loading = session.state == State.WAITING || session.state == State.LOADING
+            val warning = session.state == State.UNCERTAIN || session.state == State.REJECTED
+            val retry = if (loading || session.state == State.UNSUPPORTED) null else {
+                val pending = session.awaitingReply
+                Cell(planText(if (pending) "state.LOADING" else "control.retry"),
+                    enabled = !pending, primary = true) { session.retry() }
+            }
+            connectionPanel(warning, retry)
+            if (loading) return
             paragraph(canvas, planText("access"))
             if (session.state == State.UNAVAILABLE) paragraph(canvas,
                 planText(if (unified) "commission.unavailable" else "serverHint"))
-            if (session.state != State.LOADING && session.state != State.WAITING && session.state != State.UNSUPPORTED)
-                row(Cell(planText("control.retry"), primary = true) { session.retry() })
             return
         }
         when (page) {
@@ -611,6 +617,7 @@ internal class HelioliftPlanner(
                         .append(" · ").append(production("source.paidAt", it.tick())) else production("step.NONE")
                 } ?: planText("control.unverified")
                 paragraph(c, planText("control.paid", paid, amount(industry.paidSlots())))
+                if (machine.unified()) industry.step()?.pace()?.let { paragraph(c, paceText(it)) }
                 for (line in inventory) paragraph(c, line)
                 if (idle && !HelioliftPlannerControls.canReturn(v)) paragraph(c, planText("control.clearFirst"), true)
             }
@@ -772,7 +779,7 @@ internal class HelioliftPlanner(
                 ask(v, Action.UPGRADE, if (busy) target else next)
             }
         }
-        val research = Cell(planText("tree.research"), hint = planText("tree.hint")) {
+        val research = Cell(planText("tree.research"), hint = planText("tree.hint").append(" ").append(batchTimes())) {
             filter = branch
             visit(Page.RECIPES)
         }
@@ -820,7 +827,7 @@ internal class HelioliftPlanner(
             val label = if (unified) planText("tree.branch", nodeName(node), node.slots(), entry.beams())
                 else planText("family", family, HelioliftArt.tier(entry.minimum()), entry.beams())
             val locked = draft?.unlocked(entry) != true
-            row(Cell(plain("${channelId(index)}   ").append(recipeName(entry.id())), weight = 3) {
+            row(Cell(recipeName(entry.id()), ordinal = plain(channelId(index)), weight = 3) {
                 detail = entry
                 visit(Page.RECIPE)
             }, Cell(if (locked && unified) planText("tree.locked").append(" · ").append(label) else label,
@@ -892,12 +899,15 @@ internal class HelioliftPlanner(
             val beams = detail.beams()
             val rate = planText("tree.rate", beams, if (beams >= 4) beams / 4 else beams, if (beams >= 4) "MAX" else "OpV")
             val energy = HelioliftEnergy.UNIFIED_PER_SLOT * beams.toBigInteger()
-            row(Cell(planText("tree.group", rate, amount(energy)), weight = 3),
+            row(Cell(planText("tree.group", rate, amount(energy), Pace.BASE.ticksPerBatch()), weight = 3),
                 Cell(nodeName(node)) {
                     if (branch != node) destination = null
                     branch = node
                     visit(Page.TREE)
                 })
+            paragraph(c, batchTimes())
+            paragraph(c, planText("pace.millennium"))
+            paragraph(c, planText("pace.harvester"))
         } else row(Cell(planText("cost", detail.beams(), HelioliftArt.tier(detail.minimum()))))
         if (!ready) paragraph(c, planText("sampleHint"))
         detail.outputs().forEachIndexed { index, p ->
@@ -1113,6 +1123,7 @@ internal class HelioliftPlanner(
                 if (active == null) lines.add(planText("control.classicRun"))
                 else {
                     lines.add(planText("tree.stock"))
+                    if (v.machine()?.unified() == true) lines.add(batchTimes())
                     lines.add(planText("tree.meter", amount(HelioliftEnergy.perSlot(v.tier(), v.machine()?.unified() == true)),
                         amount(HelioliftProgram.water(v.tier()))))
                     var items = BigInteger.ZERO

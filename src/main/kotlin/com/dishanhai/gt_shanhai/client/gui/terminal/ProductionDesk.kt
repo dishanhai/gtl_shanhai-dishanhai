@@ -61,8 +61,13 @@ internal fun MillenniumFuel.gateText() =
 // Only the planner uses current technology. ActiveCWU and CurrentCwu belong to separate paid ticks.
 internal fun CompoundTag.planCwu(fuel: MillenniumFuel?): Component {
     if (fuel == null && !getBoolean("Compute")) return planText("reason.locked")
-    if (!contains("GenerationCWU", Tag.TAG_LONG.toInt())) return planText("unknown")
-    val base = getLong("GenerationCWU")
+    val field = when {
+        fuel == null && contains("CalculationCWU", Tag.TAG_LONG.toInt()) -> "CalculationCWU"
+        fuel != null && !fuel.rod() && contains("PlasmaCWU", Tag.TAG_LONG.toInt()) -> "PlasmaCWU"
+        else -> "GenerationCWU"
+    }
+    if (!contains(field, Tag.TAG_LONG.toInt())) return planText("unknown")
+    val base = getLong(field)
     if (base <= 0) return planText("unknown")
     return compactCwu(fuel?.cwu(base) ?: base)
 }
@@ -89,15 +94,19 @@ internal fun powerText(value: BigInteger?) = if (value == null) planText("unknow
     else literal(MillenniumFuel.format(value)).append(" EU/t")
 
 // Keep synthesis and computation reachable without stepping through every supported fuel.
-internal val stellarGroups = MillenniumFuel.ALL.groupBy { it.tier() }.values.map { tier ->
-    tier.map { it.id().toString() }
-} + listOf(
+private val stellarUtilityGroups = listOf(
     listOf("compute_helium", "compute_oxygen").map { "gt_shanhai:millennium_generation/$it" },
     listOf("deuterium", "tritium", "research_hatch").map { "gt_shanhai:millennium_synthesis/$it" }
 )
 
-internal fun nextStellarRecipe(id: String, changeGroup: Boolean, fusion: List<String>): String {
-    val groups = if (fusion.isEmpty()) stellarGroups else stellarGroups + listOf(fusion)
+internal fun stellarPlanGroups(fusion: List<String>, allowed: (MillenniumFuel) -> Boolean): List<List<String>> {
+    val fuels = MillenniumFuel.ALL.filter(allowed).groupBy { it.tier() }.values.map { tier ->
+        tier.map { it.id().toString() }
+    }
+    return fuels + stellarUtilityGroups + listOf(fusion).filter { it.isNotEmpty() }
+}
+
+internal fun nextStellarRecipe(id: String, changeGroup: Boolean, groups: List<List<String>>): String {
     val index = groups.indexOfFirst { id in it }
     if (index < 0) return groups.first().first()
     if (changeGroup) return groups[(index + 1) % groups.size].first()
@@ -393,10 +402,21 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         client.narrator.sayNow(next.label)
     }
 
+    private fun allowedFuel(view: CompoundTag, fuel: MillenniumFuel): Boolean {
+        if (view.contains("RegisteredFuels", Tag.TAG_COMPOUND.toInt()))
+            return view.getCompound("RegisteredFuels").getBoolean(fuel.job())
+        // Earlier protocol 55 servers already synchronize their recipe manager.
+        val recipe = client.level?.recipeManager?.byKey(fuel.id())?.orElse(null) as? GTRecipe ?: return false
+        return MillenniumFuel.standardRecipe(recipe) == fuel
+    }
+
+    private fun planGroups(view: CompoundTag, fusion: List<String> = emptyList()) =
+        stellarPlanGroups(fusion) { allowedFuel(view, it) }
+
     private fun initDraft(view: CompoundTag) {
         draft = CompoundTag()
         draft.putString("Strategy", view.getString("Strategy"))
-        draft.putString("Recipe", if (star) stellarGroups.first().first() else view.getString("Recipe"))
+        draft.putString("Recipe", if (star) planGroups(view).first().first() else view.getString("Recipe"))
         draft.putLong("Count", 1)
         if (!star) {
             draft.putString("Policy", view.getString("Policy"))
@@ -475,6 +495,11 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
         fun status() = line("state", planText("reason." + view.getString("Reason")))
 
         fun compose() {
+            val selected = MillenniumFuel.find(ResourceLocation.tryParse(draft.getString("Recipe")))
+            if (selected != null && !allowedFuel(view, selected)) {
+                draft.putString("Recipe", planGroups(view).first().first())
+                draft.putLong("Stock", 0)
+            }
             val id = draft.getString("Recipe")
             val location = ResourceLocation.tryParse(id)
             val fuel = MillenniumFuel.find(location)
@@ -492,7 +517,7 @@ internal class ProductionDesk(private val host: ModularUIGuiContainer, private v
                 val fusion = if (!synthesis) emptyList() else client.level?.recipeManager?.getAllRecipesFor(DShanhaiRecipeTypes.MILLENNIUM_SYNTHESIS)
                     .orEmpty().filter { MillenniumFusionRecipes.isBatch(it) }
                     .map { it.id.toString() }.filter { it.length <= 256 }.sorted()
-                val next = nextStellarRecipe(id, group, fusion)
+                val next = nextStellarRecipe(id, group, planGroups(view, fusion))
                 draft.putString("Recipe", next)
                 draft.putLong("Stock", 0)
                 val label = planRecipe(next).copy()

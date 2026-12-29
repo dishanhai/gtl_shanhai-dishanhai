@@ -21,8 +21,8 @@ class MillenniumMiningPlanTest {
     private fun click(order: MiningOrder = buy, confirm: Boolean = false) =
         plan.act(order, confirm, 110, 0) { ++requests }
 
-    private fun snapshot(owner: Boolean = true, control: Boolean = true): Snapshot {
-        val tech = MillenniumTech.before("c5")
+    private fun snapshot(owner: Boolean = true, control: Boolean = true,
+                         tech: MillenniumTech = MillenniumTech.before("c5")): Snapshot {
         return Snapshot(115, true, true, "working", 0, control, null, emptyList(),
             8192L, 131072L, 8388608L, null, null, false, emptyList(), false, true,
             Research(tech, tech, if (owner) "write" else "read", 0, ""), state)
@@ -214,6 +214,44 @@ class MillenniumMiningPlanTest {
         previous()
         assertEquals(0, requests)
         assertEquals("12000", state.getString("Balance"))
+    }
+
+    @Test fun anEnabledControllerCanOptOutAfterAnotherOneSpendsTheLastCharge() {
+        state.putString("Balance", "24")
+        state.putInt("AutoBatches", 0)
+        state.putBoolean("Auto", true)
+        fun row() = page().rows(true).single { it.key == "pulse.auto" }
+
+        val active = row()
+        assertEquals("gt_shanhai.millennium.ui.pulse.on", translated(active.value).key)
+        assertEquals(MiningOrder("pulse.auto", "auto", 0, 3), active.miningOrder)
+        assertTrue(active.extra.any { translated(it).key.endsWith(".remaining") && translated(it).args.single() == 0 })
+        active.action!!.second()
+        assertNull(plan.review)
+        assertEquals(active.miningOrder, plan.submitted)
+
+        state.putInt("Request", 1)
+        state.putString("Result", "ok")
+        state.putLong("Revision", 4)
+        state.putBoolean("Auto", false)
+        assertEquals("buyAuto", row().miningOrder?.action)
+        state.putInt("AutoBatches", PulseLedger.AUTO_BATCHES)
+        state.putLong("Revision", 5)
+        assertEquals("gt_shanhai.millennium.ui.pulse.off", translated(row().value).key)
+        assertEquals(1, row().miningOrder?.value)
+    }
+
+    @Test fun sharedChargesCannotEnableTuningOnAControllerMissingResearchX() {
+        state.putString("Balance", "24")
+        state.putInt("AutoBatches", PulseLedger.AUTO_BATCHES)
+        fun row() = MillenniumMiningPage(snapshot(tech = MillenniumTech.empty()), plan, false, 250) { _, _ -> }
+            .rows(true).single { it.key == "pulse.auto" }
+        val locked = row()
+        assertNull(locked.action)
+        assertTrue(translated(translated(locked.denied!!).args.single() as Component).key.endsWith(".node.x"))
+        state.putBoolean("Auto", true)
+        assertEquals(0, row().miningOrder?.value)
+        assertNotNull(row().action)
     }
 
     @Test fun staleOrCanceledReviewNeverChargesAnotherChart() {

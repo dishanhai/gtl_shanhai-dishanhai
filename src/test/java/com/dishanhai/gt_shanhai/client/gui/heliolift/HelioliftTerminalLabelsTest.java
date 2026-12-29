@@ -27,7 +27,8 @@ class HelioliftTerminalLabelsTest {
             "preview.open", "preview.leave", "preview.keys", "preview.fine", "preview.beam",
             "locatePart", "opticalView", "parts", "yaw", "pitch", "orientation", "front", "top",
             "drag", "rescan", "inProgress", "toPlan", "prev", "next", "sky.auto", "sky.clouds", "sky.arcs",
-            "sky.grid", "sky.bands", "sky.limb", "sky.button", "sky.open", "sky.leave", "sky.save", "sky.cancel",
+            "sky.grid", "sky.bands", "sky.limb", "sky.flux", "sky.shell", "sky.focus", "sky.wind",
+            "sky.button", "sky.open", "sky.leave", "sky.save", "sky.cancel",
             "sky.retry", "sky.saveHint", "sky.motionHint", "sky.still", "sky.moving", "sky.global");
 
     @Test
@@ -58,6 +59,12 @@ class HelioliftTerminalLabelsTest {
             assertEquals(List.of("%1$s", "%2$s"), base.get(key), key);
         }
         assertEquals(List.of("%1$s", "%2$s", "%3$s"), base.get("values"), "values");
+        assertEquals(List.of("%1$s", "%2$s", "%3$s", "%4$s"), base.get("industrial.tree.capacityWork"));
+        assertEquals(List.of("%1$s", "%2$s", "%3$s"), base.get("industrial.tree.group"));
+        assertEquals(List.of("%1$s", "%2$s", "%3$s"), base.get("industrial.pace.times"));
+        for (String source : List.of("BASE", "MILLENNIUM", "HARVESTER", "BOTH")) {
+            assertEquals(List.of("%1$s"), base.get("industrial.pace." + source), source);
+        }
     }
 
     @Test
@@ -88,7 +95,7 @@ class HelioliftTerminalLabelsTest {
         var base = labels("zh_cn");
         var formats = new TreeMap<String, Integer>();
         for (String key : List.of("source.paidAt", "source.sampleAt", "source.received", "step.BUILD", "step.WORK",
-                "step.paidTicks", "product.room", "job.number", "site.revision",
+                "step.paidTicks", "industry.progress", "product.room", "job.number", "site.revision",
                 "unit.jobs", "unit.credits", "unit.slots", "unit.items",
                 "build.resume", "path.localAge", "unit.jobs.one", "unit.slots.one",
                 "unit.credits.one", "unit.items.one")) {

@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.common.item.DShanhaiItems;
 import com.dishanhai.gt_shanhai.common.item.ShanhaiUltimateTerminalConfig;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalAeBinding;
 import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalMaterialService;
+import com.dishanhai.gt_shanhai.common.machine.MachineEditAccess;
 import com.dishanhai.gt_shanhai.config.OrbitalServerConfig;
 import com.dishanhai.gt_shanhai.network.OrbitalMaterialPacket;
 import com.dishanhai.gt_shanhai.network.OrbitalVisualPacket;
@@ -204,8 +205,8 @@ public final class ChaosConstruction {
     public static void useTerminal(ServerPlayer player, BlockPos controller, ItemStack terminal, boolean verify) {
         ServerLevel level = player.serverLevel();
         var source = player.createCommandSourceStack();
-        if (player.isSpectator() || !level.mayInteract(player, controller)
-                || (!verify && !player.getAbilities().mayBuild)) return;
+        if (player.isSpectator() || !level.hasChunkAt(controller) || !level.mayInteract(player, controller)
+                || (!verify && !MachineEditAccess.allowed(player, controller))) return;
         var layout = orbitalLayout(level, controller);
         var orientation = archiveOrientation(level, controller, layout);
         BlockPos origin = layout.origin(controller, orientation);
@@ -696,7 +697,7 @@ public final class ChaosConstruction {
 
     static void useOrbital(ServerLevel level, BlockPos position, ServerPlayer player, InteractionHand hand,
                            ChaosDeviceBlock.Device device) {
-        if (hand != InteractionHand.MAIN_HAND) return;
+        if (hand != InteractionHand.MAIN_HAND || player.serverLevel() != level || player.isSpectator()) return;
         var sites = orbitalSites(level);
         if (device == ChaosDeviceBlock.Device.CONTROLLER) {
             if (!player.isShiftKeyDown() && player.getMainHandItem().isEmpty()) { OrbitalTerminalSessions.open(player, position); return; }
@@ -707,12 +708,12 @@ public final class ChaosConstruction {
             }
             boolean formed = isOrbitalFormed(level, position);
             if (player.isShiftKeyDown() && formed) {
+                if (!MachineEditAccess.allowed(player, position)) return;
                 if (!site.orbit.getEnabled() && site.orbit.getCompleted() == Long.MAX_VALUE) {
                     player.displayClientMessage(orbitalReadout(site), true);
                     return;
                 }
-                site.orbit.toggle(level.getGameTime());
-                site.controlRevision++;
+                site.toggle(level);
                 sites.setDirty();
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+
                         (site.orbit.getEnabled() ? "start_requested" : "stop_requested")), true);
@@ -733,8 +734,10 @@ public final class ChaosConstruction {
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feedstock"), true);
                 return;
             }
-            if (!isOrbitalFormed(level, site.controller())) continue;
-            if (!level.hasChunkAt(site.orientation.world(site.origin, port.decomposer()))) continue;
+            if (!isOrbitalFormed(level, site.controller()) || !MachineEditAccess.allowed(player, position)
+                    || !MachineEditAccess.allowed(player, site.controller())) continue;
+            var topology = site.layout().topology();
+            if (!topology.complete(topology.availability(level, site.origin, site.orientation))) continue;
             if (!site.orbit.offer(port.index())) {
                 player.displayClientMessage(Component.translatable(ORBITAL_TEXT+"feed_full"), true);
                 return;
@@ -813,12 +816,14 @@ public final class ChaosConstruction {
 
     static OrbitalTerminalPacket.Result setTerminalEnabled(ServerPlayer p, BlockPos pos, boolean enabled, long expected) {
         var level=p.serverLevel();var sites=orbitalSites(level);var site=sites.findController(pos);
-        if(site==null || !p.getMainHandItem().isEmpty() || !isOrbitalFormed(level,pos))
+        if(site==null || !p.getMainHandItem().isEmpty() || !MachineEditAccess.allowed(p,level,pos)
+                || !isOrbitalFormed(level,pos))
             return OrbitalTerminalPacket.Result.DENIED;
         var result=OrbitalTerminalSessions.checkChange(expected,site.controlRevision,site.orbit.getEnabled(),enabled,site.lastSampleTick,level.getGameTime());
         if(result!=OrbitalTerminalPacket.Result.APPLIED)return result;
         if(enabled && site.orbit.getCompleted()==Long.MAX_VALUE)return OrbitalTerminalPacket.Result.DENIED;
-        site.orbit.toggle(level.getGameTime());site.controlRevision++;sites.setDirty();
+        site.toggle(level);
+        sites.setDirty();
         p.displayClientMessage(Component.translatable(ORBITAL_TEXT+(enabled ? "start_requested" : "stop_requested")), true);
         return result;
     }
@@ -1170,7 +1175,7 @@ public final class ChaosConstruction {
                 return false;
             }
             ItemStack wanted = new ItemStack(state.getBlock());
-            if (!level.mayInteract(player, pos) || !player.mayUseItemAt(pos, Direction.UP, wanted)) {
+            if (!MachineEditAccess.allowed(player, pos) || !player.mayUseItemAt(pos, Direction.UP, wanted)) {
                 finish(Component.translatable(ORBITAL_TEXT+"build_denied", pos.toShortString()));
                 return false;
             }
@@ -1229,6 +1234,13 @@ public final class ChaosConstruction {
             setDirty();
         }
 
+        void toggle(ServerLevel level) {
+            orbit.toggle(level.getGameTime());
+            controlRevision++;
+            // A command invalidates the last work receipt immediately. Do not advance or re-date a paid sample.
+            publish(level, controller(), layout().topology().availability(level, origin, orientation), true);
+        }
+
         void operate(ServerLevel level) {
             var topology = layout().topology();
             var controller = controller();
@@ -1237,24 +1249,23 @@ public final class ChaosConstruction {
             boolean loaded = formed && machine.checkPattern() && orbitalChunks().stream()
                     .allMatch(chunk -> level.getChunkSource().hasChunk(chunk.x, chunk.z));
             var available = formed ? topology.availability(level, origin, orientation) : OrbitalTopology.Availability.NONE;
+            // A loaded chunk alone cannot certify an extractor, switch or capture/decomposer pair.
+            loaded &= topology.complete(available);
             long gameTick = level.getGameTime();
             orbitalFault = OrbitalFault.observe(orbitalFault, formed || active ? null : machine, gameTick, level::hasChunkAt);
             var previousState = orbit.getState();
             boolean priorEnabled=orbit.getEnabled();
-            int extractors = Integer.bitCount(available.extractors());
             int perExtractor = OrbitalServerConfig.ENERGY_PER_EXTRACTOR.get();
             int perWorker = OrbitalServerConfig.BRANCHES_PER_SAMPLE.get();
             boolean rechecking = everCertified && !formed && orbitalFault == null;
-            boolean first;
-            if (layout().rift()) {
-                first = orbit.advanceRift(gameTick, formed, loaded, orbitalFault != null,
-                        topology.matrices, universeSeed, extractors, perExtractor, perWorker, rechecking);
-            } else {
-                int dysonRoutes = loaded && orbit.getEnabled() && orbit.getStep() >= 3
+            Integer dysonRoutes = null;
+            if (!layout().rift()) {
+                dysonRoutes = loaded && orbit.getEnabled() && orbit.getStep() >= 3
                         ? OrbitalDysonNetwork.available(level, origin, available.shell(), available.nodes()) : 0;
-                first = orbit.advance(gameTick, formed, loaded, orbitalFault != null,
-                        topology.matrices, universeSeed, extractors, perExtractor, perWorker, rechecking, dysonRoutes);
             }
+            boolean first = orbit.advanceInstalled(gameTick, formed, loaded, orbitalFault != null,
+                    topology.matrices, universeSeed, available.extractors(), available.clusters(),
+                    perExtractor, perWorker, rechecking, dysonRoutes);
             if(priorEnabled!=orbit.getEnabled()) controlRevision++;
             if (ChaosSkyObservation.ENABLED && loaded && orbit.getComputing()) observeSkyComputation(gameTick);
             if (orbit.getEnabled() || orbit.getThroughput() != 0 || previousState != orbit.getState()) setDirty();
@@ -1264,6 +1275,10 @@ public final class ChaosConstruction {
                         .forEach(player -> player.displayClientMessage(message, false));
             }
             lastSampleTick = gameTick;
+            publish(level, controller, available, formed);
+        }
+
+        private void publish(ServerLevel level, BlockPos controller, OrbitalTopology.Availability available, boolean formed) {
             lastTelemetry = telemetry(available, formed, orbitalFault);
             if (level.hasChunkAt(controller) && level.getBlockEntity(controller) instanceof OrbitalControllerBlockEntity entity) {
                 entity.publish(lastTelemetry);
@@ -1340,6 +1355,7 @@ public final class ChaosConstruction {
             if (orbit.getComputing()) tag.putLong("workSampleTick", lastSampleTick);
             tag.putBoolean("operational", orbit.getOperational());
             tag.putInt("branchesProcessed", orbit.getBranchesProcessed());
+            orbit.writeDispatch(tag);
             tag.putInt("extractorMask", available.extractors());
             tag.putInt("nodeMask", available.nodes());
             if (layout() == OrbitalLayout.LEGACY) tag.putInt("shellMask", available.shell());

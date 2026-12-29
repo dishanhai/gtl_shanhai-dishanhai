@@ -9,10 +9,12 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Station
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Offer;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftSite.Port;
+import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResonanceLinks;
 import com.dishanhai.gt_shanhai.common.time.ShanhaiWorldClock;
 import com.dishanhai.gt_shanhai.common.time.replay.ReplaySaveGuard;
 import com.dishanhai.gt_shanhai.common.time.replay.ShanhaiReplayGate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -23,6 +25,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -98,7 +101,8 @@ public final class HelioliftProduction {
         }
     }
 
-    @SubscribeEvent
+    // The Star Harvester settles queued transfers at normal priority in the same END phase.
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         var session = get(event.getServer());
@@ -329,6 +333,47 @@ public final class HelioliftProduction {
         });
     }
 
+    public enum Resonance { LINKED, UNLINKED, ALREADY_LINKED, NOT_LINKED, OCCUPIED, UNAVAILABLE, DENIED }
+
+    public static Resonance linkHarvester(ServerPlayer player, HelioliftControllerMachine controller,
+                                          @Nullable GlobalPos address) {
+        var level = player.serverLevel();
+        var runtime = get(level.getServer());
+        if (runtime == null || !runtime.live() || !controller.unified() || controller.getLevel() != level
+                || level.captureBlockSnapshots || level.restoringBlockSnapshots) return Resonance.UNAVAILABLE;
+        var pos = controller.getPos();
+        var star = HelioliftStatusService.match(runtime.ledger, level.dimension().location(), pos, player.getUUID(), false);
+        if (star == null || !star.station.site.controller.equals(pos) || !star.station.site.unified)
+            return Resonance.UNAVAILABLE;
+        var station = star.station;
+        if (runtime.owner(station) != player || !controller.canCommission(player)
+                || pos.distToCenterSqr(player.getX(), player.getY(), player.getZ()) > 64
+                || !HelioliftInspection.access(player, level, pos)) return Resonance.DENIED;
+        if (HelioliftControllerMachine.loaded(HelioliftInspection.chunk(level, pos), pos, station.site.layout) != controller)
+            return Resonance.UNAVAILABLE;
+        // The owner can release a link at the original controller while either structure is under repair.
+        if (address == null) {
+            if (station.harvester == null) return Resonance.NOT_LINKED;
+        } else {
+            if (!runtime.near(player, station.site)
+                    || !StellarResonanceLinks.supportsLift(player, address, false)) return Resonance.UNAVAILABLE;
+            if (address.equals(station.harvester)) return Resonance.ALREADY_LINKED;
+            if (station.harvester != null || runtime.ledger.linkedTo(address) != null) return Resonance.OCCUPIED;
+        }
+        if (!runtime.change(() -> runtime.ledger.linkHarvester(star, player.getUUID(), address)))
+            return Resonance.UNAVAILABLE;
+        runtime.invalidateSample(station);
+        return address == null ? Resonance.UNLINKED : Resonance.LINKED;
+    }
+
+    public static void harvesterRemoved(ServerLevel level, GlobalPos address) {
+        var runtime = get(level.getServer());
+        if (runtime == null || !runtime.live() || level.captureBlockSnapshots || level.restoringBlockSnapshots) return;
+        var star = runtime.ledger.linkedTo(address);
+        if (star != null && runtime.change(() -> runtime.ledger.linkHarvester(star, star.station.owner, null)))
+            runtime.invalidateSample(star.station);
+    }
+
     boolean control(ServerPlayer player, Star star, long revision, Control action, int value) {
         if (!live() || !ledger.online(star) || !star.current(revision)) return false;
         var s = star.station;
@@ -407,8 +452,9 @@ public final class HelioliftProduction {
             if (industrial) {
                 check.observation.invalidate();
                 if (s.industry.needsTick(s)) {
-                    var supply = HelioliftIndustrialLink.connect(level, s, player);
-                    var computer = s.mode() == Mode.PAUSED || check.mask == 0 ? null : HelioliftWork.optical(level, s, player);
+                    var supply = HelioliftIndustrialBridge.open(level, s, player);
+                    var computer = s.mode() == Mode.PAUSED || check.mask == 0 ? null
+                            : HelioliftWork.industrial(level, s, player, supply.hatches());
                     check.industrial.settle(now(), s, check.mask, check.unknown, check.issues,
                             () -> store.industrial(s, check.mask, supply, computer));
                 }

@@ -13,6 +13,7 @@ import it.unimi.dsi.fastutil.longs.LongConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.ObjIntConsumer;
 
@@ -139,11 +141,15 @@ public final class MillenniumWorld {
     public static void mine(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || ACTIVE.isEmpty()
                 || ShanhaiReplayGate.frozen(ShanhaiWorldClock.SERVER.getMode())) return;
-        for (var level : event.getServer().getAllLevels()) {
+        forEachLoaded(event.getServer(), (level, controller) -> controller.mining().tick(level));
+    }
+
+    static void forEachLoaded(MinecraftServer server, BiConsumer<ServerLevel, MillenniumControllerMachine> action) {
+        for (var level : server.getAllLevels()) {
             for (var site : installations(level)) {
                 if (level.hasChunkAt(site.controller)
                         && MetaMachine.getMachine(level, site.controller) instanceof MillenniumControllerMachine controller)
-                    controller.mining().tick(level);
+                    action.accept(level, controller);
             }
         }
     }

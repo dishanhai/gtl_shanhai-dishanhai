@@ -92,6 +92,30 @@ final class PrimordialStructurePattern extends BlockPattern {
         }
     }
 
+    /** A failed structure check can empty the live cache. Reconstruct only cacheable fixed template cells. */
+    LongOpenHashSet templatePositions(BlockPos center, Direction front, Direction upwards, boolean flipped) {
+        var allowed = new LongOpenHashSet();
+        if (centerOffset[3] != centerOffset[4]) return allowed;
+        try {
+            int z = -centerOffset[4];
+            for (int aisle = 0; aisle < fingerLength; aisle++) {
+                for (int repeat = 0; repeat < repetitions[aisle]; repeat++, z++) {
+                    for (int cell : cells[aisle]) {
+                        int row = cell / palmLength;
+                        int col = cell % palmLength;
+                        if (blockMatches[aisle][row][col].addCache()) {
+                            allowed.add(center.offset(offset(col - centerOffset[0], row - centerOffset[1],
+                                    z, front, upwards, flipped)).asLong());
+                        }
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException unsupported) {
+            allowed.clear();
+        }
+        return allowed;
+    }
+
     private boolean matchFixed(MultiblockState state, IMultiblockStateInvoker invoker, BlockPos center,
                                Direction front, Direction upwards, boolean flipped, boolean savePredicate) {
         BlockPos[] axes;

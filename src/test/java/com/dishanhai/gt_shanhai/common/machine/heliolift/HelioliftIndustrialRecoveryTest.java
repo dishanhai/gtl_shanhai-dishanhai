@@ -170,7 +170,7 @@ class HelioliftIndustrialRecoveryTest {
         var star = registry.get("sol");
         assertEquals(8, star.done());
         assertEquals(8, star.lost());
-        assertEquals(8, star.industrialHistory.lostTicks);
+        assertEquals(8, star.industrialHistory.lostWork);
         assertEquals(f.link.spent, star.industrialHistory.energy(star.price));
         assertEquals(f.link.taken, star.industrialHistory.supplies(star.price, 0));
         assertEquals(f.link.sent, star.industrialHistory.produced());

@@ -134,6 +134,24 @@ class HelioliftPlanDraftTest {
         assertNull(standard.plan)
     }
 
+    @Test fun accessMessagesAndRetryUseACentredWindowWithASeparateFooter() {
+        for ((w, h) in listOf(320 to 174, 320 to 240, 480 to 270, 640 to 360, 960 to 540, 1920 to 1080)) {
+            val desk = HelioliftDesk(w, h)
+            val grid = HelioliftPlanGrid(desk, connection = true)
+            assertEquals((w - grid.width) / 2, grid.x)
+            assertEquals((h - grid.height) / 2, grid.y)
+            assertTrue(grid.y >= desk.margin && grid.x >= desk.margin)
+            assertEquals(3, grid.capacity)
+            val retry = grid.cell(grid.rows - 2)
+            val footer = grid.cell(grid.rows - 1)
+            assertTrue(grid.cell(1 + grid.capacity).bottom < retry.y)
+            assertTrue(retry.bottom < footer.y && footer.bottom <= grid.y + grid.height)
+            assertTrue(retry.contains(retry.cx.toDouble(), retry.cy.toDouble()))
+            assertFalse(retry.contains(retry.cx.toDouble(), footer.cy.toDouble()))
+            assertEquals(3, grid.offset(5, 6))
+        }
+    }
+
     @Test fun rowsAndShortcutsHaveDisjointReachableTargetsAtEveryConsoleScale() {
         for ((w, h) in listOf(320 to 174, 320 to 180, 360 to 240, 480 to 270,
             560 to 300, 640 to 360, 960 to 540, 1920 to 1080)) {

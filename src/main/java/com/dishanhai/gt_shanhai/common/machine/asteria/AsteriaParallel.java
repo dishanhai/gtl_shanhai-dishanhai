@@ -41,9 +41,22 @@ public final class AsteriaParallel {
 
     /** Charge only the minimum CWU/t needed by the batch that actually fit. */
     static long cost(long base, long lanes) {
+        return cost(base, lanes, 0, 0);
+    }
+
+    /** The current tick's remaining budget already excludes withdrawals by paid threads. */
+    static long available(long base, long budget, long reserved, long freeReserved) {
+        if (budget < FIRST_BOOST) return Math.max(0L, base - reserved);
+        return Math.min(Long.MAX_VALUE - reserved, Math.max(0L, capacity(base, budget) - freeReserved));
+    }
+
+    static long cost(long base, long lanes, long reserved, long freeReserved) {
         if (base < 1 || lanes < 1) throw new IllegalArgumentException("Non-positive batch size");
-        if (lanes <= base) return 0;
-        var numerator = BigInteger.valueOf(lanes).multiply(RATE).add(BigInteger.valueOf(base - 1));
+        if (lanes <= base - reserved) return 0;
+        // Existing paid threads keep their price and can finish first. A new boost must also
+        // cover the lanes still running for free, even when they occupy the entire base.
+        var total = BigInteger.valueOf(lanes).add(BigInteger.valueOf(freeReserved));
+        var numerator = total.multiply(RATE).add(BigInteger.valueOf(base - 1));
         return Math.max(FIRST_BOOST, numerator.divide(BigInteger.valueOf(base)).longValueExact());
     }
 

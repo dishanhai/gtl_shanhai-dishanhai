@@ -164,6 +164,12 @@ class ProductionLayoutTest {
         for (fuel in MillenniumFuel.ALL) {
             assertEquals(compactCwu(fuel.cwu(8_192)), view.planCwu(fuel), fuel.job())
         }
+        view.putLong("CalculationCWU", Long.MAX_VALUE)
+        view.putLong("PlasmaCWU", 65_536)
+        assertEquals(compactCwu(Long.MAX_VALUE), view.planCwu(null))
+        assertEquals(compactCwu(65_536), view.planCwu(first))
+        val rod = MillenniumFuel.ALL.first { it.rod() }
+        assertEquals(compactCwu(rod.cwu(8_192)), view.planCwu(rod))
         view.putLong("GenerationCWU", Long.MAX_VALUE)
         assertEquals(compactCwu(Long.MAX_VALUE), view.planCwu(MillenniumFuel.ALL.last()))
         view.putLong("Fuel", 17)
@@ -177,23 +183,38 @@ class ProductionLayoutTest {
     @Test fun planGroupsReachEveryFuelWithoutCyclingThroughFusion() {
         val first = "gt_shanhai:millennium_generation/helium"
         val fusion = listOf("gt_shanhai:millennium_synthesis/fusion/gtceu/a", "gt_shanhai:millennium_synthesis/fusion/gtceu/b")
-        assertEquals(first, stellarGroups.first().first())
-        assertEquals(MillenniumFuel.ALL.map { it.id().toString() }, stellarGroups.take(4).flatten())
-        assertEquals(listOf(7, 8, 5, 8, 2, 3), stellarGroups.map { it.size })
+        val groups = stellarPlanGroups(emptyList()) { true }
+        assertEquals(first, groups.first().first())
+        assertEquals(MillenniumFuel.ALL.map { it.id().toString() }, groups.take(4).flatten())
+        assertEquals(listOf(7, 8, 5, 8, 2, 3), groups.map { it.size })
         for (extras in listOf(emptyList(), fusion)) {
             var current = first
-            val expected = if (extras.isEmpty()) stellarGroups else stellarGroups + listOf(extras)
+            val expected = stellarPlanGroups(extras) { true }
             for (group in expected) {
                 for (id in group) {
                     assertEquals(id, current)
-                    current = nextStellarRecipe(current, false, extras)
+                    current = nextStellarRecipe(current, false, expected)
                 }
                 assertEquals(group.first(), current)
-                current = nextStellarRecipe(current, true, extras)
+                current = nextStellarRecipe(current, true, expected)
             }
             assertEquals(first, current)
         }
-        assertEquals(first, nextStellarRecipe(fusion.last(), false, emptyList()))
+        assertEquals(first, nextStellarRecipe(fusion.last(), false, groups))
+    }
+
+    @Test fun missingFuelsCannotBeSelectedAndEmptyTiersAreSkipped() {
+        val allowed = setOf("oxygen", "chaos")
+        val groups = stellarPlanGroups(emptyList()) { it.job() in allowed }
+        val oxygen = MillenniumFuel.find("oxygen")!!.id().toString()
+        val chaos = MillenniumFuel.find("chaos")!!.id().toString()
+        assertEquals(oxygen, nextStellarRecipe("", false, groups))
+        assertEquals(oxygen, nextStellarRecipe(oxygen, false, groups))
+        assertEquals(chaos, nextStellarRecipe(oxygen, true, groups))
+        assertEquals(oxygen, nextStellarRecipe(MillenniumFuel.ALL.first().id().toString(), true, groups))
+        assertTrue(stellarPlanGroups(emptyList()) { false }.flatten().none { id ->
+            MillenniumFuel.ALL.any { it.id().toString() == id }
+        })
     }
 
     @Test fun oversizedValuesStayInvalidUntilCorrected() {

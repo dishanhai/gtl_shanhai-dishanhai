@@ -10,6 +10,10 @@ internal val SkyStyle.symbol get() = when (this) {
     SkyStyle.GRID -> "orthographic"
     SkyStyle.BANDS -> "chart"
     SkyStyle.LIMB -> "status_orbit"
+    SkyStyle.FLUX -> "link"
+    SkyStyle.SHELL -> "layers"
+    SkyStyle.FOCUS -> "locate"
+    SkyStyle.WIND -> "navigation"
 }
 
 /** A draft belongs to this screen, not to one tab or one build of its widgets. */
@@ -100,17 +104,35 @@ internal class HelioliftSkyPicker(initial: HelioliftSkyPreferences) {
 
 /** Same coordinates for drawing, focus and mouse input, including a narrow moving inspector. */
 internal class SkyPickerLayout(d: HelioliftDesk) {
-    private val tight = d.skyBottom - d.skyTop < d.u(160)
-    private val gap = d.u(if (tight) 2 else 4)
-    val top = d.skyTop + d.u(if (tight) 20 else 25)
+    private val rows = (SkyStyle.entries.size + 1) / 2
+    private val height = d.skyBottom - d.skyTop
+    private val compact = height < d.u(140)
+    private val tight = height < d.u(160)
+    // The shortest inspector has 129 units for the title, five rows, status and two actions.
+    private val gap = d.u(when {
+        compact -> 1
+        tight -> 2
+        else -> 4
+    })
+    val top = d.skyTop + d.u(when {
+        compact -> 17
+        tight -> 20
+        else -> 25
+    })
     val column = (d.span - gap) / 2
     val actionH = if (tight) d.u(15) else d.button
-    val actionY = d.skyBottom - d.u(5) - actionH
+    val actionY = d.skyBottom - d.u(if (compact) 4 else 5) - actionH
     val motionY = actionY - actionH - gap
-    private val space = motionY - top - 2 * gap
-    val showHint = space >= d.u(112)
-    val rowH = minOf(d.u(37), (space - d.u(if (showHint) 30 else 15)) / 3)
-    val noteY = top + 3 * rowH + 2 * gap + d.u(if (tight) 3 else 4)
+    private val gaps = (rows - 1) * gap
+    private val space = motionY - top - gaps
+    val showHint = space >= d.u(rows * 16 + 30)
+    private val noteHeight = d.u(when {
+        showHint -> 30
+        tight -> 13
+        else -> 15
+    })
+    val rowH = minOf(d.u(37), (space - noteHeight) / rows)
+    val noteY = top + rows * rowH + gaps + d.u(if (tight) 3 else 4)
 
     fun x(i: Int) = (i % 2) * (column + gap)
     fun y(i: Int) = top + (i / 2) * (rowH + gap)

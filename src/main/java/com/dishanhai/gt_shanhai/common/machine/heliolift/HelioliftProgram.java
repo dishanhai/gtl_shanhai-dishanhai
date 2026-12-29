@@ -13,6 +13,24 @@ public final class HelioliftProgram {
     private HelioliftProgram() {}
 
     public static final long CWU = 16_384L;
+
+    /** Progress per paid slot-tick. The physical group and the price of a tick do not depend on pace. */
+    public enum Pace {
+        LEGACY(1), BASE(2), MILLENNIUM(3), HARVESTER(3), BOTH(4);
+
+        private final int work;
+
+        Pace(int work) { this.work = work; }
+
+        public int work() { return work; }
+        public int ticksPerBatch() { return Math.ceilDiv(HelioliftTariff.DURATION, work); }
+
+        static Pace linked(boolean millennium, boolean harvester) {
+            if (millennium) return harvester ? BOTH : MILLENNIUM;
+            return harvester ? HARVESTER : BASE;
+        }
+    }
+
     public static final String WATER = "gtceu:grade_16_purified_water";
     public static final String COIL = "gt_shanhai:heliolift_coil";
     public static final String MATRIX = "gt_shanhai:heliolift_matrix";

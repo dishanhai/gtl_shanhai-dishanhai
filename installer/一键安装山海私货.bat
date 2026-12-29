@@ -34,6 +34,13 @@ function Install-File([string]$file, [string]$relative) {
     Copy-Item -LiteralPath $file -Destination $dest -Force
     $installStats.Count++
 }
+function Get-InstallHash([string]$path) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($path)
+        try { return [BitConverter]::ToString($hash.ComputeHash($stream)) } finally { $stream.Dispose() }
+    } finally { $hash.Dispose() }
+}
 function Install-Tree([string]$folder, [string]$destination) {
     $root = Join-Path $source $folder
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "缺少安装来源：$root" }
@@ -43,16 +50,18 @@ function Install-Tree([string]$folder, [string]$destination) {
         $destinationFile = Join-Path $destination $relative
         Install-File $file.FullName $destinationFile
         $copied = Join-Path $target $destinationFile
-        if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne
-            (Get-FileHash -LiteralPath $copied -Algorithm SHA256).Hash) {
+        if ((Get-InstallHash $file.FullName) -ne (Get-InstallHash $copied)) {
             throw "复制校验失败：$destinationFile"
         }
     }
 }
+function Get-ArchiveFiles([string]$root, [string]$extension = '.jar') {
+    Get-ChildItem -LiteralPath $root -File -Force | Where-Object { $_.Extension -ieq $extension }
+}
 function Install-Archives([string]$folder, [string]$destination, [string]$extension, [string[]]$ExcludedFiles = @()) {
     $root = Join-Path $source $folder
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "缺少安装来源：$root" }
-    foreach ($file in Get-ChildItem -LiteralPath $root -File -Force | Where-Object { $_.Extension -ieq $extension }) {
+    foreach ($file in Get-ArchiveFiles $root $extension) {
         if ($file.Name -in $ExcludedFiles) { continue }
         Install-File $file.FullName (Join-Path $destination $file.Name)
     }
@@ -122,6 +131,7 @@ function Get-ArchiveMods($archive, [string]$file, [int]$depth = 0) {
                         if ($depth -eq 0 -and $mod.Id -eq 'kotlinforforge' -and
                             $manifest -match '(?m)^Automatic-Module-Name: thedarkcolour\.kotlinforforge\r?$') {
                             $mod.Embedded = $false
+                            $mod.File = $file
                         }
                         if ($mod.Id -eq $jar.identifier.artifact -or $mod.Version -eq $jar.version.artifactVersion) {
                             $mod.BundleRanges += [string]$jar.version.range
@@ -167,6 +177,13 @@ function Compare-ModVersion([string]$left, [string]$right, [string]$id) {
     $tailA = $a.Groups[2].Value
     $tailB = $b.Groups[2].Value
     if ($tailA -eq $tailB) { return 0 }
+    # GTLAdditions 同一 Custom 发行线的修订号按数字递增。
+    $custom = '(?i)^Custom(?:-fix(\d+))?$'
+    if ($id -eq 'gtladditions' -and $tailA -match $custom -and $tailB -match $custom) {
+        $fixA = [decimal]([regex]::Match($tailA, $custom).Groups[1].Value)
+        $fixB = [decimal]([regex]::Match($tailB, $custom).Groups[1].Value)
+        return $fixA.CompareTo($fixB)
+    }
     if ($tailA -match '^-\d' -and $tailB -match '^-\d') {
         return Compare-ModVersion $tailA.Substring(1) $tailB.Substring(1)
     }
@@ -215,7 +232,7 @@ function Test-ModVersion([string]$version, [string]$range, [string]$id) {
         $bounds = $part.Value.Substring(1, $part.Length - 2).Split(',')
         if ($bounds.Count -eq 1) {
             if ($part.Value[0] -ne '[' -or $part.Value[$part.Length - 1] -ne ']') { throw "无效版本范围：$range" }
-            if ((Compare-ModVersion $version $bounds[0].Trim()) -eq 0) { return $true }
+            if ((Compare-ModVersion $version $bounds[0].Trim() $id) -eq 0) { return $true }
             continue
         }
         if ($bounds.Count -ne 2) { throw "无效版本范围：$range" }
@@ -223,11 +240,11 @@ function Test-ModVersion([string]$version, [string]$range, [string]$id) {
         $upper = $bounds[1].Trim()
         $matchesRange = $true
         if ($lower) {
-            $comparison = Compare-ModVersion $version $lower
+            $comparison = Compare-ModVersion $version $lower $id
             if ($comparison -lt 0 -or ($comparison -eq 0 -and $part.Value[0] -eq '(')) { $matchesRange = $false }
         }
         if ($upper) {
-            $comparison = Compare-ModVersion $version $upper
+            $comparison = Compare-ModVersion $version $upper $id
             if ($comparison -gt 0 -or ($comparison -eq 0 -and $part.Value[$part.Length - 1] -eq ')')) { $matchesRange = $false }
         }
         if ($matchesRange) { return $true }
@@ -262,7 +279,7 @@ function Get-InstallModFolders {
 }
 function Get-ExistingModFiles([string[]]$folders) {
     foreach ($folder in $folders) {
-        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source $folder) -File -Filter '*.jar') {
+        foreach ($file in Get-ArchiveFiles (Join-Path $source $folder)) {
             if (Test-Path -LiteralPath (Join-Path (Join-Path $target 'mods') $file.Name) -PathType Leaf) {
                 $file.Name
             }
@@ -277,36 +294,58 @@ function Assert-InstallationSources([string[]]$folders) {
     if ($missing.Count) { throw "缺少安装来源目录：`n$($missing -join "`n")" }
 }
 function Get-InstallationCheck([string[]]$ExcludedFiles = @(), [string[]]$ExcludedIncoming = @()) {
-    $strictVersionIds = @('gtlcore', 'gtladditions', 'jei', 'kotlinforforge')
+    $strictVersionIds = @('gtlcore', 'gtladditions', 'jei', 'kotlinforforge', 'sh_better_ui', 'sh_common_lib')
     $incoming = @{}
     $incomingFiles = @{}
+    $byId = @{}
     foreach ($folder in Get-InstallModFolders) {
         $root = Join-Path $source $folder
-        foreach ($file in Get-ChildItem -LiteralPath $root -File -Filter '*.jar') {
+        foreach ($file in Get-ArchiveFiles $root) {
             if ($file.Name -in $ExcludedIncoming) { continue }
             if ($incomingFiles.ContainsKey($file.Name)) { throw "安装来源包含同名 JAR：$($file.Name)" }
-            $incomingFiles[$file.Name] = $true
-            foreach ($mod in @(Get-Mods $file.FullName)) {
+            $mods = @(Get-Mods $file.FullName)
+            $external = @($mods | Where-Object { -not $_.Embedded })
+            $incomingFiles[$file.Name] = @{
+                File = $file.Name; Path = $file.FullName; Main = ('gt_shanhai' -in $external.Id)
+                Versions = @($external | ForEach-Object { "$($_.Id) $($_.Version)" })
+                Existing = @{}; ExistingIds = @()
+            }
+            foreach ($mod in $external) {
+                if ($byId.ContainsKey($mod.Id)) { throw "安装来源中存在重复模组 ID $($mod.Id)" }
+                $byId[$mod.Id] = $file.Name
+            }
+            foreach ($mod in $mods) {
                 if (-not $incoming.ContainsKey($mod.Id)) { $incoming[$mod.Id] = @() }
                 $incoming[$mod.Id] += $mod
             }
         }
     }
-    if (-not $incoming.ContainsKey('gt_shanhai')) { throw '安装包缺少可识别的 gt_shanhai 模组。' }
+    if (-not $byId.ContainsKey('gt_shanhai')) { throw '安装包缺少可识别的 gt_shanhai 模组。' }
     $installed = @{}
     $targetFiles = @{}
+    $targetIds = @{}
     $conflicts = @()
     $unreadable = @()
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $target 'mods') -File -Filter '*.jar') {
-        # 同名目标会由安装来源覆盖，按来源版本检查。
-        if ($incomingFiles.ContainsKey($file.Name) -or $file.Name -in $ExcludedFiles) { continue }
+    foreach ($file in Get-ArchiveFiles (Join-Path $target 'mods')) {
+        if ($file.Name -in $ExcludedFiles) { continue }
+        $sameName = $incomingFiles[$file.Name]
+        if ($sameName -and (Get-InstallHash $sameName.Path) -eq (Get-InstallHash $file.FullName)) { continue }
         try { $mods = @(Get-Mods $file.FullName) } catch { $unreadable += "$($file.Name)：$($_.Exception.Message)"; continue }
-        $replaced = @($mods | Where-Object {
-            -not $_.Embedded -and $incoming.ContainsKey($_.Id) -and
-            @($incoming[$_.Id] | Where-Object { -not $_.Embedded }).Count -gt 0
-        })
-        if ($replaced.Count) { $conflicts += $file; continue }
+        # 独立 KFF 的元数据位于内部 JAR，所有选择和备份都使用外层实际文件名。
+        $external = @($mods | Where-Object { -not $_.Embedded })
+        $replacements = @($external | ForEach-Object { if ($byId.ContainsKey($_.Id)) { $byId[$_.Id] } })
+        if ($sameName) { $replacements += $file.Name }
+        if ($replacements.Count) {
+            $versions = @($external | ForEach-Object { "$($_.Id) $($_.Version)" })
+            foreach ($name in $replacements) {
+                $incomingFiles[$name].Existing[$file.Name] = $versions -join '、'
+                $incomingFiles[$name].ExistingIds += @($external | ForEach-Object { $_.Id })
+            }
+            $conflicts += $file
+            continue
+        }
         $targetFiles[$file.Name] = $file
+        foreach ($mod in $external) { $targetIds[$mod.Id] = $true }
         foreach ($mod in $mods) {
             if (-not $installed.ContainsKey($mod.Id)) { $installed[$mod.Id] = @() }
             $installed[$mod.Id] += $mod
@@ -380,7 +419,36 @@ function Get-InstallationCheck([string[]]$ExcludedFiles = @(), [string[]]$Exclud
             }
         }
     }
-    return @{ Conflicts = @($conflicts); Duplicates = $duplicates; Problems = @($problems | Select-Object -Unique); Warnings = @($warnings | Select-Object -Unique); Unreadable = @($unreadable); Checked = $checked }
+    $choices = @($incomingFiles.Values | Where-Object { $_.Existing.Count } | Sort-Object @{Expression={$_.Main}; Descending=$true}, File)
+    return @{ Choices = $choices; TargetIds = $targetIds; Conflicts = @($conflicts); Duplicates = $duplicates; Problems = @($problems | Select-Object -Unique); Warnings = @($warnings | Select-Object -Unique); Unreadable = @($unreadable); Checked = $checked }
+}
+function Select-InstallationVersions($check, [scriptblock]$ask) {
+    $approved = @{}
+    $excluded = @()
+    $keepIds = @()
+    foreach ($choice in $check.Choices) {
+        $answer = & $ask $choice
+        if ($answer -notin @('Yes', 'No') -or ($choice.Main -and $answer -ne 'Yes')) { return }
+        if ($answer -eq 'No') {
+            $excluded += $choice.File
+            $keepIds += $choice.ExistingIds
+        }
+        foreach ($name in $choice.Existing.Keys) {
+            if ($approved.ContainsKey($name) -and $approved[$name] -ne $answer) {
+                throw "选择相互冲突：$name 包含多个模组，无法同时保留和替换。请重新选择。"
+            }
+            $approved[$name] = $answer
+        }
+    }
+    return @{ Approved = $approved; ExcludedIncoming = $excluded; KeepIds = $keepIds }
+}
+function Assert-ApprovedReplacements($check, $plan) {
+    foreach ($id in $plan.KeepIds) {
+        if (-not $check.TargetIds.ContainsKey($id)) { throw "重复文件选择会移除需要保留的模组 $id。请重新选择。" }
+    }
+    foreach ($file in $check.Conflicts) {
+        if ($plan.Approved[$file.Name] -ne 'Yes') { throw "发现未经确认的替换：$($file.Name)。请重新运行安装程序。" }
+    }
 }
 function Select-DuplicateRemovals([hashtable]$duplicates) {
     $keep = @{}
@@ -407,6 +475,50 @@ function Select-DuplicateRemovals([hashtable]$duplicates) {
     }
     return @{ Remove = @($remove.Values) }
 }
+function Get-InstallationPlan([scriptblock]$ask) {
+    $check = Get-InstallationCheck
+    if ($check.Unreadable.Count -gt 0) {
+        throw "无法读取以下模组，不能可靠检查冲突：`n$($check.Unreadable -join "`n")"
+    }
+    $plan = Select-InstallationVersions $check $ask
+    if (-not $plan) { return }
+    $excludedIncoming = $plan.ExcludedIncoming
+    if ($excludedIncoming.Count) { $check = Get-InstallationCheck -ExcludedIncoming $excludedIncoming }
+    $duplicateRemovals = @()
+    if (-not $check.Unreadable.Count -and $check.Duplicates.Count) {
+        $selection = Select-DuplicateRemovals $check.Duplicates
+        if (-not $selection) { return }
+        $duplicateRemovals = $selection.Remove
+        $check = Get-InstallationCheck -ExcludedFiles $duplicateRemovals.Name -ExcludedIncoming $excludedIncoming
+        if ($check.Duplicates.Count) { throw '复查仍发现重复模组，请重新运行安装程序。' }
+    }
+    if ($check.Unreadable.Count -gt 0) {
+        throw "无法读取以下模组，不能可靠检查冲突：`n$($check.Unreadable -join "`n")"
+    }
+    Assert-ApprovedReplacements $check $plan
+    if ($check.Problems.Count -gt 0) {
+        $details = $check.Problems -join "`r`n"
+        Write-Host $details
+        throw "前置检查未通过，请补齐或调整模组后重新安装。`n$details"
+    }
+    return @{
+        Check = $check; Removals = @($check.Conflicts) + @($duplicateRemovals)
+        ExcludedIncoming = $excludedIncoming
+    }
+}
+function Install-ModFiles([string[]]$modFolders, [array]$removals, [string[]]$excludedIncoming) {
+    if ($removals.Count) {
+        $backupMods = Join-Path $backup 'mods'
+        New-Item -ItemType Directory -Path $backupMods -Force | Out-Null
+        foreach ($file in $removals) {
+            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $backupMods $file.Name) -Force
+        }
+        foreach ($file in $removals) {
+            Remove-Item -LiteralPath $file.FullName -Force
+        }
+    }
+    foreach ($folder in $modFolders) { Install-Archives $folder 'mods' '.jar' $excludedIncoming }
+}
 try {
     $modFolders = @(Get-InstallModFolders)
     $resourceFolder = 'resourcepacks(材质包)'
@@ -423,51 +535,19 @@ try {
         $repeatNotice = "`n`n检测到 $($existingMods.Count) 个同名模组文件，可能是重复安装：`n$($shown -join "`n")"
         if ($existingMods.Count -gt $shown.Count) { $repeatNotice += "`n……另有 $($existingMods.Count - $shown.Count) 个文件" }
     }
-    $confirm = [System.Windows.Forms.MessageBox]::Show("将安装到：`n$target$repeatNotice`n`n同名文件会先备份再覆盖。前置检查完成后才开始复制；取消安装不会复制文件。请先关闭游戏并备份存档。是否继续？", '确认安装', 'YesNo', 'Question')
+    $confirm = [System.Windows.Forms.MessageBox]::Show("将安装到：`n$target$repeatNotice`n`n可分别选择保留或替换冲突模组。选择替换的文件会先备份。检查通过后才开始复制，取消安装不会复制文件。请先关闭游戏并备份存档。是否继续？", '确认安装', 'YesNo', 'Question')
     if ($confirm -ne 'Yes') { return }
-    $excludedIncoming = @()
-    $check = Get-InstallationCheck
-    if ($check.Unreadable.Count -gt 0) {
-        throw "无法读取以下模组，不能可靠检查冲突：`n$($check.Unreadable -join "`n")"
-    }
-    if ($check.Conflicts.Count -gt 0) {
-        $list = ($check.Conflicts | ForEach-Object { $_.Name }) -join "`n"
-        $answer = [System.Windows.Forms.MessageBox]::Show("检测到现有模组与安装包中的模组 ID 相同：`n`n$list`n`n选择「是」备份并替换这些现有文件；选择「否」保留这些现有文件并跳过安装包中对应的 JAR；选择「取消」退出安装。随后会按所选文件重新检查依赖。", '选择模组版本', 'YesNoCancel', 'Warning')
-        if ($answer -eq 'Cancel') { return }
-        if ($answer -eq 'No') {
-            $keepIds = @{}
-            foreach ($file in $check.Conflicts) {
-                foreach ($mod in @(Get-Mods $file.FullName | Where-Object { -not $_.Embedded })) { $keepIds[$mod.Id] = $true }
-            }
-            foreach ($folder in $modFolders) {
-                foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source $folder) -File -Filter '*.jar') {
-                    $matching = @(Get-Mods $file.FullName | Where-Object { -not $_.Embedded -and $keepIds.ContainsKey($_.Id) })
-                    if ($matching.Count) { $excludedIncoming += $file.Name }
-                }
-            }
-            $skipped = $excludedIncoming -join "`n"
-            $answer = [System.Windows.Forms.MessageBox]::Show("将跳过以下安装包 JAR（文件中包含的其他模组也不会安装）：`n`n$skipped`n`n是否继续检查？", '确认跳过文件', 'OKCancel', 'Question')
-            if ($answer -ne 'OK') { return }
-            $check = Get-InstallationCheck -ExcludedIncoming $excludedIncoming
-            if ($check.Conflicts.Count) { throw '选择保留现有模组后仍存在冲突，请手动整理模组后重试。' }
+    $install = Get-InstallationPlan {
+        param($choice)
+        $files = foreach ($name in ($choice.Existing.Keys | Sort-Object)) { "$name  $($choice.Existing[$name])" }
+        $prompt = "现有文件：`n$($files -join "`n")`n`n安装包文件：`n$($choice.File)  $($choice.Versions -join '、')`n`n"
+        if ($choice.Main) {
+            return [System.Windows.Forms.MessageBox]::Show($prompt + '主模组需要与配套脚本一起更新。是否备份并替换所列文件？选择「否」退出安装。', '更新山海私货', 'YesNo', 'Question').ToString()
         }
+        return [System.Windows.Forms.MessageBox]::Show($prompt + '「是」备份并替换所列文件。「否」保留现有文件，跳过此安装包 JAR 中的所有模组。「取消」退出安装。选择后将重新检查依赖。', '选择模组版本', 'YesNoCancel', 'Question', 'Button2').ToString()
     }
-    $duplicateRemovals = @()
-    if (-not $check.Unreadable.Count -and $check.Duplicates.Count) {
-        $selection = Select-DuplicateRemovals $check.Duplicates
-        if (-not $selection) { return }
-        $duplicateRemovals = $selection.Remove
-        $check = Get-InstallationCheck -ExcludedFiles $duplicateRemovals.Name -ExcludedIncoming $excludedIncoming
-        if ($check.Duplicates.Count) { throw '复查仍发现重复模组，请重新运行安装程序。' }
-    }
-    if ($check.Unreadable.Count -gt 0) {
-        throw "无法读取以下模组，不能可靠检查冲突：`n$($check.Unreadable -join "`n")"
-    }
-    if ($check.Problems.Count -gt 0) {
-        $details = $check.Problems -join "`r`n"
-        Write-Host $details
-        throw "前置检查未通过，请补齐或调整模组后重新安装。`n$details"
-    }
+    if (-not $install) { return }
+    $check = $install.Check
     if ($check.Warnings.Count -gt 0) {
         $details = $check.Warnings -join "`r`n"
         Write-Host $details
@@ -475,18 +555,7 @@ try {
         if ($answer -ne 'Yes') { return }
     }
     Write-Host "前置检查完成，已检查必需依赖是否存在，并比对 $($check.Checked) 项强版本依赖。"
-    $removals = @($check.Conflicts) + @($duplicateRemovals)
-    if ($removals.Count) {
-        $backupMods = Join-Path $backup 'mods'
-        New-Item -ItemType Directory -Path $backupMods -Force | Out-Null
-        foreach ($file in $removals) {
-            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $backupMods $file.Name) -Force
-        }
-        foreach ($file in $removals) {
-            Remove-Item -LiteralPath $file.FullName -Force
-        }
-    }
-    foreach ($folder in $modFolders) { Install-Archives $folder 'mods' '.jar' $excludedIncoming }
+    Install-ModFiles $modFolders $install.Removals $install.ExcludedIncoming
     Install-Archives $resourceFolder 'resourcepacks' '.zip'
     $treeSummary = @()
     foreach ($folder in $trees.Keys) {

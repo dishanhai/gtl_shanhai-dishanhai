@@ -96,11 +96,13 @@ class StellarPatternMultiplierSourceTest {
         String source = read(MIXIN);
         String onLoad = extractBlock(source, "private void gtShanhai$refreshLoadedPatternCache(");
 
-        assertTrue(onLoad.contains("if (!(self instanceof RecipeTypePatternBufferPartMachine)) return;"),
+        assertTrue(onLoad.contains("if (!(self instanceof RecipeTypePatternBufferPartMachine stellar)) return;"),
                 "共享父类 onLoad 注入必须先限定为星律，不能让超级样板总成执行山海重建任务");
-        assertTrue(onLoad.contains("new TickTask(1, () -> this.gtShanhai$refreshControllers(self))"),
+        assertTrue(onLoad.contains("DShanhaiRecipeModifierAPI.restoreLoadedPatternControllers(stellar)"));
+        assertFalse(onLoad.contains("new TickTask("), "TickTask 记录入队时间，不能保证延后执行");
+        assertTrue(onLoad.contains("TaskHandler.enqueueServerTask(serverLevel, refresh, 1)"),
                 "父类已完成样板解码与 AE 同步，第 1 tick 只能恢复控制器");
-        assertTrue(onLoad.contains("new TickTask(20, () -> this.gtShanhai$refreshControllers(self))"),
+        assertTrue(onLoad.contains("TaskHandler.enqueueServerTask(serverLevel, refresh, 20)"),
                 "第 20 tick 只应补做控制器恢复，不得再次全量扫描并解码样板");
         assertFalse(source.contains("gtShanhai$refreshLoadedPatternBuffer"),
                 "父类 onLoad 已解码并发布全部样板，不得保留延迟逐槽扫描");

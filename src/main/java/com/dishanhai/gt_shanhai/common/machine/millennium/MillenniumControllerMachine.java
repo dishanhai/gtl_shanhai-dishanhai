@@ -229,14 +229,20 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     }
 
     public CompoundTag productionView() {
-        var view = schedule.view(installedGrade, archive.current(), isWorkingEnabled());
+        // Tuning selects the same generation profile for all plasmas. Rods keep the manual profile.
+        var helium = MillenniumFuel.find("helium");
+        int allowance = mining.tuningAllowance();
+        var plasma = mining.terms(helium.id(), helium.job(), allowance);
+        var calculation = mining.terms(MillenniumProduction.COMPUTE.getFirst(), "", allowance);
+        var view = schedule.view(installedGrade, isWorkingEnabled(), archive.current(), plasma,
+                calculation, this::registeredGenerator);
         var paid = recipeLogic.getDuration() > 0 ? recipeLogic.getLastRecipe() : null;
         var step = schedule.step();
         var next = step == null ? null : step.recipe();
         var id = paid == null ? next : paid.id;
         readRating(view, paid);
         sample.read(view, getLevel() instanceof ServerLevel level ? level.getGameTime() : -1);
-        MillenniumStock.fuel(this, view, id, paid, activeProductionTech());
+        MillenniumStock.fuel(this, view, id, paid, plasma, allowance);
         return view;
     }
 
@@ -246,9 +252,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
                 || isInValid() || !isFormed()) return false;
         if ("add".equals(cmd.getString("Action"))) {
             var id = ResourceLocation.tryParse(cmd.getString("Recipe"));
-            if (MillenniumProduction.generator(id)
-                    && (!(level.getRecipeManager().byKey(id).orElse(null) instanceof GTRecipe base)
-                    || MillenniumProduction.job(base).isEmpty())) return false;
+            if (MillenniumProduction.generator(id) && !registeredGenerator(id)) return false;
             if (MillenniumFusionRecipes.isFusion(id)
                     && (!(level.getRecipeManager().byKey(id).orElse(null) instanceof GTRecipe recipe)
                     || !MillenniumFusionRecipes.isBatch(recipe))) return false;
@@ -402,9 +406,15 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public GTRecipe fullModifyRecipe(GTRecipe recipe, OCParams params, OCResult result) {
-        if (schedule.automatic() && (isCompute(recipe.id) || MillenniumProduction.generator(recipe.id))
-                && getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) sawGeneratorCandidate = true;
+        boolean automatic = schedule.automatic() && getLevel() instanceof ServerLevel level && level.getServer().isSameThread();
+        if (automatic && (isCompute(recipe.id) || MillenniumProduction.generator(recipe.id))) sawGeneratorCandidate = true;
         if (!selected(recipe)) return null;
+        if (automatic) {
+            // Both Core's cached search and the uninterrupted restart enter here before input extraction.
+            var current = MillenniumProduction.AUTOMATIC.resolve(recipe, this::registeredGeneratorRecipe);
+            if (current == null) return null;
+            if (current != recipe) recipe = current.copy();
+        }
         String job = MillenniumProduction.job(recipe);
         var fuel = MillenniumFuel.find(recipe.id);
         if (fuel != null && fuel.wireless() && job.isEmpty()) return null;
@@ -436,9 +446,13 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
     }
 
     private boolean registeredGenerator(ResourceLocation id) {
+        return registeredGeneratorRecipe(id) != null;
+    }
+
+    private @Nullable GTRecipe registeredGeneratorRecipe(ResourceLocation id) {
         return getLevel() instanceof ServerLevel level
                 && level.getRecipeManager().byKey(id).orElse(null) instanceof GTRecipe recipe
-                && MillenniumFuel.standardRecipe(recipe) != null;
+                && MillenniumFuel.standardRecipe(recipe) != null ? recipe : null;
     }
 
     private boolean automaticMatch(ResourceLocation id) {
@@ -454,7 +468,7 @@ public final class MillenniumControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public boolean keepSubscribing() {
-        return schedule != null && schedule.running() || super.keepSubscribing();
+        return schedule != null && schedule.keepSubscribing() || super.keepSubscribing();
     }
 
     BlockPos lastFailedPosition() { return failedPosition; }

@@ -3,6 +3,8 @@ package com.dishanhai.gt_shanhai.common.machine.thread;
 // Author: dishanhai
 import com.dishanhai.gt_shanhai.mixin.PrimordialRecipeThreadStateAccessor;
 import com.dishanhai.gt_shanhai.mixin.RecipeThreadStateAccessor;
+import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
+import com.gregtechceu.gtceu.api.recipe.content.Content;
 import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -16,6 +18,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.gtlcore.gtlcore.api.machine.ISuspendableMachine;
+import org.gtlcore.gtlcore.api.recipe.ingredient.LongIngredient;
 import org.junit.jupiter.api.Test;
 import sun.misc.Unsafe;
 
@@ -414,6 +417,87 @@ class NativeRecipeThreadRuntimeTest {
 
     private static final String TEST_OUTPUT = "test_hub_setup_output";
 
+    @Test void nativeBudgetUsesActualPaidLanesAndGivesConstrainedOrdersTheWholeController() throws Exception {
+        var machine = probe(true, true);
+        machine.runtime.parallel = 4;
+        machine.runtime.threads = 2;
+        machine.queue("first", 12);
+        machine.queue("second", 12);
+        machine.runtime.tickAt(0);
+        machine.runtime.tickAt(1);
+        assertEquals(List.of(2L, 3L), machine.shares);
+        assertEquals(2L, machine.runtime.reservedParallel());
+        assertEquals(1L, machine.runtime.reservedParallel(recipe -> recipe.id.getPath().equals("first")));
+        assertEquals(0L, machine.runtime.reservedParallel(recipe -> false));
+        var saved = new CompoundTag();
+        machine.runtime.save(saved);
+        var rows = saved.getList("sh_native_recipe_threads", Tag.TAG_COMPOUND);
+        rows.getCompound(0).putLong("reserved", 1000); // legacy share from a much larger hatch
+        var restored = probe(true, true);
+        restored.runtime.load(saved);
+        assertEquals(2L, restored.runtime.reservedParallel());
+        var fixed = probe(true, true);
+        fixed.singleBatch = true;
+        fixed.runtime.parallel = 4;
+        fixed.queue("fixed", 12);
+        fixed.queue("not_yet", 12);
+        fixed.runtime.tickAt(0);
+        fixed.runtime.tickAt(1);
+        assertEquals(List.of(4L), fixed.shares);
+    }
+
+    @Test void remainingComputationCannotShrinkTheAdmissionSnapshotInTheSameTick() throws Exception {
+        var p = probe(true, true);
+        p.runtime.parallel = 4;
+        p.runtime.threads = 2;
+        p.queue("paid", 12);
+        p.runtime.tickAt(0);
+        p.runtime.parallel = 1; // Balance seen by the bus after the running batch used its allocation.
+        var state = p.runtime.getRecipeThreadSnapshot();
+        assertEquals(4, state.parallelCapacity());
+        assertEquals(2, state.capacity());
+        assertFalse(state.admissionBlocked());
+        assertEquals(4, p.getRecipeThreadRows().getLong("parallelCapacity"));
+        p.runtime.tickAt(1);
+        assertTrue(p.runtime.getRecipeThreadSnapshot().admissionBlocked());
+        assertEquals(1, p.getRecipeThreadRows().getLong("parallelCapacity"));
+    }
+
+    @Test void malformedPaidSetIsPreservedWithoutRunningItsGoodProjection() throws Exception {
+        var first = probe(true, true);
+        first.queue("gold", 10);
+        first.queue("silver", 10);
+        first.runtime.tickAt(0);
+        first.runtime.tickAt(1);
+        var saved = new CompoundTag();
+        first.runtime.save(saved);
+        for (String field : List.of("status", "index", "recipe", "reserved", "duration", "progress", "price")) {
+            var broken = saved.copy();
+            var row = broken.getList("sh_native_recipe_threads", Tag.TAG_COMPOUND).getCompound(1);
+            switch (field) {
+                case "status" -> row.putString(field, "UNKNOWN");
+                case "index" -> row.putLong(field, 0);
+                case "price" -> row.getCompound("recipe").getCompound("recipeData").putBoolean("invalid", true);
+                default -> row.remove(field);
+            }
+            var restored = probe(true, true);
+            restored.runtime.load(broken);
+            assertTrue(restored.runtime.recoveryBlocked(), field);
+            restored.queue("new", 1);
+            restored.runtime.setEnabled(true);
+            restored.runtime.tickAt(2);
+            assertEquals(0, restored.inputs);
+            assertEquals(0, restored.machineWorkingCalls);
+            assertEquals(0, restored.runtime.getActiveRecipeThreadCount());
+            var roundTrip = new CompoundTag();
+            restored.runtime.save(roundTrip);
+            assertEquals(broken, roundTrip);
+            restored.runtime.load(saved);
+            assertFalse(restored.runtime.recoveryBlocked());
+            assertEquals(2, restored.runtime.getActiveRecipeThreadCount());
+        }
+    }
+
     @Test void retryableDeliveryKeepsTheRemainderAcrossSaveWithoutReplayingWork() throws Exception {
         Probe first = probe(true);
         first.queue("ore", 1);
@@ -438,6 +522,61 @@ class NativeRecipeThreadRuntimeTest {
         assertEquals(0, restored.runtime.getActiveRecipeThreadCount());
     }
 
+    @Test void conversionRetriesOnlyUnacceptedRowsAfterNativeDrainAndReload() throws Exception {
+        var first = probe();
+        first.queue("cell", 1);
+        long large = 32L + Integer.MAX_VALUE;
+        first.pending.getFirst().outputs.put(ItemRecipeCapability.CAP, List.of(cellRow(9), cellRow(large)));
+        first.cellSpace = 12;
+        first.runtime.tickAt(0);
+        first.outputAvailable = false; // No normal item output bus.
+        first.runtime.tickAt(1);
+        assertEquals(12L, first.delivered);
+        assertEquals(1, first.cellFinishCalls);
+        assertTrue(first.isWaiting());
+        assertEquals(1, first.inputs);
+        assertEquals(1, first.machineWorkingCalls);
+        assertEquals(List.of(large - 3), pendingCellRows(first.getLastRecipe()));
+        assertTrue(pendingCellRows(first.getLastRecipe()).getFirst() > Integer.MAX_VALUE);
+        assertEquals(0L, first.runtime.getRecipeThreadSnapshot().completedBatches());
+        var tag = new CompoundTag();
+        first.runtime.save(tag);
+        var restored = probe();
+        restored.cellSpace = 0;
+        restored.outputAvailable = false;
+        restored.runtime.load(tag);
+        restored.runtime.tickAt(2);
+        assertTrue(restored.isWaiting());
+        assertEquals(List.of(large - 3), pendingCellRows(restored.getLastRecipe()));
+        restored.cellSpace = Long.MAX_VALUE;
+        restored.runtime.tickAt(3);
+        assertEquals(large + 9, first.delivered + restored.delivered);
+        assertEquals(0, restored.cellFinishCalls);
+        assertEquals(0, restored.inputs);
+        assertEquals(0, restored.machineWorkingCalls);
+        assertEquals(1L, restored.runtime.getRecipeThreadSnapshot().completedBatches());
+        assertEquals(0, restored.runtime.getActiveRecipeThreadCount());
+    }
+
+    private static Content cellRow(long amount) {
+        // The SRG ingredient and Forge chance registry require a game. Here only the long counter is used.
+        try {
+            var row = (LongIngredient) UNSAFE.allocateInstance(LongIngredient.class);
+            row.setActualAmount(amount);
+            var content = (Content) UNSAFE.allocateInstance(Content.class);
+            content.content = row;
+            content.chance = content.maxChance = 1;
+            return content;
+        } catch (InstantiationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private static List<Long> pendingCellRows(GTRecipe recipe) {
+        return recipe.getOutputContents(ItemRecipeCapability.CAP).stream()
+                .map(c -> ((LongIngredient) c.content).getActualAmount()).toList();
+    }
+
     private static void assertPaidShape(Probe probe, int duration, int output) {
         assertEquals(duration, probe.getLastRecipe().duration);
         assertEquals(output, probe.getLastRecipe().data.getInt(TEST_OUTPUT));
@@ -448,11 +587,16 @@ class NativeRecipeThreadRuntimeTest {
         boolean source = true, available = true;
         TestRuntime(Probe logic) { super(logic); }
         @Override protected boolean hasSource() { return source; }
-        @Override protected long parallelCapacity() { return parallel; }
-        @Override protected long capacity() { return Math.min(parallel, threads); }
+        @Override protected long parallelCapacity() {
+            return logic.machine instanceof ParallelBudget ? super.parallelCapacity() : parallel;
+        }
+        @Override protected long capacity() {
+            return logic.machine instanceof ParallelBudget ? super.capacity() : Math.min(parallel, threads);
+        }
         @Override protected long timer() { return now; }
         @Override protected boolean available() { return available; }
         @Override protected boolean canFinish(GTRecipe recipe) { return ((Probe) logic).outputAvailable; }
+        @Override protected boolean usesConversionCell(GTRecipe recipe) { return ((Probe) logic).cellSpace >= 0; }
         // The production GTRecipePayload in the dependency jar invokes SRG Minecraft names.
         // Isolate only that codec; real Frame persistence and scheduler restore still execute.
         @Override protected GTRecipePayload recipePayload() {
@@ -461,6 +605,9 @@ class NativeRecipeThreadRuntimeTest {
                     CompoundTag tag = new CompoundTag();
                     tag.putString("id", getPayload().id.getPath()); tag.putInt("duration", getPayload().duration);
                     tag.put("recipeData", getPayload().data.copy());
+                    if (!getPayload().outputs.isEmpty()) {
+                        tag.putLongArray("cell", pendingCellRows(getPayload()));
+                    }
                     return tag;
                 }
                 @Override public void deserializeNBT(Tag value) {
@@ -468,6 +615,9 @@ class NativeRecipeThreadRuntimeTest {
                     try {
                         GTRecipe restored = recipe(tag.getString("id"), tag.getInt("duration"));
                         restored.data = tag.getCompound("recipeData").copy();
+                        if (tag.contains("cell")) restored.outputs.put(ItemRecipeCapability.CAP,
+                                java.util.Arrays.stream(tag.getLongArray("cell"))
+                                        .mapToObj(NativeRecipeThreadRuntimeTest::cellRow).toList());
                         setPayload(restored);
                     }
                     catch (Exception error) { throw new AssertionError(error); }
@@ -488,8 +638,10 @@ class NativeRecipeThreadRuntimeTest {
         boolean outputAvailable = true, refuseSetup, payInLookup = true, drain, payAtFinish;
         boolean checkInputGates, sawPaidReplay, sawFinishInputRejection;
         boolean usePriority, refuseDelivery;
+        long cellSpace, delivered;
+        int cellFinishCalls;
         String blockedRecipe;
-        boolean scaleHubSetup;
+        boolean scaleHubSetup, singleBatch;
         int inputs, setupCalls, blockedRenewals, machineWorkingCalls, hubScales;
         Probe() { super(null); }
         @Override public NativeRecipeThreadRuntime shanhai$recipeThreads() { return runtime; }
@@ -527,6 +679,20 @@ class NativeRecipeThreadRuntimeTest {
             if (runtime.onWorking(machine)) { progress++; setStatus(Status.WORKING); }
         }
         @Override public void onRecipeFinish() {
+            if (cellSpace >= 0) {
+                if (!NativeRecipeThreadRuntime.isCellDeliveryRetry(machine)) cellFinishCalls++;
+                for (var row : lastRecipe.getOutputContents(ItemRecipeCapability.CAP)) {
+                    var item = (LongIngredient) row.content;
+                    long accepted = Math.min(cellSpace, item.getActualAmount());
+                    NativeRecipeThreadRuntime.recordCellInsertion(machine, item, accepted);
+                    cellSpace -= accepted;
+                    delivered += accepted;
+                }
+                lastRecipe = null;
+                duration = progress = 0;
+                setStatus(Status.SUSPEND);
+                return;
+            }
             if (refuseDelivery) {
                 lastRecipe = lastRecipe.copy();
                 lastRecipe.data = lastRecipe.data.copy();
@@ -585,17 +751,29 @@ class NativeRecipeThreadRuntimeTest {
     }
 
     private static Probe probe(boolean retryable) throws Exception {
+        return probe(retryable, false);
+    }
+
+    private static Probe probe(boolean retryable, boolean nativeBudget) throws Exception {
         Probe p = (Probe) UNSAFE.allocateInstance(Probe.class);
+        p.cellSpace = -1L;
         p.runtime = new TestRuntime(p); p.pending = new ArrayDeque<>();
         p.finished = new ArrayList<>(); p.shares = new ArrayList<>(); p.settledShares = new ArrayList<>();
         p.outputAvailable = p.payInLookup = true;
         p.shanhai$threadStatus(RecipeLogic.Status.IDLE);
-        Class<?>[] contracts = retryable
+        Class<?>[] contracts = nativeBudget
+                ? new Class<?>[]{IRecipeLogicMachine.class, ISuspendableMachine.class, NativeRecipeThreadRuntime.RetryableDelivery.class,
+                    NativeRecipeThreadRuntime.ParallelBudget.class, com.dishanhai.gt_shanhai.api.machine.part.IRecipeThreadSource.class}
+                : retryable
                 ? new Class<?>[]{IRecipeLogicMachine.class, ISuspendableMachine.class, NativeRecipeThreadRuntime.RetryableDelivery.class}
                 : new Class<?>[]{IRecipeLogicMachine.class, ISuspendableMachine.class};
         IRecipeLogicMachine machine = (IRecipeLogicMachine) Proxy.newProxyInstance(
                 NativeRecipeThreadRuntimeTest.class.getClassLoader(), contracts, (proxy, method, args) -> {
                     return switch (method.getName()) {
+                        case "parallelBudget" -> p.runtime.parallel;
+                        case "getRecipeThreadCapacity" -> p.runtime.threads;
+                        case "singleBatch" -> p.singleBatch;
+                        case "paidLanes" -> ((GTRecipe) args[0]).data.getBoolean("invalid") ? 0L : 1L;
                         case "onWorking" -> { p.machineWorkingCalls++; yield true; }
                         case "gtlcore$isSuspendAfterFinish" -> p.drain;
                         case "gtlcore$setSuspendAfterFinish" -> { p.drain = (boolean) args[0]; yield null; }

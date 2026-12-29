@@ -108,28 +108,41 @@ public final class HelioliftConstruction {
         return offset < beamCells ? BEAM_PATH : WALKWAY_PATH;
     }
 
+    private boolean stillPresent(Site site, BlockPos pos, int index) {
+        var result = site.visit(pos, index, false);
+        if (failure != null) return false;
+        if (result == Result.PRESENT) return true;
+        position = pos;
+        failure = result == Result.AVAILABLE ? Result.CHANGED : result;
+        return false;
+    }
+
+    // GT hatches do not notify HelioliftPart.onRemove. Revisit the sockets across the final
+    // batch boundary and again after synchronous anchor placement listeners.
+    private Result recheckHatches(Site site) {
+        for (int index : layout.hatchIndices()) {
+            var pos = center.offset(layout.x(index), layout.y(index), layout.z(index));
+            if (!stillPresent(site, pos, index)) return failure;
+        }
+        return Result.PRESENT;
+    }
+
     // The anchor's placement listener can introduce an obstruction without removing a Heliolift part.
     Result recheckClearance(Site site) {
         if (!mayRestoreAnchor()) return Result.CHANGED;
         for (int i = 0; i < paths.size(); i++) {
-            var pos = paths.get(i);
-            var result = site.visit(pos, pathIndex(i), false);
-            if (failure != null) return failure;
-            if (result != Result.PRESENT) {
-                position = pos;
-                failure = result;
-                return result;
-            }
+            if (!stillPresent(site, paths.get(i), pathIndex(i))) return failure;
         }
-        return Result.PRESENT;
+        return recheckHatches(site);
     }
 
     // SCAN and VERIFY visit the shell, platform, GT controller, beams, walkway, reserved bays, then the anchor.
     // PLACE stops before the paths. Only the last step of VERIFY can activate the anchor.
     void batch(Site site, int jobs, BooleanSupplier expired) {
-        // Check the controller, reserved air and pole in one uninterrupted batch.
+        // Check sockets, controller, reserved air and pole in one uninterrupted batch.
         int controllerIndex = layout.buildSize();
         boolean finish = phase == Phase.VERIFY && cursor == controllerIndex - 1;
+        if (finish && failure == null && recheckHatches(site) != Result.PRESENT) return;
         int checks = finish ? total() - cursor : Math.max(1, CHECKS / jobs);
         int limit = placed + Math.max(1, WRITES / jobs);
         for (int n = 0; n < checks && placed < limit && !complete && failure == null; n++) {

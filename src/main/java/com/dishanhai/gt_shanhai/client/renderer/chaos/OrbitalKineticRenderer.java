@@ -93,12 +93,16 @@ final class OrbitalKineticRenderer {
         int drive() { return kind.equals("ring") ? 1+index : kind.equals("panel") ? 3 : 0; }
     }
 
-    static void register(RegisterShadersEvent event) throws IOException {
+    static void resetShader() {
         shader = null;
+        partsUniform = -1;
+    }
+
+    static void register(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(), key("chaos_kinetic"),
                 DefaultVertexFormat.NEW_ENTITY), loaded -> {
-            shader = loaded;
             partsUniform = glGetUniformLocation(loaded.getId(), "Parts[0]");
+            shader = loaded;
         });
     }
 

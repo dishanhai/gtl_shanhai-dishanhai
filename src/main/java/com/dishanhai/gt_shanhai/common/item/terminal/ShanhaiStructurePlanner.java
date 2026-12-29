@@ -106,7 +106,7 @@ public final class ShanhaiStructurePlanner {
         var layout = machine.constructionLayout();
         var entries = helioliftEntries(layout, machine.getPos(), existing,
                 (pos, reason) -> readHeliolift(level, pos, reason), index -> HelioliftBlocks.state(layout, index),
-                List.of(HelioliftHatches.blocks()));
+                List.of(HelioliftHatches.blocks(layout.universal())));
         return new ShanhaiStructurePlan(GlobalPos.of(level.dimension(), machine.getPos()),
                 machine.getDefinition().getId().toString(), false, 1, entries);
     }

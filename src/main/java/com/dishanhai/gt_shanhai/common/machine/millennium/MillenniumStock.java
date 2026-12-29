@@ -31,7 +31,7 @@ final class MillenniumStock {
     }
 
     static void fuel(MillenniumControllerMachine host, CompoundTag view, @Nullable ResourceLocation id,
-                     @Nullable GTRecipe paid, MillenniumTech tech) {
+                     @Nullable GTRecipe paid, MillenniumTech plasma, int allowance) {
         long stock = -1, rate = -1;
         var fuel = MillenniumFuel.find(id);
         view.putBoolean("FuelRod", fuel != null && fuel.rod());
@@ -49,7 +49,8 @@ final class MillenniumStock {
                 || MillenniumProduction.synthesis(id))) {
             if (paid == null) {
                 String job = id.getPath().substring(id.getPath().lastIndexOf('/') + 1);
-                rate = MillenniumProduction.computation(id) ? 4_096 : tech.fuel(job);
+                rate = MillenniumProduction.computation(id) ? 4_096
+                        : (fuel != null ? plasma : host.archive().current()).fuel(job);
             } else if (!host.archive().job().isEmpty() || MillenniumProduction.computation(id)) {
                 var inputs = paid.getInputContents(FluidRecipeCapability.CAP);
                 if (!inputs.isEmpty()) rate = FluidRecipeCapability.CAP.of(inputs.getFirst().content).getAmount();
@@ -58,7 +59,20 @@ final class MillenniumStock {
         }
         view.putLong("Fuel", stock);
         view.putLong("FuelRate", rate);
-        view.putLong("JobsLeft", stock < 0 || rate < 1 ? -1 : stock / rate);
+        // The paid input has left the tanks already. Quote future batches using today's settings and quota.
+        long jobs = stock < 0 || rate < 1 ? -1 : stock / rate;
+        if (fuel != null) {
+            jobs = view.getCompound("RegisteredFuels").getBoolean(fuel.job())
+                    ? jobsLeft(stock, plasma.fuel(fuel.job()), host.archive().current().fuel(fuel.job()), allowance)
+                    : -1;
+        }
+        view.putLong("JobsLeft", jobs);
+    }
+
+    static long jobsLeft(long stock, long tuned, long manual, int allowance) {
+        if (stock < 0 || tuned <= 0 || manual <= 0 || allowance < 0) return -1;
+        long discounted = Math.min(stock / tuned, allowance);
+        return discounted + (stock - discounted * tuned) / manual;
     }
 
     private static long count(MillenniumControllerMachine host, IO io, boolean fluid, ResourceLocation id) {

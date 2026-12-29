@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.integration.jei;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftEnergy;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Pace;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe.Family;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff;
@@ -96,7 +97,7 @@ record HelioliftJeiPage(HelioliftRecipe recipe, List<Slot> slots, Quote quote,
         // Keep the threshold separate so a long translated name can never displace it.
         labels.add(new Label(nodeName, 6, 13, 66, false, true));
         labels.add(new Label(text("threshold", node.slots()), 75, 13, 48, false));
-        labels.add(new Label(text("duration", beams, HelioliftTariff.DURATION), 125, 13, 67, false));
+        labels.add(new Label(text("duration", beams, Pace.BASE.ticksPerBatch()), 125, 13, 67, false));
         labels.add(new Label(parents, 6, 23, 140, false, true));
         labels.add(new Label(supply, 148, 23, 44, true));
         labels.add(new Label(rates, 6, 33, node.specialty() ? 140 : 184, false));
@@ -109,7 +110,8 @@ record HelioliftJeiPage(HelioliftRecipe recipe, List<Slot> slots, Quote quote,
         details.add(unlock);
         details.add(parents);
         if (!node.parents().isEmpty()) details.add(text("complete"));
-        details.add(text("batch", supply, beams, HelioliftTariff.DURATION));
+        details.add(text("batch", supply, beams, Pace.BASE.ticksPerBatch()));
+        details.add(text("links", Pace.MILLENNIUM.ticksPerBatch(), Pace.BOTH.ticksPerBatch()));
         details.add(rates);
         details.add(text(node.specialty() ? "unified_costs" : "costs"));
         return new HelioliftJeiPage(recipe, List.copyOf(slots), quote, List.copyOf(labels), List.copyOf(details), Map.of());

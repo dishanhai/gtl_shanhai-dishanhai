@@ -86,6 +86,7 @@ internal class HelioliftPlanSession(
         private set
     /** Drop cached text, selections and delayed actions before a replacement read can complete. */
     var withdrawn: (() -> Unit)? = null
+    val awaitingReply get() = pending != null
     val ready get() = !closed && pending == null && view != null
     val ageTicks: Int?
         get() {
@@ -172,7 +173,11 @@ internal class HelioliftPlanSession(
         return read()
     }
 
-    private fun read() = send(Request(++next, anchor, -1, Action.VIEW, -1, null))
+    private fun read(): Boolean {
+        // Only a fresh, unbound read may open the commissioning dialog. Uncertain writes stay pinned.
+        if (state == State.TIMEOUT && extended == true && target == null && tier == Tier.O) state = State.LOADING
+        return send(Request(++next, anchor, -1, Action.VIEW, -1, null))
+    }
 
     fun submit(revision: Long, action: Action, slot: Int = -1, plan: Plan? = null): Boolean {
         if (!current() || !ready || extended != true || revision != view?.revision()) return false

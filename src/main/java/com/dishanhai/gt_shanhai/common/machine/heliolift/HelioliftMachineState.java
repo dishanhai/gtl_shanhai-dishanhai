@@ -25,7 +25,7 @@ import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.*;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff.*;
 
-/** Machine v3. The 21 completion bits never include draft edits. A mask of -1 denotes a legacy station. */
+/** Machine v4. The 21 completion bits never include draft edits. A mask of -1 denotes a legacy station. */
 public record HelioliftMachineState(Target target, long connection, long frame, long sampledAt,
                                     int calibrationTarget, long paidConstruction, boolean refund,
                                     Map<String, Long> balances, Map<String, Port> ports, @Nullable Industrial industrial,
@@ -57,9 +57,9 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
         }
     }
 
-    /** Cumulative work counts paid slot-ticks. Neither the power rating nor a running mode is a payment. */
-    public record Industrial(long paidSlots, int done, int lost, int credit, boolean coil, boolean sync,
-                             Map<String, Stock> stock, @Nullable Pulse step, @Nullable Pulse lastPaid) {
+    /** Only paid slot-ticks count towards expenses. A saved resonance link alone grants no work. */
+    public record Industrial(long paidSlots, long extraWork, int done, int lost, int credit, boolean coil, boolean sync,
+                             boolean harvesterLinked, Map<String, Stock> stock, @Nullable Pulse step, @Nullable Pulse lastPaid) {
         public Industrial { stock = Map.copyOf(stock); }
     }
 
@@ -68,9 +68,12 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
                         long capacity, long reserved, long waiting, long delivered) {}
 
     /** One real server inspection. All work counts use slots, including multi-beam orders. */
-    public record Pulse(long tick, String condition, int parallel, int starts, int finished,
+    public record Pulse(long tick, String condition, int parallel, int starts, int finished, @Nullable Pace pace,
                         int openMask, int unknownMask, List<Issue> issues) {
-        public Pulse { issues = List.copyOf(issues); }
+        public Pulse {
+            issues = List.copyOf(issues);
+            check((parallel > 0) == (pace != null));
+        }
     }
 
     static Target target(HelioliftProduction runtime, Station station) {
@@ -118,8 +121,9 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
                     limits.getOrDefault(key, 0L), reserved.getOrDefault(key, 0L), state.outputs.getOrDefault(key, 0L),
                     state.delivered.getOrDefault(key, 0L)));
         }
-        return new Industrial(totals.ticks, totals.done, totals.lost, state.credit(), totals.coils > 0, totals.rings > 0,
-                stock, observation == null ? null : observation.step(tick),
+        return new Industrial(totals.ticks, totals.extraWork, totals.done, totals.lost, state.credit(),
+                totals.coils > 0, totals.rings > 0, station.harvester != null, stock,
+                observation == null ? null : observation.step(tick),
                 observation == null ? null : observation.lastPaid(tick));
     }
 
@@ -246,7 +250,14 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
         check(industrial.credit() == packs * PACK - starts);
         check(view.calibrated().stream().mapToInt(id -> HelioliftRecipe.find(id).beams()).sum() <= starts);
         long known = (long) done * DURATION + view.progress().stream().mapToInt(Integer::intValue).sum();
-        check(industrial.paidSlots() >= known + lost && industrial.paidSlots() <= known + (DURATION - 1L) * lost);
+        long paid = industrial.paidSlots(), extra = industrial.extraWork();
+        check(unified() || !industrial.harvesterLinked());
+        check(paid >= 0 && paid <= (long) price.getQuota() * DURATION);
+        check(extra >= 0 && extra <= (unified() ? (Pace.BOTH.work() - 1L) * paid : 0));
+        long lostWork = paid + extra - known;
+        check(lostWork >= lost && lostWork <= (DURATION - 1L) * lost);
+        check(paid >= HelioliftIndustrialTotals.minimumPaid(done, lost, lostWork,
+                view.progress().stream().mapToInt(Integer::intValue)));
 
         // One reservation per group. A four-ray recipe cannot reserve four copies of the same outputs.
         var reserved = new HashMap<String, Long>();
@@ -341,8 +352,10 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
                 check(view.limit().equals(LIMIT_PREFIX + reason));
             } else check(!view.limit().equals(LIMIT_PREFIX + "budget") && !view.limit().equals(LIMIT_PREFIX + "site"));
             check(sampledAt - step.tick() <= 1 && step.parallel() <= view.cap()
-                    && step.parallel() - step.finished() <= active
-                    && step.starts() <= view.progress().stream().filter(n -> n == 1).count());
+                    && step.parallel() - step.finished() <= active);
+            if (step.pace() == Pace.HARVESTER || step.pace() == Pace.BOTH) check(industrial.harvesterLinked());
+            if (step.starts() > 0) check(step.starts() <= view.progress().stream()
+                    .filter(n -> n == step.pace().work()).count());
             if (step.parallel() > 0) check(step.equals(paid));
         }
         if (paid != null) {
@@ -352,6 +365,10 @@ public record HelioliftMachineState(Target target, long connection, long frame, 
     }
 
     private void validatePulse(Pulse pulse, View view, HelioliftTariff price) {
+        if (pulse.pace() != null) {
+            check(unified() == (pulse.pace() != Pace.LEGACY));
+            check(industrial.extraWork() >= (long) (pulse.parallel() - pulse.finished()) * (pulse.pace().work() - 1));
+        }
         check(pulse.tick() >= 0 && pulse.tick() <= sampledAt && pulse.parallel() >= 0
                 && pulse.parallel() <= view.unlocked() && pulse.parallel() <= industrial.paidSlots()
                 && pulse.starts() >= 0 && pulse.finished() >= 0 && pulse.finished() <= industrial.done()

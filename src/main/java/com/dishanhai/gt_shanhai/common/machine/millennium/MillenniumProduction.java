@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Only validated built-in generators and the three standard synthesis jobs earn research. */
@@ -64,6 +65,14 @@ final class MillenniumProduction {
                         && other.rod() == fuel.rod() && other.ingredient().equals(fuel.ingredient())).toList();
                 if (!higher.isEmpty()) upgrades.put(fuel.id(), higher);
             }
+        }
+
+        // GTL may offer a cached origin after a data-pack reload. Only our fuel IDs have a fixed contract.
+        @Nullable GTRecipe resolve(GTRecipe candidate, Function<ResourceLocation, GTRecipe> registered) {
+            if (!fuels.containsKey(candidate.id)) return candidate;
+            var current = registered.apply(candidate.id);
+            return current != null && current.recipeType == candidate.recipeType && candidate.id.equals(current.id)
+                    ? current : null;
         }
 
         boolean allows(ResourceLocation id, int grade, Predicate<ResourceLocation> registered) {

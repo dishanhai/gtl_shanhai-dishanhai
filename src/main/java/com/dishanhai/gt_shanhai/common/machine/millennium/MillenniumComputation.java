@@ -3,6 +3,7 @@ package com.dishanhai.gt_shanhai.common.machine.millennium;
 import com.dishanhai.gt_shanhai.common.machine.DShanhaiMachines;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationHatch;
 import com.gregtechceu.gtceu.api.capability.IOpticalComputationProvider;
+import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.common.data.machines.GTResearchMachines;
@@ -33,10 +34,11 @@ public final class MillenniumComputation {
             DShanhaiMachines.MILLENNIUM_PORTS.get('P').getBlock(),
             GTResearchMachines.COMPUTATION_HATCH_TRANSMITTER.getBlock(),
             GTLAddMachines.INSTANCE.getCLOUD_COMPUTATION_HATCH_TRANSMITTER().getBlock());
-    public static final List<Block> RECEIVERS = List.of(
-            DShanhaiMachines.MILLENNIUM_RESEARCH_HATCH.getBlock(),
-            GTResearchMachines.COMPUTATION_HATCH_RECEIVER.getBlock(),
-            GTLAddMachines.INSTANCE.getCLOUD_COMPUTATION_HATCH_RECEIVER().getBlock());
+    public static final List<MachineDefinition> RECEIVER_DEFINITIONS = List.of(
+            DShanhaiMachines.MILLENNIUM_RESEARCH_HATCH,
+            GTResearchMachines.COMPUTATION_HATCH_RECEIVER,
+            GTLAddMachines.INSTANCE.getCLOUD_COMPUTATION_HATCH_RECEIVER());
+    public static final List<Block> RECEIVERS = RECEIVER_DEFINITIONS.stream().map(MachineDefinition::getBlock).toList();
 
     /** Star Lifter research needs one controller that can pay the entire 64 CWU step. */
     public static boolean draw(IMultiPart part, boolean simulate) {
@@ -67,9 +69,7 @@ public final class MillenniumComputation {
     }
 
     public static long available(List<? extends IMultiPart> parts, @Nullable MetaMachine consumer) {
-        var pool = connected(parts);
-        return pool.providers.isEmpty() ? 0L : pool.withConsumer(consumer,
-                () -> ComputationNetwork.available(pool, pool.providers));
+        return connected(parts, null).available(consumer);
     }
 
     /** Reserve the exact amount on the server thread. Finish the transaction within this tick. */
@@ -81,16 +81,7 @@ public final class MillenniumComputation {
     @Nullable
     public static Reservation reserve(List<? extends IMultiPart> parts, long amount, @Nullable MetaMachine consumer) {
         if (amount <= 0L) return null;
-        var pool = connected(parts);
-        if (pool.providers.isEmpty()) return null;
-        try {
-            return pool.withConsumer(consumer, () ->
-                    pool.withdraw(() -> ComputationNetwork.reserve(pool, pool.providers, amount, amount)));
-        } finally {
-            // The withdrawal owns the receipts. Release only this short-lived scheduler identity,
-            // even on a failed offer. A receiver may have a separate demand from another consumer.
-            ComputationNetwork.forget(pool);
-        }
+        return connected(parts, null).reserve(amount, consumer);
     }
 
     public static final class Reservation implements AutoCloseable {
@@ -104,25 +95,46 @@ public final class MillenniumComputation {
         @Override public void close() { transaction.close(); }
     }
 
-    private static Pool connected(List<? extends IMultiPart> parts) {
+    /** Resolve once per quote or withdrawal. A dedicated cable and several hatches may lead to the same host. */
+    public static Pool connected(List<? extends IMultiPart> parts, @Nullable ComputationNode cable) {
         var pool = new Pool();
-        for (var part : parts) {
-            visit(part, (route, link) -> route.visit(link, provider -> {
-                if (provider instanceof MillenniumControllerMachine host) {
-                    pool.add(host, route == Route.WIRE ? link : null);
-                }
-                return false;
-            }));
-        }
+        if (cable != null) pool.collect(Route.WIRE, cable);
+        for (var part : parts) visit(part, pool::collect);
         return pool;
     }
 
-    static final class Pool {
+    public static final class Pool {
         final List<IOpticalComputationProvider> providers = new ArrayList<>();
         private final IdentityHashMap<ComputationSource, ComputationNode> routes = new IdentityHashMap<>();
 
-        private <T> T withConsumer(@Nullable MetaMachine consumer, Supplier<T> action) {
-            if (consumer == null) return action.get();
+        Pool() {}
+
+        private boolean collect(Route route, ComputationNode link) {
+            return route.visit(link, provider -> {
+                if (provider instanceof MillenniumControllerMachine host) add(host, route == Route.WIRE ? link : null);
+                return false;
+            });
+        }
+
+        public long available(@Nullable MetaMachine consumer) {
+            return providers.isEmpty() ? 0L : withConsumer(consumer, () -> ComputationNetwork.available(this, providers));
+        }
+
+        @Nullable
+        public Reservation reserve(long amount, @Nullable MetaMachine consumer) {
+            if (amount <= 0 || providers.isEmpty()) return null;
+            try {
+                return withConsumer(consumer, () ->
+                        withdraw(() -> ComputationNetwork.reserve(this, providers, amount, amount)));
+            } finally {
+                // The withdrawal owns the receipts. Release only this short-lived scheduler identity.
+                ComputationNetwork.forget(this);
+            }
+        }
+
+        /** A mixed cable must still respect the consumer's named limit on any Millennium host in this pool. */
+        public <T> T withConsumer(@Nullable MetaMachine consumer, Supplier<T> action) {
+            if (consumer == null || providers.isEmpty()) return action.get();
             String key = StellarDispatch.address(consumer);
             var previous = new IdentityHashMap<StellarDispatch, StellarDispatch.Request>();
             try {

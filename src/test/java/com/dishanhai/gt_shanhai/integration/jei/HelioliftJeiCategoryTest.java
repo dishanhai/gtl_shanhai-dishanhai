@@ -301,8 +301,9 @@ class HelioliftJeiCategoryTest {
             assertEquals(price.water(), slots(page, Use.WATER).getFirst().amount(), recipe.id());
             var visible = page.labels().stream().map(HelioliftJeiPage.Label::text).toList();
             assertTrue(visible.contains(supply.get(beams)), recipe.id());
-            assertTrue(visible.contains(text("duration", beams, 240)), recipe.id());
-            assertTrue(page.details().contains(text("batch", supply.get(beams), beams, 240)), recipe.id());
+            assertTrue(visible.contains(text("duration", beams, 120)), recipe.id());
+            assertTrue(page.details().contains(text("batch", supply.get(beams), beams, 120)), recipe.id());
+            assertTrue(page.details().contains(text("links", 80, 60)), recipe.id());
         }
         assertEquals(1L << 28, slots(page("stellar_refining"), Use.OUTPUT).getFirst().amount());
         assertTrue(page("cosmic_torrent").details().contains(text("rates", "4,026,531,840", "131,072")));

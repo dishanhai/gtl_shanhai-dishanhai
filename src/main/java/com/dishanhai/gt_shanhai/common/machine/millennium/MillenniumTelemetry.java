@@ -273,8 +273,11 @@ public final class MillenniumTelemetry extends Widget {
                     request.target, request.revision);
             awaiting = "accepted".equals(result) ? request.target : "";
             orderId = archive.work().id();
-            if ("success".equals(result) && !"bind".equals(request.action)
-                    || "accepted".equals(result) || "paused".equals(result)) machine.researchChanged();
+            if ("success".equals(result) || "accepted".equals(result) || "paused".equals(result)) {
+                // Claiming a legacy controller can unblock wireless generation without any inventory change.
+                if ("bind".equals(request.action)) machine.getRecipeLogic().updateTickSubscription();
+                else machine.researchChanged();
+            }
             nextSample = 0;
             return;
         }

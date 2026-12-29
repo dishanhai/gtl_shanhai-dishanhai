@@ -30,6 +30,11 @@ internal fun industrialResource(id: String, fluid: Boolean): Component {
     return ForgeRegistries.ITEMS.getValue(key)?.defaultInstance?.hoverName ?: plain(id)
 }
 
+internal fun paceText(pace: Pace): Component = planText("pace." + pace.name, pace.work())
+
+internal fun batchTimes(): Component = planText("pace.times", Pace.BASE.ticksPerBatch(),
+    Pace.MILLENNIUM.ticksPerBatch(), Pace.BOTH.ticksPerBatch())
+
 /** A read-only sheet of the selected industrial plan. No command, sampled rate or network stock is inferred here. */
 internal class HelioliftIndustrialReadout(
     private val view: View, private val machine: HelioliftMachineState,
@@ -47,7 +52,13 @@ internal class HelioliftIndustrialReadout(
             BUILD -> calibration()
             INPUTS -> stock(false)
             OUTPUT -> stock(true)
-            PORTS -> ports(machine.ports(), port, center, view.export(), machine.refund(), true)
+            PORTS -> {
+                ports(machine.ports(), port, center, view.export(), machine.refund(), true)
+                if (machine.unified()) {
+                    note(planText("pace.millennium"))
+                    note(planText("pace.harvester"))
+                }
+            }
             STAR -> station()
             PATH -> pathComparison(local, localAge, beam, center, price.beams, step?.openMask() ?: 0,
                 step?.unknownMask() ?: 0, step?.issues().orEmpty(), step?.condition())
@@ -75,6 +86,7 @@ internal class HelioliftIndustrialReadout(
     }
 
     private fun expense(pulse: Pulse) {
+        if (machine.unified()) pulse.pace()?.let { note(paceText(it), EMPHASIS) }
         energy(pulse.parallel().toLong())
         pair("industry.water", units(water(view.tier()) * pulse.starts(), "mB"))
     }
@@ -118,6 +130,7 @@ internal class HelioliftIndustrialReadout(
             else jump(production("industry.waiting"), output, value)
         }
         pair("industry.plan", title())
+        if (machine.unified()) pair("industry.harvester", production(if (data.harvesterLinked()) "port.LINKED" else "port.UNLINKED"))
         pair("industry.active", slots(active))
         if (step != null) {
             pair("step.new", slots(step.starts()))
@@ -221,6 +234,7 @@ internal class HelioliftIndustrialReadout(
         pair("star.completed", slots(data.done()))
         pair("star.lost", slots(data.lost()))
         id("industry.paid", count(data.paidSlots()))
+        if (machine.unified()) id("industry.extra", count(data.extraWork()))
         energy(data.paidSlots())
         pair("industry.water", units(data.stock().getValue(WATER).spent(), "mB"))
         val target = machine.target()
@@ -253,7 +267,8 @@ internal class HelioliftIndustrialReadout(
             rows += Row(production("job.slot", layer + 1, slot + 1), value, if (progress > 0) EMPHASIS else MUTED,
                 IndustrialSlot(beam, layer, view.revision()), layer == rank)
             if (recipe == null) return@repeat
-            rows += Row(production("step.paidTicks", progress), progress = progress)
+            val key = if (machine.unified()) "industry.progress" else "step.paidTicks"
+            rows += Row(production(key, progress), progress = progress)
             if (layer != rank) return@repeat
             val group = order.groups().first { it.layer() == layer + 1 && it.mask() and (1 shl beam) != 0 }
             id("industry.order", index + 1)
@@ -271,7 +286,7 @@ internal class HelioliftIndustrialReadout(
             // This is the operator's requested level. A machine snapshot contains no live ME inventory.
             rows += Row(if (goal == null) policy else production("industry.goal").append(" · ").append(policy), goal)
         }
-        note(production("job.discrete"))
+        if (machine.unified()) note(batchTimes()) else note(production("job.discrete"))
     }
 
     private fun cost() {
@@ -281,7 +296,7 @@ internal class HelioliftIndustrialReadout(
         note(production("step.price"), NORMAL)
         energy(1)
         pair("industry.firstWater", units(water(view.tier()), "mB"))
-        note(production("job.discrete"))
+        if (machine.unified()) note(batchTimes()) else note(production("job.discrete"))
         note(production("step.global"), EMPHASIS, true)
         note(payment(step), if (step == null) UNKNOWN else NORMAL)
         if (step != null) {

@@ -1,8 +1,14 @@
 package com.dishanhai.gt_shanhai.network;
 
 import com.dishanhai.gt_shanhai.api.machine.SelectableRecipeTypeSetMachine;
+import com.dishanhai.gt_shanhai.common.machine.MachineEditAccess;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialIdentity;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineMachine;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase;
+import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuVisionCoreMachine;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.lowdragmc.lowdraglib.gui.modular.ModularUIContainer;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -10,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.network.NetworkEvent;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 public class SelectableRecipeTypeSetPacket {
@@ -68,6 +75,16 @@ public class SelectableRecipeTypeSetPacket {
         if (!(metaMachine instanceof SelectableRecipeTypeSetMachine machine)) {
             return;
         }
+        // Neither host installs this configurator. Its module list grants no editing rights.
+        if (machine instanceof GuixuVisionCoreMachine || (machine instanceof PrimordialOmegaEngineMachine
+                && PrimordialIdentity.ENGINE.equals(machine.getDefinition().getId()))) return;
+        if (machine instanceof PrimordialOmegaEngineModuleBase module) {
+            if (!(player.containerMenu instanceof ModularUIContainer menu)
+                    || !canSelectModule(module, menu.getModularUI().holder,
+                    player.isAlive() && !player.isSpectator() && module.getLevel() == level && !module.isInValid()
+                            && player.canReach(packet.pos, 0),
+                    () -> MachineEditAccess.allowed(player, packet.pos))) return;
+        }
 
         if (packet.action == ACTION_SELECT_ALL) {
             machine.selectAllRecipeTypes();
@@ -91,6 +108,10 @@ public class SelectableRecipeTypeSetPacket {
         } else if (packet.action == ACTION_SELECT_ONLY_INDEX) {
             machine.selectOnlyRecipeType(type);
         }
+    }
+
+    static boolean canSelectModule(Object module, Object menuHolder, boolean valid, BooleanSupplier mayEdit) {
+        return valid && module != null && module == menuHolder && mayEdit.getAsBoolean();
     }
 
     private static GTRecipeType getRecipeTypeByIndex(SelectableRecipeTypeSetMachine machine, int typeIndex) {

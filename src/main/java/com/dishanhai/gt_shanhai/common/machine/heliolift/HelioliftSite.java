@@ -1,6 +1,10 @@
 package com.dishanhai.gt_shanhai.common.machine.heliolift;
 
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.ints.IntSets;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -8,9 +12,9 @@ import net.minecraft.world.level.ChunkPos;
 
 import java.util.EnumMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /** The orientation is fixed by HLL1. Contacts are outside the original shell, never replacements for it. */
@@ -37,6 +41,10 @@ final class HelioliftSite {
     interface Probe { Reading read(BlockPos relative, boolean lens); }
     record Optics(int open, int unknown) {}
 
+    // Only template-relative data is shared. The legacy O shell and the universal shell reserve different cells.
+    private record Footprint(IntSet lenses, Set<BlockPos> reserved, Map<Port, BlockPos> contacts) {}
+    private static final Map<HelioliftLayout, Footprint> FOOTPRINTS = new ConcurrentHashMap<>();
+
     final ResourceLocation dimension;
     final BlockPos center;
     final HelioliftLayout layout;
@@ -45,7 +53,7 @@ final class HelioliftSite {
     final BlockPos controller;
     final Map<Port, BlockPos> ports;
     final Map<Long, BlockPos> chunks;
-    final Set<Integer> lenses;
+    final IntSet lenses;
     final int all;
     private final Set<BlockPos> reserved;
 
@@ -70,9 +78,40 @@ final class HelioliftSite {
         anchor = center.offset(layout.anchor());
         controller = center.offset(layout.controller());
         all = (1 << layout.beams().size()) - 1;
+        var grid = unified ? HelioliftLayout.expanded() : layout;
+        var footprint = FOOTPRINTS.computeIfAbsent(grid, HelioliftSite::footprint);
+        lenses = footprint.lenses;
+        reserved = footprint.reserved;
+        var worldPorts = new EnumMap<Port, BlockPos>(Port.class);
+        footprint.contacts.forEach((port, offset) -> worldPorts.put(port, this.center.offset(offset)));
+        ports = Map.copyOf(worldPorts);
+
+        // Preserve the first permission sample in each column, including columns used only by the bays.
+        var required = new Long2ObjectOpenHashMap<BlockPos>();
+        addColumns(required, layout, 0, layout.size());
+        for (var beam : layout.beams()) {
+            for (var path : beam.path()) {
+                var pos = this.center.offset(path);
+                required.putIfAbsent(ChunkPos.asLong(pos), pos);
+            }
+        }
+        if (unified) addColumns(required, grid, grid.size(), grid.buildSize());
+        chunks = Map.copyOf(required);
+    }
+
+    private void addColumns(Long2ObjectOpenHashMap<BlockPos> required, HelioliftLayout grid, int from, int to) {
+        for (int i = from; i < to; i++) {
+            int x = center.getX() + grid.x(i), z = center.getZ() + grid.z(i);
+            long column = ChunkPos.asLong(x >> 4, z >> 4);
+            if (!required.containsKey(column)) required.put(column, new BlockPos(x, center.getY() + grid.y(i), z));
+        }
+    }
+
+    private static Footprint footprint(HelioliftLayout layout) {
+        var tier = layout.tier();
         var contacts = new EnumMap<Port, BlockPos>(Port.class);
         var extra = new HashSet<BlockPos>();
-        var tips = new HashSet<Integer>();
+        var tips = new IntOpenHashSet();
         for (var beam : layout.beams()) {
             tips.add(layout.find(beam.source()));
             tips.add(layout.find(beam.sink()));
@@ -84,40 +123,18 @@ final class HelioliftSite {
             var relative = host.relative(port.outside);
             if (index < 0 || !layout.material(index).equals("port") || layout.panel(index) != 0
                     || layout.find(relative) != -1 || !extra.add(relative)) throw new IllegalStateException("Invalid port");
-            contacts.put(port, center.offset(relative));
+            contacts.put(port, relative);
         }
-        if (unified) {
+        if (layout.universal()) {
             // Reserve both service bays, even before their installation. No other site may claim a socket.
-            var shape = HelioliftLayout.expanded();
-            extra.add(shape.controller());
-            extra.addAll(shape.walkway());
-            for (int i = shape.size(); i < shape.buildSize(); i++) {
-                if (!extra.add(new BlockPos(shape.x(i), shape.y(i), shape.z(i))))
+            extra.add(layout.controller());
+            extra.addAll(layout.walkway());
+            for (int i = layout.size(); i < layout.buildSize(); i++) {
+                if (!extra.add(new BlockPos(layout.x(i), layout.y(i), layout.z(i))))
                     throw new IllegalStateException("Conflicting universal shell cell");
             }
         }
-        ports = Map.copyOf(contacts);
-        lenses = Set.copyOf(tips);
-        reserved = Set.copyOf(extra);
-        var required = new LinkedHashMap<Long, BlockPos>();
-        for (int i = 0; i < layout.size(); i++) {
-            long chunk = ChunkPos.asLong((center.getX() + layout.x(i)) >> 4, (center.getZ() + layout.z(i)) >> 4);
-            if (!required.containsKey(chunk)) required.put(chunk, center.offset(layout.x(i), layout.y(i), layout.z(i)));
-        }
-        for (var beam : layout.beams()) {
-            for (var path : beam.path()) {
-                var pos = center.offset(path);
-                required.putIfAbsent(ChunkPos.asLong(pos), pos);
-            }
-        }
-        if (unified) {
-            var grid = HelioliftLayout.expanded();
-            for (int i = grid.size(); i < grid.buildSize(); i++) {
-                var pos = center.offset(grid.x(i), grid.y(i), grid.z(i));
-                required.putIfAbsent(ChunkPos.asLong(pos), pos);
-            }
-        }
-        chunks = Map.copyOf(required);
+        return new Footprint(IntSets.unmodifiable(tips), Set.copyOf(extra), Map.copyOf(contacts));
     }
 
     boolean fits(int minimum, int maximum) {
@@ -150,7 +167,7 @@ final class HelioliftSite {
         for (int i = 0; i < layout.size(); i++) {
             if (other.contains(probe.setWithOffset(delta, layout.x(i), layout.y(i), layout.z(i)))) return true;
         }
-        for (var pos : reserved) if (other.contains(delta.offset(pos))) return true;
+        for (var pos : reserved) if (other.contains(probe.setWithOffset(delta, pos))) return true;
         return false;
     }
 

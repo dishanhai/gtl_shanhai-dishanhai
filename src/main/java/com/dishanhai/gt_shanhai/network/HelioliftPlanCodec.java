@@ -27,7 +27,7 @@ final class HelioliftPlanCodec {
     static final int COMMAND = 0;
     static final int RESULT = 1;
     private static final int PLAN_FRAME = 1;
-    private static final int MACHINE_FRAME = 4;
+    private static final int MACHINE_FRAME = 5;
     private static final int MACHINE_CATALOGUE_LIMIT = 64;
     private static final int COMMAND_LIMIT = 12 * 1024;
     private static final int RESULT_LIMIT = 96 * 1024;

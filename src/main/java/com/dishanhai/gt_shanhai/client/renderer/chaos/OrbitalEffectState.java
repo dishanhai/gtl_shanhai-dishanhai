@@ -52,7 +52,7 @@ final class OrbitalEffectState {
         boolean fault = state.state().equals("fault");
         boolean formed = state.formed();
         boolean seen = formed || state.certifiedBefore();
-        boolean power = formed && state.energized() && !protect && !fault;
+        boolean power = formed && state.energized() && (!protect || recentWork) && !fault;
         int stage = state.stage();
         float extraction = (float) Math.sqrt(Math.clamp(state.extracted() / (float) OrbitalComputation.BRANCHES, 0, 1));
         float warmup = animateStartup && state.startupSince() >= 0
@@ -62,7 +62,8 @@ final class OrbitalEffectState {
                 case CORE -> seen ? (power ? 1 : stage >= 2 ? .59f : .36f) : 0;
                 case BOUNDARY -> seen ? (protect ? .38f : fault ? .30f : stage >= 2 ? .86f : .30f) : 0;
                 case CONFINEMENT -> formed && stage >= 2 && !fault ? (protect ? .28f : .75f * warmup) : 0;
-                case ENERGY -> power && stage >= 3 && state.extracted() > 0 ? (.42f + .54f * extraction) * warmup : 0;
+                case ENERGY -> formed && !fault && stage >= 3 && state.extractorWorkingMask() != 0
+                        ? (.42f + .54f * extraction) * warmup : 0;
                 case NODES -> power && stage >= 4 ? (.52f + .38f * load) * warmup : 0;
                 case CAUSAL -> power && stage >= 5 ? (.50f + .22f * load) * warmup : 0;
                 case DATA -> (power || work > 0) && stage >= 6 ? (.32f + .62f * load) * warmup : 0;

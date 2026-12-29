@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "gt_shanhai:block/stellar_foundry_die",
+    "top": "gt_shanhai:block/stellar_foundry_die_top",
+    "bottom": "gt_shanhai:block/stellar_foundry_armor"
+  }
+}

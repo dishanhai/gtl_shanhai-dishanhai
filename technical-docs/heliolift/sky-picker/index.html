@@ -1,0 +1,994 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="heliolift-sky-sha256" content="337f576087a2cddffdde8fa5934a45493d5c246509657bb7687a2f67350345e9">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>举星者 · 背景预览</title>
+  <style>
+    :root {color-scheme:dark; --bg:#080e19;--surface:#121e32;--edge:#34445f;--ink:#e6eef9;
+      --sub:#acbdd4;--accent:#c7c3fc;--selected:#212f4c;--focus:#c5ddff;--line:#647899;
+      font:15px/1.5 system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink);background:var(--bg)}
+    * {box-sizing:border-box}
+    [hidden] {display:none!important}
+    body,h1,p,figure,fieldset {margin:0}
+    body {min-height:100vh;min-height:100svh;display:grid;align-items:center}
+    main {width:min(94vw,1790px);max-width:max(790px,calc((100svh - 250px)*1.3913 + 352px));margin:16px auto}
+    header,footer,.player,.title,button,label,.choice,.line,.actions {display:flex;align-items:center}
+    header,footer {justify-content:space-between;flex-wrap:wrap;gap:4px 16px}
+    header {margin-bottom:18px}
+    .title {gap:12px}
+    h1 {font-weight:600;font-size:clamp(20px,2vw,26px);letter-spacing:.04em}
+    .title svg {height:38px;width:38px;color:var(--accent)}
+    svg {fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    header p,footer,legend,.hint {color:var(--sub);font-size:14px}
+    footer {font-size:13px;padding-top:12px;border-top:1px solid var(--edge);margin-top:8px}
+    .desk {display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:"pages panel" "scene panel";
+      grid-template-rows:auto 1fr;gap:12px 32px}
+    #scene {grid-area:scene;min-width:0}
+    #frame {width:100%;aspect-ratio:288/207;display:grid;place-items:center;position:relative;
+      background:#050913;outline:1px solid var(--edge);outline-offset:-1px}
+    #sky {display:block;width:100%;height:100%;min-width:0;min-height:0;position:absolute;inset:0;margin:auto}
+    #frame.narrow #sky {width:61.318%}
+    #failure {position:absolute;inset:0;display:grid;justify-items:center;align-content:center;
+      background:#0c1526;padding:16px;text-align:center;gap:10px;overflow:auto}
+    #failure p {max-width:26em}
+    #failure details {max-width:100%;font-size:13px;color:var(--sub)}
+    #failure pre {max-height:8em;overflow:auto;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+    fieldset {border:0;min-width:0;padding:0;align-self:start}
+    legend {padding:0;margin:0 0 9px}
+    button,input {font:inherit;color:inherit;cursor:pointer;accent-color:var(--accent);margin:0}
+    button {border:1px solid var(--line);background:var(--surface);min-height:42px;justify-content:center;
+      gap:6px;border-radius:5px;padding:6px 12px}
+    button:disabled,input:disabled {cursor:default}
+    button:disabled {color:var(--sub);border-color:var(--edge);background:var(--surface)}
+    label {min-height:40px;cursor:pointer;gap:9px;position:relative}
+    .radio input {opacity:0;position:absolute;width:1px;height:1px}
+    .choice {width:100%;min-height:44px;border-radius:4px;gap:9px;padding:7px 11px;scroll-margin:7px;
+      border:1px solid transparent;color:var(--sub);line-height:1.4}
+    .choice svg {width:21px;height:21px}
+    kbd {font:inherit;font-size:13px;margin-left:auto;font-variant-numeric:tabular-nums}
+    .radio input:checked+.choice {background:var(--selected);color:var(--ink);font-weight:600}
+    .radio input:checked+.choice svg,.radio input:checked+.choice kbd {color:var(--accent)}
+    #pages {grid-area:pages}
+    #pages legend {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+    #pages>div {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+    #pages input:checked+.choice {box-shadow:inset 0 -3px var(--accent)}
+    #panel {grid-area:panel;min-width:0}
+    #styles legend {float:left;margin:0 0 10px;width:100%;font-size:17px;font-weight:600;color:var(--ink)}
+    .line {justify-content:space-between;flex-wrap:wrap;gap:3px 12px}
+    #effective {font-size:14px;font-weight:500;color:var(--accent)}
+    .styles,.row,.classes {display:grid;gap:8px}
+    .styles {clear:both;grid-template-columns:1fr 1fr}
+    .styles .choice {min-height:56px;padding:7px 10px;background:var(--surface);gap:10px}
+    .styles .choice svg {width:34px;height:34px;color:#9cb7df;stroke-width:1.45}
+    .styles .choice::after {content:"";margin-left:auto;flex:none;width:8px;height:8px;border:1.5px solid var(--line);border-radius:50%}
+    .styles input:checked+.choice,#options input:checked+.choice {border-color:var(--accent)}
+    .styles input:checked+.choice::after {border:none;border-radius:0;border-right:2px solid var(--accent);
+      border-bottom:2px solid var(--accent);width:6px;height:11px;transform:translateY(-2px) rotate(45deg)}
+    #description {min-height:3em;margin-top:10px;line-height:1.5;white-space:pre-line}
+    #motion {margin-top:6px}
+    #motion label {display:inline-flex;cursor:pointer}
+    #motion input:disabled + span {color:var(--sub);cursor:default}
+    #system {margin-left:auto;font-size:13px;color:var(--accent)}
+    .actions {gap:10px;margin-top:4px}
+    .actions button {flex:1;font-weight:550}
+    #save:enabled {background:#bcd6fc;border-color:#bcd6fc;color:#101e34}
+    #save:enabled:hover {background:#daeaff;color:#101e34}
+    #save:enabled:active {background:#a4bbee;color:#070e18}
+    #message {min-height:3em;margin-top:8px;font-size:13px;line-height:1.5;text-wrap:pretty}
+    #message[data-kind="pending"],#message[data-kind="saved"] {color:var(--accent)}
+    #message[data-kind="warning"] {color:#f1be75}
+    #prefs,#options {padding-top:12px;border-top:1px solid var(--edge);margin-top:12px}
+    #prefs legend,#options legend {float:left;width:100%;margin-bottom:8px}
+    #prefs>div,#options>div {clear:both}
+    #options .choice {background:var(--surface);padding:5px;min-height:42px;justify-content:center;gap:6px}
+    #options input:checked+.choice {color:var(--accent);background:var(--selected)}
+    .row {grid-template-columns:repeat(3,1fr)}
+    .classes {grid-template-columns:repeat(7,1fr);gap:6px}
+    #options p {color:var(--sub);font-size:13px;margin-top:8px}
+    #prefs>div {display:flex;flex-wrap:wrap;gap:0 20px}
+    input[type="checkbox"] {width:17px;height:17px}
+    .player {gap:14px;min-height:58px;padding:8px 0}
+    .player button {min-width:86px}
+    .player svg {width:17px;height:17px;stroke-width:2}
+    #position {display:flex;flex:1;min-width:60px;height:40px}
+    #clock {font:14px/1.5 ui-monospace,Consolas,monospace;color:var(--sub);white-space:nowrap}
+    #now {color:var(--ink)}
+    :focus-visible,.radio input:focus-visible+.choice {outline:3px solid var(--focus);outline-offset:2px}
+    .radio input:focus-visible {outline:none}
+    button:enabled:hover,.radio:hover .choice,#options .radio:hover .choice {background:#2c3855;color:white}
+    button:enabled:active,.radio:active .choice,#options .radio:active .choice {background:#374368;color:white}
+    @media(max-width:1120px),(max-height:760px) {
+      .desk {gap:8px 22px}
+      #pages .choice {gap:5px;padding:7px;justify-content:center}
+      #pages kbd {display:none}
+      main {margin:9px auto}
+      header {margin-bottom:12px}
+      .styles .choice {min-height:50px}
+      #prefs label,#motion label {min-height:36px}
+      #prefs,#options {padding-top:8px;margin-top:8px}
+      footer {padding-top:8px}
+    }
+    @media(min-width:881px) and (max-height:740px) {
+      main {max-width:max(790px,calc((100svh - 222px)*1.3913 + 342px))}
+      #prefs legend {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+      #message {margin-top:6px}
+      #description {margin-top:8px}
+    }
+    @media(max-width:880px) {
+      main {width:94vw;max-width:690px;margin:8px auto}
+      header {margin-bottom:8px}
+      .desk {grid-template-columns:1fr;grid-template-areas:"pages" "scene" "panel";
+        grid-template-rows:auto;gap:8px}
+      #pages .choice {justify-content:center;padding:6px 0;min-height:44px}
+      #frame.narrow {aspect-ratio:151/177}
+      #frame.narrow #sky {width:100%}
+      #styles legend {margin:0 0 8px}
+      .styles {grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+      #description,#message {min-height:1.5em;margin-top:7px}
+      #motion {margin:0}
+      #options .choice {min-height:44px}
+      #prefs label,#motion label {min-height:44px}
+      .actions {margin:0}
+      .actions button {min-height:44px}
+      #prefs legend {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+      #prefs {padding-top:6px}
+      footer {margin:0}
+    }
+    @media(max-width:880px) and (orientation:landscape) {
+      #frame {width:min(100%,max(320px,128svh));margin:auto}
+      #frame.narrow {width:min(100%,max(224px,78.5svh))}
+    }
+    @media(max-width:490px) {
+      :root {font-size:14px}
+      .title svg {width:30px;height:30px}
+      header p,footer {font-size:12px}
+      #pages>div {gap:3px}
+      #pages svg {display:none}
+      #styles legend {font-size:16px}
+      .styles .choice {gap:4px;padding:5px 4px;min-height:44px;justify-content:center}
+      .styles .choice svg {width:24px;height:24px}
+      .styles .choice::after {display:none}
+      .styles input:checked+.choice {box-shadow:inset 0 -3px var(--accent)}
+      #description {font-size:13px}
+      .player {gap:8px;padding-bottom:0;min-height:50px}
+      .player button {min-width:68px;padding:5px 8px}
+      #clock {font-size:12px}
+      #prefs>div {gap:0 10px}
+      #prefs label {gap:5px}
+      .classes {gap:3px}
+    }
+    @media(max-width:355px) {
+      .desk {row-gap:4px}
+      .player {padding:1px 0;min-height:44px}
+      #description {margin-top:4px}
+      #clock {font-size:11px}
+    }
+    @media(forced-colors:active) {
+      .radio input:checked+.choice,#options input:checked+.choice {border:2px solid Highlight}
+      :focus-visible,.radio input:focus-visible+.choice {outline-color:Highlight}
+      .title svg,#styles .choice svg,#pages .choice svg {color:CanvasText}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="13.3"/>
+        <ellipse cx="20" cy="20" rx="19" ry="6" transform="rotate(-34 20 20)"/>
+        <path d="M20 2v7m0 22v7M2 20h7m22 0h7"/><circle cx="20" cy="20" r="2.5" fill="currentColor"/></svg>
+      <h1>举星者 · 背景预览</h1>
+    </div>
+    <p>仅展示终端背景。保存偏好只影响此浏览器。</p>
+  </header>
+  <div class="desk">
+    <fieldset id="pages">
+      <legend>终端页面</legend>
+      <div>
+        <label class="radio"><input type="radio" name="page" value="0" checked><span class="choice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>
+          现场<kbd aria-hidden="true">1</kbd></span></label>
+        <label class="radio"><input type="radio" name="page" value="1"><span class="choice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="18" r="2"/><circle cx="20" cy="6" r="2"/><path d="m6 16 12-9M5 6l5 3m4 6 5 3"/></svg>
+          光路<kbd aria-hidden="true">2</kbd></span></label>
+        <label class="radio"><input type="radio" name="page" value="2"><span class="choice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10L3 7m9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>
+          蓝图<kbd aria-hidden="true">3</kbd></span></label>
+        <label class="radio"><input type="radio" name="page" value="3"><span class="choice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8v8M7 4v16M10 7v10M15 3v18M18 7v10m3-7v4"/></svg>
+          光谱<kbd aria-hidden="true">4</kbd></span></label>
+        <label class="radio"><input type="radio" name="page" value="4"><span class="choice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M5 6c-7 11 3 16 7 16S26 17 19 6M3 15C0 7 8 2 12 2s12 5 9 13"/></svg>
+          原理<kbd aria-hidden="true">5</kbd></span></label>
+      </div>
+    </fieldset>
+    <figure id="scene">
+      <div id="frame">
+        <canvas id="sky" role="img" aria-label="举星者终端背景"></canvas>
+        <section id="failure" role="alert" hidden>
+          <p id="reason"></p>
+          <details id="diagnostic" hidden><summary>查看着色器信息</summary><pre id="log"></pre></details>
+          <button id="retry" type="button">重试</button>
+        </section>
+        <noscript>请在启用了 JavaScript 和 WebGL 2 的浏览器中打开本文件。</noscript>
+      </div>
+      <figcaption class="player">
+        <button id="play" type="button" aria-controls="sky">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path id="glyph" d="M6 3v12M12 3v12"/></svg><span id="action">暂停</span>
+        </button>
+        <input type="range" id="position" min="0" max="18" value="0" step=".1" aria-label="循环进度（秒）">
+        <span id="clock" aria-hidden="true"><span id="now">00.0</span> / 18.0 秒</span>
+      </figcaption>
+    </figure>
+    <aside id="panel" aria-label="预览设置">
+      <fieldset id="styles" aria-describedby="description">
+        <legend><span class="line"><span id="styleTitle">现场页背景</span><span id="effective">自动 · 星云</span></span></legend>
+        <div class="styles">
+          <label class="radio"><input type="radio" name="style" value="-1" checked><span class="choice">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M8 18a10 10 0 0 1 16-7l4 4m0-7v7h-7M28 22a10 10 0 0 1-16 7l-4-4m0 7v-7h7"/><circle cx="18" cy="20" r="2.5"/></svg>自动</span></label>
+          <label class="radio"><input type="radio" name="style" value="0"><span class="choice">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M1 25C7 16 11 28 18 17S26 16 35 7M1 30C5 23 11 28 19 21S25 21 35 11M5 18C12 11 13 21 21 10M22 25C26 20 30 23 34 17"/><path d="M9 5v6M6 8h6M28 27v5M25.5 29.5h5"/></svg>星云</span></label>
+          <label class="radio"><input type="radio" name="style" value="1"><span class="choice">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><ellipse cx="18" cy="18" rx="11" ry="13" transform="rotate(56 18 18)"/><path d="M2 21C5 10 16 4 25 5M11 31C21 33 33 24 34 15M24 3l3 2-4 2"/><circle cx="31" cy="26" r="1.5"/></svg>光弧</span></label>
+          <label class="radio"><input type="radio" name="style" value="2"><span class="choice">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="m18 1 10 6v12l-10 6-10-6V7Zm0 12 10-6m-10 6L8 7m10 6v12M1 23l7-4m20 0 7 4M8 34v-7l5-3m10 0 5 3v7"/></svg>网格</span></label>
+          <label class="radio"><input type="radio" name="style" value="3"><span class="choice">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M1 10Q18 20 35 4M1 14Q18 23 35 10M1 18Q18 26 35 16M1 22Q18 29 35 22M1 26Q18 32 35 28"/></svg>光谱带</span></label>
+          <label class="radio"><input type="radio" name="style" value="4"><span class="choice">
+            <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M0 27Q16 21 36 30M4 22C5-3 17 5 17 21M7 21C8 7 13 11 14 21M22 22C28 8 35 11 33 25M22 4v6m-3-3h6"/></svg>日珥</span></label>
+        </div>
+      </fieldset>
+      <p class="hint" id="description"></p>
+      <div id="motion" class="line">
+        <label><input id="quiet" type="checkbox"><span>减少动态效果</span></label>
+        <span id="system">所有页面</span>
+      </div>
+      <div class="actions">
+        <button type="button" id="cancel" disabled>取消</button>
+        <button type="button" id="save" disabled>保存偏好</button>
+      </div>
+      <p class="hint" id="message" role="status" aria-atomic="true"></p>
+      <fieldset id="options">
+        <legend id="legend">代表型号</legend>
+        <div class="row" id="tiers">
+          <label class="radio"><input type="radio" name="tier" value="2"><span class="choice">常规型</span></label>
+          <label class="radio"><input type="radio" name="tier" value="5"><span class="choice">AB 型</span></label>
+          <label class="radio"><input type="radio" name="tier" value="6" checked><span class="choice">O 型</span></label>
+        </div>
+        <div class="classes" id="spectra" hidden>
+          <label class="radio"><input type="radio" name="star" value="0"><span class="choice">M</span></label>
+          <label class="radio"><input type="radio" name="star" value="1"><span class="choice">K</span></label>
+          <label class="radio"><input type="radio" name="star" value="2"><span class="choice">G</span></label>
+          <label class="radio"><input type="radio" name="star" value="3"><span class="choice">F</span></label>
+          <label class="radio"><input type="radio" name="star" value="4"><span class="choice">A</span></label>
+          <label class="radio"><input type="radio" name="star" value="5"><span class="choice">B</span></label>
+          <label class="radio"><input type="radio" name="star" value="6" checked><span class="choice">O</span></label>
+        </div>
+        <p id="mapping">对应光谱依次为 G、B、O。</p>
+      </fieldset>
+      <fieldset id="prefs">
+        <legend>预览视口</legend>
+        <div>
+          <label><input id="narrow" type="checkbox">窄窗视口</label>
+          <label><input id="contrast" type="checkbox">高对比度</label>
+        </div>
+      </fieldset>
+    </aside>
+  </div>
+  <footer>
+    <span>1–5 切页，空格暂停或播放。选中风格后可用方向键切换，Esc 取消全部试选。</span>
+    <span>WebGL 2 · 循环 18 秒 · 切换 0.5 秒</span>
+  </footer>
+</main>
+<script id="fragment" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+precision highp int;
+#line 2
+
+// A plate behind the model. No survey results, beam ids or production state enter this pass.
+uniform vec4 Scene;  // one turn in radians, resolved style, high contrast, M K G F A B O
+uniform vec4 View;   // distances to left, top, right and bottom in chart radii
+uniform vec4 Weights; // clouds, arcs, grid, bands. The fifth weight is the remainder.
+uniform vec4 Tones;   // the previous illustration keeps its own reference while receding
+uniform float LimbTone;
+in vec2 point;
+out vec4 fragColor;
+
+const vec3 SILVER = vec3(.78, .86, 1.);
+const vec3 BLUE   = vec3(.37, .54, .86);
+const vec3 VIOLET = vec3(.64, .54, .88);
+const float TAU = 6.28318530718;
+
+// Fixed grain. Only the sampling paths move, never the lattice.
+float speck(vec2 cell) {
+    vec3 p = fract(cell.xyx * vec3(.1031, .11369, .13787));
+    p += dot(p, p.yzx + 19.19);
+    return fract((p.x + p.y) * p.z);
+}
+
+float wash(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3. - 2.*f);
+    return mix(mix(speck(i), speck(i+vec2(1,0)), f.x),
+               mix(speck(i+vec2(0,1)), speck(i+1.), f.x), f.y);
+}
+
+float cloud(vec2 p) {
+    mat2 m = mat2(1.63, 1.24, -1.24, 1.63);
+    float f = .54*wash(p);
+    p = m*p + 13.2;
+    f += .26*wash(p);
+    p = m*p - 27.6;
+    f += .13*wash(p);
+    return f + .07*wash(m*p);
+}
+
+float bell(float x) { return exp2(-x*x); }
+float stroke(float x, float width, float aa) {
+    aa = max(aa, .00001);
+    return (1. - smoothstep(width, width+aa, abs(x))) * min(1., .52 + width/aa);
+}
+float stroke(float x, float width) { return stroke(x, width, fwidth(x)); }
+
+// Reject subpixel hatching instead of letting closely spaced lines beat against the pixel grid.
+float hatching(float angle) {
+    return .5 + .5*cos(angle)*(1.-smoothstep(1.8, 3.14, fwidth(angle)));
+}
+
+float pinholes(vec2 p, float seed, float phase, float threshold) {
+    vec2 cell = floor(p);
+    float q = speck(cell + seed);
+    vec2 offset = fract(p) - .18 - .64*fract(q*vec2(73.1, 217.3));
+    float size = max(.021 + .012*fract(53.*q), .51*fwidth(p.x));
+    float d = length(offset);
+    float core = bell(d/size) + .17*bell(d/(size*3.));
+    float rays = bell(offset.x*60.) * bell(offset.y*7.) +
+                 bell(offset.y*60.) * bell(offset.x*7.);
+    return smoothstep(threshold, 1., q) * (.72 + .25*cos(phase*2. + 512.*q))
+           * (core + .43*rays*smoothstep(.97, 1., q));
+}
+
+// A local stroke has a beginning and an end inside the changeover. Reversing the
+// same weight retraces it, including a second selection made before it finishes.
+float reveal(float weight, float order, float feather) {
+    float start = clamp(order, 0., 1.) * (1. - feather);
+    return smoothstep(start, start + feather, weight);
+}
+
+// Two ink washes meet along a dark, torn dust lane. The granular edge moves last.
+vec3 clouds(vec2 p, float t, float s, float w) {
+    vec2 drift = vec2(cos(t), sin(t));
+    vec2 axis = mat2(.88, .475, -.475, .88)*p;
+    vec2 q = axis * vec2(1.35, 2.1) + vec2(4.3*s, 7.1);
+    float shape = cloud(q + .23*drift);
+    float fold = cloud(q*2.35 + vec2(shape, -shape)*2.4 - .19*drift.yx);
+    float lace = cloud(q*7. + 3.2*fold + vec2(.12*sin(t*2.), .24*cos(t)));
+    float lane = axis.y + .11*sin(axis.x*2.6 + .35*drift.x)
+                 + (shape-.5)*.83 + (fold-.5)*.43 + (lace-.5)*.15;
+    float broad = bell(lane*1.95);
+    float gas = broad * (.22 + .95*fold + .36*lace) * (.4 + .6*shape);
+    float rim = bell((lane+.09)*9.) + .53*bell((lane-.17)*14.);
+    float fracture = smoothstep(-.18, .16, lane) * (1. - smoothstep(.02, .17, lane));
+    vec3 pigment = mix(BLUE, VIOLET, smoothstep(.12, .88, fold+.12*p.x));
+    float dust = wash(86.*q + 2.8*lace);
+    float filigree = bell((lane+.105)*18.)*(.18+.82*dust);
+    vec3 ink = pigment*(.095*broad + .38*gas) + SILVER*(rim*.34*lace + .11*gas*gas + .12*filigree);
+    vec3 gasLight = ink*(1. - .94*fracture) * (.56 + .52*lace + .22*dust);
+    if (w >= 1.) return gasLight;
+    // A front follows the actual diagonal dust lane. Fine grain lags behind the gas.
+    float rank = .43 + .235*axis.x + .21*abs(lane) + .22*(fold-.5) + .13*(lace-.5);
+    float front = reveal(w, rank, .43);
+    float grains = reveal(w, rank+.14*dust, .27);
+    return gasLight * (.17*w + .60*front + .23*grains);
+}
+
+// Travelling wavefronts run tangentially outside the calibrated dial.
+// These open curves never identify an emitter or indicate a channel status.
+vec3 caustics(vec2 p, float t, float s, float w) {
+    vec2 u = mat2(.921, -.389, .389, .921)*p;
+    float a = atan(u.y + .00001, u.x);
+    float phase = a*3. + t*2.;
+    float r = length(u*vec2(.84, 1.23));
+    float offset = .074*sin(phase) + .027*cos(2.*a-t);
+    vec3 c = vec3(0.);
+    for (int i=0; i<3; ++i) {
+        float n = float(i);
+        float crest = r - (1.025 + .175*n) + offset*(1.-n)
+                      + .083*sin(4.*a - t + n*1.75 + s);
+        float span = .038 + .046*(.5 + .5*cos(a*3. + 1.5*n + t));
+        float wave = .5 + .5*cos(phase - n*1.9 + 1.3*sin(a*2.-t));
+        float lobe = wave*wave;
+        float strand = crest / span;
+        float body = bell(strand);
+        float filaments = hatching(19.*strand);
+        float light = body*(.19 + .13*filaments) + .34*stroke(crest,.0016)
+                      + .14*stroke(crest - span*.6, .0007);
+        vec3 hue = mix(BLUE, VIOLET, n*.38);
+        float arc = 1.;
+        if (w < 1.) {
+            // Grow both ends of each elliptical strand from its own moving crest.
+            float angle = a - .76 - n*1.93 + .15*sin(t);
+            float rank = .5 - .46*cos(angle) + .07*(n-1.) + .04*clamp(strand,-1.,1.);
+            arc = .13*w + .87*reveal(w, rank, .32);
+        }
+        c += hue*(light*(.24 + .95*lobe) + .058*bell(crest*5.))*arc;
+        c += SILVER*(.27*bell(crest*68.)*lobe*lobe)*arc;
+    }
+    return c;
+}
+
+// The nearest cell of a staggered lattice is a hexagon. Its three
+// rhombi are the visible faces of an isometric block, in face-local coordinates.
+vec3 drafting(vec2 p, float t, float s, float w) {
+    const float h = .8660254;
+    const vec2 pitch = vec2(2.*h, 3.);
+    vec2 uv = p*5.8;
+    float pixel = fwidth(uv.x)/h;
+    vec2 a = mod(uv, pitch)-.5*pitch;
+    vec2 b = mod(uv+.5*pitch, pitch)-.5*pitch;
+    vec2 q = dot(a,a)<dot(b,b) ? a : b;
+    vec2 cell = floor((uv-q)*2./pitch+.5);
+    float plate = speck(cell+vec2(31.,floor(s*6.+.5)));
+    float crest = max(q.x*.5, -q.x*.5)+h*q.y;
+    bool top = crest<0.;
+    vec2 f = (top ? vec2(-crest, abs(q.x)-crest) : vec2(abs(q.x), crest))/h;
+    float edge = min(min(f.x,f.y),min(1.-f.x,1.-f.y));
+    // A slower transverse drift offsets the return sweep, keeping a full 18-second period.
+    float rake = p.x*3.4+p.y*1.7-t*2.+.42*plate+.55*sin(p.y*2.-t);
+    float strength = .5+.5*cos(rake);
+    float lit = strength*strength;
+    float graphite = 1.-smoothstep(0.,pixel,edge);
+    float node = bell(length(q)*31.);
+    vec3 c = BLUE*(.038 + (.062+.12*lit)*graphite) + SILVER*node*.38;
+    float facet = top ? .17 : (q.x<0. ? .09 : .035);
+    float cuts = 1.-smoothstep(.002,.002+pixel,abs(edge-.10));
+    float hatch = .5+.5*cos((f.x-f.y)*43.);
+    float etched = .5+.5*sin(6.*(f.x+f.y)+t+plate*14.);
+    float section = top ? .04*etched : .105*hatch*etched;
+    float face = (facet+section)*smoothstep(.09,.14,edge);
+    vec3 silver = mix(BLUE, SILVER, .45*lit);
+    c += silver*(face+.15*cuts+.09*graphite)*(.48+1.15*lit)*smoothstep(.48,.76,plate);
+    if (w < 1.) {
+        // Set out the vertices, trace the edges, then hatch each rhombus in turn.
+        float row = .42 + .039*cell.x - .041*cell.y + .18*(plate-.5);
+        float faceDelay = top ? .0 : (q.x<0. ? .095 : .19);
+        float trace = reveal(w, row + .08*length(q) - .15, .30);
+        float tile = reveal(w, row + faceDelay + .085*f.y, .32);
+        c *= .13*w + .87*mix(tile,trace,clamp(graphite+node,0.,1.));
+    }
+    return c;
+}
+
+// Fan of seven engraved bands. The selected reference changes the bright fold.
+vec3 dispersion(vec2 p, float t, float s, float w) {
+    vec2 u = mat2(.99, .141, -.141, .99)*p;
+    float fluting = .042*sin(2.8*u.x+t) + .018*cos(5.1*u.x - 2.*t);
+    float z = (u.y + .07*cos(2.*u.x) + fluting) / (.066 + .116*length(vec2(u.x,.25)));
+    float stripe = z + 3.;
+    float band = clamp(floor(stripe+.5), 0., 6.);
+    float bend = stripe - band;
+    float selected = 1.-step(.45,abs(band-s*6.));
+    float glint = .5 + .5*cos(3.*u.x + .62*band - t*2.);
+    float split = bell((stripe - 6.*s)*.65);
+    float span = bell(z*.27);
+    float fine = .2 + .8*hatching(37.*z + 1.5*sin(6.*u.x+t));
+    float fibers = .28 + .72*wash(vec2(u.x*3. + .7*cos(t), z*40.));
+    // Measure the continuous coordinate before folding it into individual bands.
+    float pixel = fwidth(stripe);
+    vec3 ink = mix(vec3(.68,.51,.87), vec3(.33,.57,.97), clamp(stripe/6.,0.,1.));
+    vec3 c = ink*(span*.08 + .19*bell(bend*3.2)*(.54+glint) + .12*span*fine*fibers);
+    c += mix(SILVER, ink, .36)*(.19*stroke(bend, .009, pixel) + .25*split*fibers*glint);
+    c += SILVER*selected*(.32*bell(bend*7.) + .27*stroke(bend, .014, pixel))*(.48+.52*glint);
+    if (w < 1.) {
+        // The bright fold splits first. The other six follow along their flutes.
+        float distanceFromFold = abs(band-6.*s) / max(6.*s,6.-6.*s);
+        float spread = .55*distanceFromFold + .23*abs(u.x) + .09*abs(bend);
+        c *= .14*w + .86*reveal(w, spread, .38);
+    }
+    return c;
+}
+
+// An oblique stellar limb with grain flowing under arching prominences.
+vec3 limb(vec2 p, float t, float s, float w) {
+    vec2 q = mat2(.993, -.118, .118, .993)*p;
+    float x = q.x;
+    float h = .35 + .085*x*x - q.y;
+    vec2 flow = vec2(.18*cos(t), .18*sin(t));
+    float grains = cloud(vec2(x*5., h*8.) + flow);
+    float pen = cloud(vec2(13.*x, 38.*h) + 1.9*grains + flow.yx);
+    float edge = h - .042*(pen-.5) - .026*(grains-.5);
+    vec3 ash = mix(BLUE, VIOLET, s*.52);
+    vec3 c = ash*(.21*exp2(-abs(edge)*5.)) + SILVER*(.31*exp2(-abs(edge)*53.));
+    float knots = wash(vec2(112.*x,64.*h) + 3.2*pen + 2.*flow);
+    float ridges = hatching(edge*194.+8.*grains+3.*pen);
+    float face = .025 + .16*pen + .10*grains + .08*knots + .065*ridges;
+    c += ash*face*(1. - smoothstep(-.04,.01,edge))*exp2(-abs(edge)*2.);
+    c += SILVER*stroke(edge,.002)*.28;
+    if (w < 1.) c *= .15*w + .85*reveal(w, .38*abs(edge) + .12*grains, .50);
+    float arch = 0.;
+    for (int i=0; i<3; ++i) {
+        float n = float(i);
+        float center = i==0 ? -1.095 : (i==1 ? -1.28 : 1.18);
+        float height = (i==0 ? 1.08 : (i==1 ? .46 : .84))*(1.+.083*cos(t+n*2.));
+        float span = i==0 ? .367 : (i==1 ? .241 : .32);
+        float lean = (i==2 ? -.12 : .13) + .076*sin(t+2.*n);
+        // The two footpoints remain anchored to the limb as the loop rises.
+        float rise = w >= 1. ? 1. : reveal(w, .11+.13*n, .62);
+        height *= .56+.44*rise;
+        vec2 k = vec2((x-center + h*lean)/span, h/height);
+        float tilt = atan(k.y, k.x+.00001);
+        float curve = length(k) - .87 + .061*sin(3.*tilt+t) + .092*(grains-.5);
+        float wave = .5+.5*cos(tilt*4. + t*2. - 1.8*n);
+        float hairs = hatching(100.*curve + 3.*pen + 2.*sin(6.*tilt+t));
+        float strokeWeight = .31*bell(5.*curve)*(.29+.71*hairs) + .30*bell(62.*curve);
+        float curl = 1.;
+        if (w < 1.) {
+            float rank = .10 + .105*n + .51*max(0.,sin(tilt)) + .07*pen;
+            curl = .11*w + .89*reveal(w, rank, .41);
+        }
+        arch += (strokeWeight+.10*bell(2.1*curve))*(.31+.85*wave)*curl;
+    }
+    c += mix(ash,SILVER,.48)*arch*smoothstep(-.02,.12,h);
+    return c;
+}
+
+// The calibration ring stays centred on the model at every GUI scale.
+float instrument(vec2 p, float d) {
+    float a = atan(p.y, p.x+.00001);
+    float tick = abs(fract(a*(120./TAU)+.5)-.5);
+    float ends = 1.045 + step(.94,cos(12.*a))*.04;
+    float ticks = (1.-smoothstep(.023, .023+fwidth(d)*16., tick))
+                  *smoothstep(1.022, 1.027, d)*(1.-smoothstep(ends, ends+.004, d));
+    return .56*ticks + .34*stroke(d-1.025,.0005) + .14*stroke(d-1.076,.0002);
+}
+
+void main() {
+    float t = Scene.x, s = clamp(Scene.w/6., 0., 1.);
+    vec2 p = point;
+    float d = length(p);
+    vec2 extent = .5*(View.xy + View.zw);
+    vec2 sheet = p / extent;
+    vec2 paper = sheet * vec2(1.56,1.12);
+    float outer = smoothstep(.68,1.16,d);
+    vec4 w = clamp(Weights, 0., 1.);
+    float limbWeight = clamp(1. - dot(w,vec4(1.)),0.,1.);
+    vec3 ink = vec3(0.);
+    // All branches are uniform over the viewport. Normally only a single layer
+    // is evaluated. An interrupted selection can leave multiple strokes in flight.
+    // An immediate reversal may leave the destination at full coverage with
+    // its previous spectrum. Keep the actual ink and ring in sync until settled.
+    int index = int(clamp(Scene.y,0.,3.));
+    float target = Scene.y < 3.5 ? w[index] : limbWeight;
+    float tone = Scene.y < 3.5 ? Tones[index] : LimbTone;
+    if (target < 1. || tone != Scene.w)
+        s = clamp((dot(Tones,w)+LimbTone*limbWeight)/6.,0.,1.);
+    if (w.x > 0.) ink += clouds(paper,t,Tones.x/6.,w.x);
+    if (w.y > 0.) ink += caustics(p,t,Tones.y/6.,w.y);
+    if (w.z > 0.) ink += drafting(p,t,Tones.z/6.,w.z);
+    if (w.w > 0.) ink += dispersion(paper,t,Tones.w/6.,w.w);
+    if (limbWeight > .000001) ink += limb(paper,t,LimbTone/6.,limbWeight);
+
+    float field = pinholes(p*9., 13., t, .75) + .69*pinholes(p*23., 51., t, .83);
+    vec3 tint = mix(SILVER, VIOLET, s*.75);
+    vec3 base = vec3(.019,.033,.069) + BLUE*(.038*bell(d*.75));
+    base += tint*(.14*bell((d-.56)*5.) + .065*bell(d*1.55));
+    float cut = smoothstep(.72,.94,d);
+    base += ink*(.075+.85*outer) + SILVER*field*(.095+.69*cut);
+    // Reserve the lower left for the unboxed drag/zoom hint even in a tall, narrow pane.
+    float inset = (View.w-p.y)/(View.y+View.w);
+    float left = 1.-smoothstep(-.32, .08, sheet.x);
+    float room = mix(smoothstep(.015,.13,inset), .08+.92*smoothstep(.098,.19,inset), left);
+    room *= .38+.62*smoothstep(.01,.23,View.y+p.y);
+    base = mix(vec3(.024,.041,.081),base,room);
+    base += tint*instrument(p,d)*(1.-.9*left*(1.-smoothstep(.10,.14,inset)));
+    fragColor = vec4(base*(1.-.76*Scene.z),1.);
+}
+</script>
+<script>(() => {
+'use strict';
+// Five independent layers. Only their coverage and spectra change during the half-second handoff.
+// The fragment program owns the shape of each transition, exactly as it does in the terminal.
+class SkyMotion {
+  target = -1;
+  star = 6;
+  weights = new Float64Array(5);
+  tones = new Float64Array(5);
+  from = new Float64Array(5);
+  startTone = 6;
+  began = null;
+
+  select(target, star, now, instant = false) {
+    if (this.target < 0 || instant) {
+      this.target = target;
+      this.star = star;
+      this.weights.fill(0);
+      this.weights[target] = 1;
+      this.tones.fill(star);
+      this.began = null;
+      return;
+    }
+    this.sample(now);
+    if (target === this.target) {
+      if (star !== this.star) {
+        this.startTone = this.tones[target] = this.star = star;
+      }
+      return;
+    }
+    this.from.set(this.weights);
+    if (this.weights[target] === 0) this.tones[target] = star;
+    this.startTone = this.tones[target];
+    this.target = target;
+    this.star = star;
+    this.began = now;
+  }
+
+  sample(now) {
+    if (this.began === null) return;
+    const u = Math.min(1, Math.max(0, (now - this.began) / 500));
+    const t = u * u * (3 - 2 * u);
+    for (let i = 0; i < this.weights.length; i++) {
+      this.weights[i] = this.from[i] * (1 - t) + (i === this.target ? t : 0);
+    }
+    this.tones[this.target] = this.startTone + (this.star - this.startTone) * t;
+    if (u === 1) this.began = null;
+  }
+}
+
+const id = name => document.getElementById(name);
+const canvas = id('sky');
+const frame = id('frame');
+const quiet = id('quiet');
+const narrow = id('narrow');
+const contrast = id('contrast');
+const play = id('play');
+const position = id('position');
+const labels = ['现场', '光路', '蓝图', '光谱', '原理'];
+const pages = Array.from(document.querySelectorAll('input[name="page"]'));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const period = Number(position.max);
+// HelioliftDesk at GUI 4, with header and dock removed from the canvas.
+const wideView = [144, 100, 144, 107].map(n => 2 * n / 177);
+const narrowView = [75, 85, 76, 92].map(n => 2 * n / 137);
+const vertex = `#version 300 es
+precision highp float;
+uniform vec4 View;
+out vec2 point;
+void main() {
+  vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+  point = mix(vec2(-View.x, View.w), vec2(View.z, -View.y), uv);
+}`;
+let gl, program, sceneLocation, viewLocation, weightsLocation, tonesLocation, limbLocation;
+let page = 0, star = 6, elapsed = 0, request = null, last = null;
+let time = 0, playing = true, away = false, focused = document.hasFocus();
+
+const styleNames = ['星云', '光弧', '网格', '光谱带', '日珥'];
+const gestures = ['云气沿尘带铺开，细颗粒随后显现。', '光弧从亮处向两端延伸。', '先描出网格，再逐面填入刻纹。',
+  '选中的光带先亮起，其余六道依次展开。', '恒星边缘先亮起，日珥从两端升起。'];
+const keys = ['site', 'paths', 'plan', 'stars', 'theory'];
+const styles = ['clouds', 'arcs', 'grid', 'bands', 'limb'];
+const choices = Array.from(document.querySelectorAll('input[name="style"]'));
+const motion = new SkyMotion();
+const save = id('save');
+const cancel = id('cancel');
+const storageId = ['gt_shanhai', 'heliolift', 'preview', 'v1'].join('.');
+
+const automatic = () => ({styles:keys.map(() => -1), quiet:false});
+function decode(raw) {
+  if (raw === null) return automatic();
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid settings');
+  return {styles:keys.map(name => styles.indexOf(parsed[name])), quiet:parsed.quiet === true};
+}
+function encode(settings) {
+  const data = {quiet:settings.quiet};
+  settings.styles.forEach((style,i) => { data[keys[i]] = styles[style] || 'auto'; });
+  return JSON.stringify(data);
+}
+
+let warning = '';
+function readSaved() {
+  try {
+    return decode(localStorage.getItem(storageId));
+  } catch (error) {
+    warning = error instanceof SyntaxError ? '偏好格式异常，暂用自动背景。' : '读取偏好失败，仍可预览。';
+    return automatic();
+  }
+}
+let saved = readSaved(), draft = {styles:[...saved.styles], quiet:saved.quiet};
+const changes = () => keys.filter((_,i) => draft.styles[i] !== saved.styles[i]);
+const isDirty = () => changes().length > 0 || draft.quiet !== saved.quiet;
+const previewStyle = () => draft.styles[page] < 0 ? page : draft.styles[page];
+function notice(message = '', kind = '') {
+  if (!message && warning) {
+    message = warning + (isDirty() ? '试选尚未保存。' : '');
+    kind = 'warning';
+  } else if (!message && isDirty()) {
+    const names = changes().map(name => labels[keys.indexOf(name)]);
+    if (draft.quiet !== saved.quiet) names.push('减少动态效果');
+    message = names.join('、') + '尚未保存。取消会撤回全部试选。';
+    kind = 'pending';
+  }
+  const next = message || '切页保留试选，保存时一并记住各页偏好。';
+  if (id('message').textContent !== next) id('message').textContent = next;
+  id('message').dataset.kind = kind;
+}
+function revert() {
+  if (!isDirty()) return;
+  const keepFocus = document.activeElement === cancel || document.activeElement === save || id('styles').contains(document.activeElement);
+  draft = {styles:[...saved.styles], quiet:saved.quiet};
+  update();
+  if (keepFocus) focusChoice(choices[draft.styles[page]+1]);
+  notice('已取消所有试选，恢复上次设置。');
+}
+function storeDraft() {
+  if (!isDirty() || !program) return;
+  try {
+    // Read back before overwriting, so a separate tab's changes to untouched pages survive.
+    const raw = localStorage.getItem(storageId);
+    let baseline = saved;
+    try { baseline = decode(raw); } catch { /* Only an explicit save may replace unreadable values. */ }
+    const next = {styles:draft.styles.map((v,i) => v !== saved.styles[i] ? v : baseline.styles[i]),
+      quiet:draft.quiet !== saved.quiet ? draft.quiet : baseline.quiet};
+    const data = encode(next);
+    localStorage.setItem(storageId, data);
+    if (localStorage.getItem(storageId) !== data) throw new Error('unconfirmed');
+    saved = next;
+    draft = {styles:[...saved.styles], quiet:saved.quiet};
+    warning = '';
+  } catch {
+    notice('浏览器未能保存偏好。试选已保留，可检查本地存储权限后重试。', 'warning');
+    return;
+  }
+  const keepFocus = document.activeElement === save;
+  update();
+  if (keepFocus) focusChoice(choices[draft.styles[page]+1]);
+  notice(reduced.matches
+    ? '已保存到此浏览器。系统减动保持开启。'
+    : '已在此浏览器保存各页风格和减动设置。', 'saved');
+}
+
+function compile(kind, source) {
+  const shader = gl.createShader(kind);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+  const message = gl.getShaderInfoLog(shader);
+  gl.deleteShader(shader);
+  throw new Error(message || '着色器编译失败。');
+}
+
+function buildProgram() {
+  const result = gl.createProgram();
+  try {
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, id('fragment').textContent]]) {
+      const shader = compile(type, source);
+      gl.attachShader(result, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(result);
+    if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(result));
+    sceneLocation = gl.getUniformLocation(result, 'Scene');
+    viewLocation = gl.getUniformLocation(result, 'View');
+    weightsLocation = gl.getUniformLocation(result, 'Weights');
+    tonesLocation = gl.getUniformLocation(result, 'Tones');
+    limbLocation = gl.getUniformLocation(result, 'LimbTone');
+    if (!sceneLocation || !viewLocation || !weightsLocation || !tonesLocation || !limbLocation) {
+      throw new Error('未找到着色器绘制参数。');
+    }
+    return result;
+  } catch (err) {
+    gl.deleteProgram(result);
+    throw err;
+  }
+}
+
+function draw() {
+  if (!program || away || document.hidden) return;
+  const t = elapsed.toFixed(1);
+  if (id('now').textContent !== t.padStart(4, '0')) {
+    id('now').textContent = t.padStart(4, '0');
+    position.value = t;
+  }
+  gl.useProgram(program);
+  gl.uniform4fv(viewLocation, narrow.checked ? narrowView : wideView);
+  const w = motion.weights, tones = motion.tones;
+  gl.uniform4f(sceneLocation, elapsed * (2 * Math.PI / period), motion.target, contrast.checked ? 1 : 0, star);
+  gl.uniform4f(weightsLocation, w[0], w[1], w[2], w[3]);
+  gl.uniform4f(tonesLocation, tones[0], tones[1], tones[2], tones[3]);
+  gl.uniform1f(limbLocation, tones[4]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function resize() {
+  if (!program || away || document.hidden) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const ratio = Math.min(devicePixelRatio || 1, 2160 / Math.max(rect.width, rect.height));
+  const w = Math.max(1, Math.round(rect.width * ratio));
+  const h = Math.max(1, Math.round(rect.height * ratio));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  draw();
+}
+
+const moving = () => program && playing && !quiet.checked && focused && !away && !document.hidden;
+function advance(now) {
+  if (last === null || now <= last) return;
+  const dt = now - last;
+  last = now;
+  elapsed = (elapsed + dt / 1000) % period;
+  time += dt;
+  motion.sample(time);
+}
+function tick(now) {
+  request = null;
+  if (!moving()) { last = null; return; }
+  advance(now);
+  draw();
+  request = requestAnimationFrame(tick);
+}
+function sync() {
+  if (!moving()) {
+    if (request !== null) cancelAnimationFrame(request);
+    request = last = null;
+  } else if (request === null) {
+    last = performance.now();
+    request = requestAnimationFrame(tick);
+  }
+  const wantsMotion = playing && !quiet.checked;
+  play.disabled = position.disabled = !program || quiet.checked;
+  save.disabled = !program || !isDirty();
+  cancel.disabled = !isDirty();
+  id('action').textContent = quiet.checked ? '静帧' : wantsMotion ? '暂停' : '播放';
+  id('glyph').setAttribute('d', wantsMotion ? 'M6 3v12M12 3v12' : 'M4 3v12l11-6Z');
+}
+
+function update() {
+  advance(performance.now());
+  page = Number(document.querySelector('input[name="page"]:checked').value);
+  const spectral = page === 3;
+  id('legend').textContent = spectral ? '参考光谱' : '代表型号';
+  id('spectra').hidden = !spectral;
+  id('tiers').hidden = id('mapping').hidden = spectral;
+  star = Number(document.querySelector(spectral ? 'input[name="star"]:checked' : 'input[name="tier"]:checked').value);
+  quiet.checked = reduced.matches || draft.quiet;
+  quiet.disabled = reduced.matches;
+  id('system').textContent = reduced.matches ? '跟随系统' : '所有页面';
+  if (quiet.checked) elapsed = 0;
+  const style = previewStyle(), pick = draft.styles[page];
+  const choice = choices[pick + 1];
+  if (!choice.checked) choice.checked = true;
+  id('styleTitle').textContent = labels[page] + '页背景';
+  id('effective').textContent = (pick === -1 ? '自动 · ' : '固定 · ') + styleNames[style];
+  const cue = quiet.checked ? '切换时直接显示静帧。' : gestures[style];
+  const hint = pick === -1 ? '指定风格后，仅替换本页背景。'
+    : '选「自动」可恢复本页的' + styleNames[page] + '。';
+  id('description').textContent = reduced.matches
+    ? '系统已开启减动，切换时直接显示静帧。\n保存背景偏好不会改动系统设置。'
+    : cue + '\n' + hint;
+  canvas.setAttribute('aria-label', '举星者 · ' + labels[page] + '页，' + styleNames[style] + '背景，参考光谱 ' + 'MKGFABO'[star] + ' 型');
+  frame.classList.toggle('narrow', narrow.checked);
+  const changed = motion.target !== style || motion.star !== star;
+  motion.select(style, star, time, quiet.checked || (!playing && changed));
+  resize();
+  sync();
+  notice();
+}
+
+function fail(message, debug) {
+  program = null;
+  sync();
+  id('failure').hidden = false;
+  id('reason').textContent = message;
+  id('diagnostic').hidden = !debug;
+  id('log').textContent = debug || '';
+  canvas.hidden = true;
+}
+
+function start() {
+  try {
+    gl = canvas.getContext('webgl2', {alpha:false, depth:false, stencil:false, antialias:false});
+    if (!gl) {
+      fail('此预览需要 WebGL 2。请用支持 WebGL 2 的浏览器打开，并检查图形加速设置。');
+      return;
+    }
+    if (gl.isContextLost()) {
+      fail('浏览器的图形上下文已中断。恢复后将重新绘制。');
+      return;
+    }
+    program = buildProgram();
+    id('failure').hidden = true;
+    canvas.hidden = false;
+    update();
+  } catch (err) {
+    fail('未能绘制背景。请检查浏览器的 WebGL 2 支持。', err.message);
+  }
+}
+
+function toggle() {
+  if (play.disabled) return;
+  playing = !playing;
+  sync();
+}
+save.addEventListener('click', storeDraft);
+cancel.addEventListener('click', revert);
+play.addEventListener('click', toggle);
+position.addEventListener('input', () => {
+  if (position.disabled) return;
+  elapsed = position.valueAsNumber;
+  playing = false;
+  motion.select(previewStyle(),star,time,true);
+  sync();
+  draw();
+});
+id('styles').addEventListener('change', event => {
+  draft.styles[page] = Number(event.target.value);
+  update();
+});
+quiet.addEventListener('change', () => {
+  draft.quiet = quiet.checked;
+  update();
+});
+for (const section of ['pages', 'options', 'prefs']) id(section).addEventListener('change', update);
+reduced.addEventListener('change', update);
+function revealChoice(input) {
+  // The visible focus ring surrounds the label, not the one-pixel radio input.
+  const choice = input.nextElementSibling;
+  const rect = choice.getBoundingClientRect();
+  const margin = parseFloat(getComputedStyle(choice).scrollMarginTop);
+  if (rect.top < margin || rect.bottom + margin > innerHeight ||
+      rect.left < margin || rect.right + margin > innerWidth) {
+    choice.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+  }
+}
+function focusChoice(input) {
+  input.focus({preventScroll:true});
+  revealChoice(input);
+}
+document.addEventListener('focusin', event => {
+  if (event.target.matches('.radio input:focus-visible')) revealChoice(event.target);
+});
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || event.repeat) return;
+  if (/^[1-5]$/.test(event.key)) {
+    event.preventDefault();
+    const selected = pages[Number(event.key)-1];
+    selected.checked = true;
+    update();
+    focusChoice(selected);
+  } else if (event.key === 'Escape' && isDirty()) {
+    event.preventDefault();
+    revert();
+  } else if (event.code === 'Space' && !event.target.closest('button,summary,input[type="checkbox"]')) {
+    event.preventDefault();
+    toggle();
+  }
+});
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  fail('浏览器的图形上下文已中断。恢复后将重新绘制。');
+});
+canvas.addEventListener('webglcontextrestored', start);
+id('retry').addEventListener('click', start);
+window.addEventListener('blur', () => { focused = false; sync(); });
+window.addEventListener('focus', () => { focused = true; sync(); });
+window.addEventListener('pagehide', () => { away = true; sync(); });
+window.addEventListener('pageshow', () => { away = false; focused = document.hasFocus(); update(); });
+document.addEventListener('visibilitychange', () => { focused = document.hasFocus(); sync(); resize(); });
+window.addEventListener('resize', resize);
+new ResizeObserver(resize).observe(frame);
+narrow.checked = false;
+start();
+
+})();</script>
+</body>
+</html>

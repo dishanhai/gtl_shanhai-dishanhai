@@ -58,7 +58,7 @@ final class HelioliftStructure extends BlockPattern {
         var sockets = new IdentityHashMap<BlockState, TraceabilityPredicate>();
         var docks = new IdentityHashMap<BlockState, TraceabilityPredicate>();
         var dockPorts = new IdentityHashMap<BlockState, TraceabilityPredicate>();
-        var hatches = Predicates.blocks(HelioliftHatches.blocks());
+        var hatches = Predicates.blocks(HelioliftHatches.blocks(layout.universal()));
         var air = Predicates.air();
         var offset = new int[5];
         visit(layout, (x, y, z, i) -> {
@@ -92,7 +92,7 @@ final class HelioliftStructure extends BlockPattern {
         return new TraceabilityPredicate(state -> {
             var block = state.getBlockState();
             boolean present = !block.isAir();
-            if (present ? block != panel && !(port && HelioliftHatches.accepts(block))
+            if (present ? block != panel && !(port && HelioliftHatches.accepts(block, true))
                     : !block.getFluidState().isEmpty()) return false;
             return state.getMatchContext().getOrPut("gt_shanhai.heliolift.bays", present) == present;
         }, () -> new BlockInfo[]{new BlockInfo(panel)});

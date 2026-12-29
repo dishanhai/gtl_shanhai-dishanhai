@@ -2,6 +2,7 @@ package com.dishanhai.gt_shanhai.client.gui.heliolift
 
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftCanvas.Kind
 import com.dishanhai.gt_shanhai.client.gui.heliolift.HelioliftPlanGrid.Area
+import com.dishanhai.gt_shanhai.client.gui.terminal.TerminalTypography.Role
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.EditBox
@@ -16,10 +17,14 @@ internal abstract class HelioliftPlanPanel(
     private val canActivate: () -> Boolean = { Minecraft.getInstance().let { it.isWindowActive && it.overlay == null } }
 ) {
     internal class Cell(
-        val label: Component, val weight: Int = 1, val enabled: Boolean = true, val selected: Boolean = false,
+        val title: Component, val weight: Int = 1, val enabled: Boolean = true, val selected: Boolean = false,
         val primary: Boolean = false, val warning: Boolean = false, val hint: Component? = null,
-        val confirmation: Boolean = false, val action: (() -> Unit)? = null
-    )
+        val confirmation: Boolean = false, val icon: String? = null, val ordinal: Component? = null,
+        val action: (() -> Unit)? = null
+    ) {
+        // The catalogue aligns numbers separately. Focus, speech and release still use the full label.
+        val label = ordinal?.copy()?.append("   ")?.append(title) ?: title
+    }
 
     private data class Target(val area: Area, val cell: Cell) {
         fun matches(key: Key?) = key != null && key.area == area && key.name == cell.label.string
@@ -27,6 +32,10 @@ internal abstract class HelioliftPlanPanel(
     private data class Key(val area: Area, val name: String)
     private data class Down(val key: Key, val code: Int, val confirmation: Boolean)
     private lateinit var grid: HelioliftPlanGrid
+    private lateinit var workbench: HelioliftPlanGrid
+    private lateinit var connection: HelioliftPlanGrid
+    private var connectionWarning = false
+    private var retry: Cell? = null
     private lateinit var font: Font
     private val targets = mutableListOf<Target>()
     private val rows = mutableListOf<List<Cell>>()
@@ -53,11 +62,20 @@ internal abstract class HelioliftPlanPanel(
 
     fun resize(desk: HelioliftDesk, font: Font) {
         this.font = font
-        grid = HelioliftPlanGrid(desk)
+        workbench = HelioliftPlanGrid(desk)
+        connection = HelioliftPlanGrid(desk, connection = true)
+        grid = workbench
         board.resize(desk)
         sheet = null
         field?.width = grid.cell(0).w - desk.u(6)
         resetInput()
+    }
+
+    /** Select the layout before wrapping the access notes so every line remains scrollable. */
+    protected fun connectionPanel(warning: Boolean, action: Cell?) {
+        grid = connection
+        connectionWarning = warning
+        retry = action
     }
 
     protected fun editText(prompt: Component, initial: String, limit: Int, numeric: Boolean, submit: () -> Unit) {
@@ -176,7 +194,14 @@ internal abstract class HelioliftPlanPanel(
         fieldRow = -1
         diagram = null
         sheet = null
+        val previous = grid
+        grid = workbench
+        retry = null
         content(c)
+        if (grid !== previous) {
+            offset = 0
+            resetInput()
+        }
         offset = grid.offset(offset, rows.size)
         val controls = header()
         title = controls.firstOrNull { it.selected }?.label ?: planText("title")
@@ -203,7 +228,9 @@ internal abstract class HelioliftPlanPanel(
     private fun renderRows(c: HelioliftCanvas, dt: Float, controls: List<Cell>, bind: BranchTarget) {
         c.pane(grid.x, grid.y, grid.width, grid.height)
         drawRow(c, 0, controls)
-        drawRow(c, 1, listOf(Cell(status())))
+        drawRow(c, 1, listOf(Cell(status(), warning = grid.connection && connectionWarning)))
+        val statusLine = grid.cell(1)
+        c.rule(statusLine.x, statusLine.bottom, statusLine.w)
         for (i in 0 until minOf(grid.capacity, rows.size - offset)) {
             val index = offset + i
             diagram?.let { if (index == maxOf(it.first, offset) && index < it.first + 6) drawBranches(c, it, bind) }
@@ -215,12 +242,18 @@ internal abstract class HelioliftPlanPanel(
                 it.render(c.g, c.mx, c.my, dt)
             }
         }
+        retry?.let { drawRow(c, grid.rows - 2, listOf(it)) }
+        if (rows.size <= grid.capacity) {
+            drawRow(c, grid.rows - 1, listOf(Cell(planText("keys"))))
+            return
+        }
         val end = minOf(offset + grid.capacity, rows.size)
-        val page = if (rows.size > grid.capacity) plain("${offset + 1}–$end / ${rows.size}") else planText("keys")
+        val foot = grid.cell(grid.rows - 1)
+        c.rule(foot.x, foot.y - c.d.u(2), foot.w)
         drawRow(c, grid.rows - 1, listOf(
-            Cell(planText("before"), enabled = offset > 0) { move(-grid.capacity) },
-            Cell(page, weight = 3),
-            Cell(planText("after"), enabled = end < rows.size) { move(grid.capacity) }
+            Cell(planText("before"), icon = "previous", enabled = offset > 0) { move(-grid.capacity) },
+            Cell(plain("${offset + 1}–$end / ${rows.size}"), weight = 3),
+            Cell(planText("after"), icon = "next", enabled = end < rows.size) { move(grid.capacity) }
         ))
     }
 
@@ -244,17 +277,59 @@ internal abstract class HelioliftPlanPanel(
             val (x, y, w, h) = area
             val over = area.contains(c.mx.toDouble(), c.my.toDouble())
             if (cell.action == null) {
-                val size = c.d.rowSize
-                c.text(cell.label, x + c.d.u(3), y + (h - c.d.u(size)) / 2 + 1,
-                    w - c.d.u(6), size, if (cell.warning) c.palette.warning else c.palette.dim)
+                val room = w - c.d.u(6)
+                val footer = line == grid.rows - 1
+                val heading = line <= 1
+                val strong = heading && c.width(cell.label, c.d.rowSize + 1, Role.ACTION) <= room
+                val size = if (strong) c.d.rowSize + 1 else c.d.rowSize
+                val color = when {
+                    cell.warning -> c.palette.warning
+                    heading -> c.palette.text
+                    else -> c.palette.dim
+                }
+                if (footer) c.center(cell.label, x + c.d.u(3), y, room, h, size, color)
+                else c.text(cell.label, x + c.d.u(3), y + (h - c.d.u(size)) / 2 + 1, room,
+                    size, color, if (strong) Role.ACTION else Role.BODY)
             } else {
                 val focused = register(area, cell)
                 val pressed = cell.enabled && focused && down?.key == focus
-                c.control(x, y, w, h, if (cell.primary) Kind.PRIMARY else Kind.TIER,
-                    null, cell.label, null, cell.enabled, cell.enabled && (over || focused), cell.selected, pressed, focused)
+                val hot = cell.enabled && (over || focused)
+                if (cell.ordinal != null) {
+                    drawEntry(c, area, cell.ordinal, cell.title, hot, pressed, focused)
+                } else {
+                    val kind = when {
+                        cell.primary -> Kind.PRIMARY
+                        line == 0 -> Kind.TOOL
+                        line == grid.rows - 1 -> Kind.STEP
+                        else -> Kind.TIER
+                    }
+                    c.control(x, y, w, h, kind, cell.icon, cell.label, null, cell.enabled, hot,
+                        cell.selected, pressed, focused)
+                }
             }
             if (over && cell.hint != null) c.hover = cell.label.copy().append(" · ").append(cell.hint)
         }
+    }
+
+    private fun drawEntry(c: HelioliftCanvas, area: Area, number: Component, title: Component,
+                          hot: Boolean, pressed: Boolean, focused: Boolean) = with(c.d) {
+        val (x, y, w, h) = area
+        val p = c.palette
+        if (hot || pressed) c.face(x, y, w, h, false, hot, pressed)
+        else c.box(x, y, w, h, 3, if (p.contrast) p.screen else p.recess.inkAlpha(150),
+            if (p.contrast) p.edge else 0)
+        val mid = area.cy + if (pressed) 1 else 0
+        val column = u(22)
+        c.center(number, x, mid - h / 2, column, h, rowSize, p.accent, Role.FIGURE)
+        c.g.fill(x + column, y + u(3), x + column + 1, area.bottom - u(3), p.edge)
+        val start = x + column + pad
+        val room = area.right - start - pad
+        val side = u(10)
+        val arrow = c.width(title, rowSize) + side + pad <= room &&
+            c.glyph("next", area.right - pad - side, mid - side / 2, side, if (hot) p.text else p.dim)
+        c.text(title, start, mid - u(rowSize) / 2 + 1, if (arrow) room - side - pad else room,
+            rowSize, p.text)
+        if (focused) c.box(x, y, w, h, 3, 0, p.text)
     }
 
     /** Keep checking expiry and attachment, but do not start a read between confirmation press and release. */

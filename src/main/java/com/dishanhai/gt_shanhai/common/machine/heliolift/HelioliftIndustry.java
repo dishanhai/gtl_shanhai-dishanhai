@@ -47,6 +47,7 @@ final class HelioliftIndustry {
     private Mode mode = Mode.PAUSED;
     private List<Job> jobs = List.of();
     private String limit = "";
+    private Pace lastPace = Pace.LEGACY;
     int cursor;
     boolean settling;
 
@@ -64,6 +65,7 @@ final class HelioliftIndustry {
         return active;
     }
     int progress(int slot) { return work[slot]; }
+    Pace lastPace() { return lastPace; }
     int atRisk() { return Arrays.stream(work).sum(); }
     int started() { return totals.used() + active(); }
     int credit() { return totals.packs * PACK - started(); }
@@ -134,19 +136,23 @@ final class HelioliftIndustry {
     void retire() {
         require(mode == Mode.PAUSED);
         for (var job : jobs) {
-            int ticks = work[job.first];
-            if (ticks == 0) continue;
-            totals.lostTicks += (long) ticks * job.recipe.beams();
+            int progress = work[job.first];
+            if (progress == 0) continue;
+            totals.lostWork += (long) progress * job.recipe.beams();
             totals.lost += job.recipe.beams();
             add(totals.abandoned, job.recipe.id(), 1);
             setProgress(job, 0);
         }
     }
 
-    void advance(Job job) {
+    void advance(Job job, Pace pace) {
         var r = job.recipe;
-        int step = work[job.first] + 1;
-        if (step == 1 && r.family() != Family.SEPARATION) {
+        int previous = work[job.first];
+        int step = Math.min(DURATION, previous + pace.work());
+        // A change of pace may leave a partial final step. It cannot prepay the next batch.
+        totals.extraWork += (long) (step - previous - 1) * r.beams();
+        lastPace = pace;
+        if (previous == 0 && r.family() != Family.SEPARATION) {
             totals.coils = 1;
             if (r.family() == Family.RING) totals.rings = 1;
             totals.calibrations.put(r.id(), 1L);
@@ -264,7 +270,7 @@ final class HelioliftIndustry {
             }
         });
         counted.forEach((key, count) -> require(count <= totals.completed.getOrDefault(key, 0L)));
-        totals.check(price, 1, active, atRisk(), false);
+        totals.check(price, 1, active, false, work);
         checkBalances(a, reserved);
     }
 

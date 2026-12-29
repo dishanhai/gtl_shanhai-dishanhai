@@ -128,6 +128,7 @@ public final class HelioliftControllerMachine extends MultiblockControllerMachin
                 .tooltips(Component.translatable(TEXT + "unified"), Component.translatable(TEXT + "mount", Tier.O.controllerX()),
                         Component.translatable(TEXT + "use"), Component.translatable(TEXT + "preview"),
                         Component.translatable(TEXT + "bays"), Component.translatable(TEXT + "hatches"),
+                        Component.translatable(TEXT + "links", HelioliftProgram.Pace.BASE.ticksPerBatch()),
                         Component.translatable(TEXT + "range"))
                 .register();
         universal.setShapes(SupplierMemoizer.memoize(() -> List.of(

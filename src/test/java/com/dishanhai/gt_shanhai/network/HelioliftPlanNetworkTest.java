@@ -60,12 +60,12 @@ class HelioliftPlanNetworkTest {
         var machine = HelioliftPlanNetwork.MACHINE;
         assertFalse(HelioliftPlanNetwork.machineNegotiated(null));
         assertFalse(HelioliftPlanNetwork.machineNegotiated(Map.of(legacy, "1")));
-        assertFalse(HelioliftPlanNetwork.machineNegotiated(Map.of(machine, "3")));
-        for (String version : List.of("0", "1", "2", "3", "4", "ABSENT", "01", "03")) {
+        assertFalse(HelioliftPlanNetwork.machineNegotiated(Map.of(machine, "4")));
+        for (String version : List.of("0", "1", "2", "3", "4", "5", "ABSENT", "01", "04")) {
             var pair = Map.of(legacy, "1", machine, version);
-            assertEquals("3".equals(version), HelioliftPlanNetwork.negotiated(pair));
-            assertEquals("3".equals(version), HelioliftPlanNetwork.machineNegotiated(pair));
-            assertEquals("1".equals(version), HelioliftPlanNetwork.machineNegotiated(Map.of(legacy, version, machine, "3")));
+            assertEquals("4".equals(version), HelioliftPlanNetwork.negotiated(pair));
+            assertEquals("4".equals(version), HelioliftPlanNetwork.machineNegotiated(pair));
+            assertEquals("1".equals(version), HelioliftPlanNetwork.machineNegotiated(Map.of(legacy, version, machine, "4")));
         }
     }
 
@@ -134,7 +134,7 @@ class HelioliftPlanNetworkTest {
             var data = encode(request, true);
             try {
                 assertTrue(header(data, COMMAND, true));
-                assertEquals(4, data.getUnsignedByte(0));
+                assertEquals(5, data.getUnsignedByte(0));
                 assertFalse(header(data, COMMAND));
                 assertThrows(IllegalArgumentException.class, () -> decodeRequest(new FriendlyByteBuf(data.duplicate())));
                 var shortFrame = new FriendlyByteBuf(data.slice(0, data.readableBytes() - 1));
@@ -207,7 +207,7 @@ class HelioliftPlanNetworkTest {
             assertThrows(IllegalArgumentException.class, () -> encode(ID, reply));
             var data = encode(ID, reply, true);
             try {
-                assertEquals(4, data.getUnsignedByte(0));
+                assertEquals(5, data.getUnsignedByte(0));
                 assertEquals(2, data.getUnsignedByte(11));
                 assertEquals(reply, decodeReply(new FriendlyByteBuf(data.duplicate()), ID, true));
                 for (int size = 0; size < data.readableBytes(); size++) {
@@ -455,8 +455,13 @@ class HelioliftPlanNetworkTest {
             for (boolean machine : List.of(false, true)) {
                 for (int kind : List.of(COMMAND, RESULT)) {
                     int bound = (kind == COMMAND ? 12 : 96) * 1024;
-                    tooLong.clear().writeByte(machine ? 4 : 1).writeByte(kind).writeZero(bound - 2);
+                    tooLong.clear().writeByte(machine ? 5 : 1).writeByte(kind).writeZero(bound - 2);
                     assertTrue(header(tooLong, kind, machine));
+                    if (machine) {
+                        tooLong.setByte(0, 4);
+                        assertFalse(header(tooLong, kind, true));
+                        tooLong.setByte(0, 5);
+                    }
                     tooLong.writeByte(0);
                     assertFalse(header(tooLong, kind, machine));
                 }

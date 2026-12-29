@@ -108,6 +108,28 @@ class PulseLedgerTest {
     }
 
     @Test
+    void renewalAfterReloadKeepsCompetingQuotesFromChargingTwice() {
+        earn(6, 0); // Enough funds for both requests, even after the first 16 admissions.
+        assertTrue(ledger.purchase(owner, AUTO, -1, 0));
+        var manual = MillenniumTech.before("x").research("x").tune("c");
+        long regular = manual.fuel("chaos"), tuned = manual.tune("g").fuel("chaos");
+        for (int i = 1; i < AUTO_BATCHES; i++) assertTrue(ledger.useAuto(owner));
+        reload();
+        assertEquals(1, MillenniumStock.jobsLeft(2944, tuned, regular, ledger.account(owner).autoBatches()));
+        assertTrue(ledger.useAuto(owner));
+        assertEquals(0, MillenniumStock.jobsLeft(1472, tuned, regular, ledger.account(owner).autoBatches()));
+        var quote = ledger.account(owner);
+        assertTrue(ledger.purchase(owner, AUTO, -1, quote.revision()));
+        assertFalse(ledger.purchase(owner, AUTO, -1, quote.revision()));
+        assertEquals(1, MillenniumStock.jobsLeft(1472, tuned, regular, ledger.account(owner).autoBatches()));
+        assertTrue(ledger.useAuto(owner));
+        reload();
+        assertEquals(quote.balance().subtract(BigInteger.valueOf(price(AUTO))), ledger.account(owner).balance());
+        assertEquals(15, ledger.account(owner).autoBatches());
+        assertEquals(0, ledger.account(other).autoBatches());
+    }
+
+    @Test
     void immutableUnlocksRequireRealCollectionsAndValidRevisions() {
         earn(1320, 26);
         assertFalse(ledger.purchase(owner, -1, -1, 0));

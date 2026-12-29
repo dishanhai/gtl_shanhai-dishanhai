@@ -67,8 +67,11 @@ public final class OrbitalRenderer {
     public static void shaders(RegisterShadersEvent event) {
         SITES.values().forEach(Site::close);
         releaseSharedResources();
+        // Forge owns the shader objects. Drop every previous reference before any registration can fail.
         lightShader = null;
         OrbitalRingMesh.shader(null);
+        OrbitalUniverse.resetShaders();
+        OrbitalKineticRenderer.resetShader();
         OrbitalCoreHologram.register(event);
         Util.backgroundExecutor().execute(OrbitalInstallationEffects::prepare);
         try (var ignored = StarLifterProfile.begin("Chaos.ResourceInitialization", false)) {
@@ -85,6 +88,31 @@ public final class OrbitalRenderer {
         }
     }
 
+    /** A dimension key and block position can both survive a change of client world. */
+    static final class WorldResources<L> {
+        private final java.util.function.Consumer<L> release;
+        private L owner;
+
+        WorldResources(Runnable release) { this(ignored -> release.run()); }
+        WorldResources(java.util.function.Consumer<L> release) { this.release = release; }
+
+        boolean owns(L level) { return level != null && owner == level; }
+
+        void enter(L level) {
+            if (owner == level) return;
+            if (owner != null) {
+                L previous = owner;
+                owner = null;
+                release.accept(previous);
+            }
+            owner = level;
+        }
+
+        void unload(L level) {
+            if (owner == level) enter(null);
+        }
+    }
+
     @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
     public static final class World {
         private record DeferredFrame(ClientLevel level, Collection<VisualState> receipts, Quality quality,
@@ -92,6 +120,7 @@ public final class OrbitalRenderer {
                                      float partialTick, VertexSorting sorting) {}
 
         private static DeferredFrame deferred;
+        private static final WorldResources<ClientLevel> RESOURCES = new WorldResources<>(OrbitalRenderer::clear);
 
         @SubscribeEvent
         public static void render(RenderLevelStageEvent event) {
@@ -102,13 +131,17 @@ public final class OrbitalRenderer {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) return;
             deferred = null;
             Minecraft game = Minecraft.getInstance();
-            if (game.level == null) return;
+            if (game.level == null) {
+                RESOURCES.enter(null);
+                return;
+            }
             var receipts = OrbitalControllerBlockEntity.visibleIn(game.level);
             Quality quality = OrbitalClientConfig.quality();
             if (quality == Quality.OFF || receipts.isEmpty()) {
-                if (!SITES.isEmpty()) clear();
+                RESOURCES.enter(null);
                 return;
             }
+            RESOURCES.enter(game.level);
             Vec3 eye = event.getCamera().getPosition();
             Matrix4f pose = event.getPoseStack().last().pose();
             Matrix4f projection = event.getProjectionMatrix();
@@ -228,7 +261,7 @@ public final class OrbitalRenderer {
                         double time = site.state.seconds(reduced);
                         site.universe.drawPocket(game.getMainRenderTarget(), site.pose, entry.pocketLod,
                                 (float) (time % 18000), site.state.get(CORE), site.state.get(BOUNDARY),
-                                site.state.get(ENERGY) * (.35f + .65f * load), entry.receipt.extractorMask(),
+                                site.state.get(ENERGY) * (.35f + .65f * load), entry.receipt.extractorWorkingMask(),
                                 trustedDepth, bloom, budget, share);
                     }
                     if (trustedDepth && hdrRequested) hdr = OrbitalHdr.begin(game.getMainRenderTarget());
@@ -294,7 +327,9 @@ public final class OrbitalRenderer {
 
         @SubscribeEvent
         public static void unload(LevelEvent.Unload event) {
-            if (event.getLevel().isClientSide()) Minecraft.getInstance().execute(OrbitalRenderer::clear);
+            if (event.getLevel() instanceof ClientLevel level) {
+                Minecraft.getInstance().execute(() -> RESOURCES.unload(level));
+            }
         }
     }
 

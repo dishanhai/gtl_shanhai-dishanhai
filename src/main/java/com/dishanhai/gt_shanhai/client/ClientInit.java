@@ -20,13 +20,36 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.common.MinecraftForge;
 
 public class ClientInit {
+
+    private static Component installationWarning;
+
+    public static void warnAboutInstallation(int files, java.util.List<String> mods) {
+        if (files == 0 && mods.isEmpty()) return;
+        var message = Component.literal("[GTSH] ");
+        if (files > 0) message.append(Component.translatable("gt_shanhai.installation.optional", files));
+        if (!mods.isEmpty()) message.append(Component.translatable("gt_shanhai.installation.mods", String.join(", ", mods)));
+        installationWarning = message.append(Component.translatable("gt_shanhai.installation.log"))
+                .withStyle(net.minecraft.ChatFormatting.YELLOW);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::showInstallationWarning);
+    }
+
+    private static void showInstallationWarning(TickEvent.ClientTickEvent event) {
+        if (installationWarning == null || event.phase != TickEvent.Phase.END) return;
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || mc.screen != null || mc.getOverlay() != null
+                || mc.options.hideGui || !com.dishanhai.gt_shanhai.client.loading.ShanhaiLoadingClient.entryPresentationReady()) return;
+        mc.player.sendSystemMessage(installationWarning);
+        installationWarning = null;
+    }
 
     public static void init() {
         com.dishanhai.gt_shanhai.client.generator.PatternGeneratorClientSetup.install();

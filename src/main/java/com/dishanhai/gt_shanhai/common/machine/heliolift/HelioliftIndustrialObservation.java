@@ -44,7 +44,7 @@ final class HelioliftIndustrialObservation {
             return;
         }
         station.industry.reason(condition == Condition.BUDGET ? "budget" : "site");
-        current = new Pulse(tick, condition.name(), 0, 0, 0, 0, station.site.all, List.of());
+        current = new Pulse(tick, condition.name(), 0, 0, 0, null, 0, station.site.all, List.of());
     }
 
     void settle(long tick, Station station, int mask, int unknown, List<Issue> issues, Runnable settlement) {
@@ -55,7 +55,7 @@ final class HelioliftIndustrialObservation {
         settlement.run();
         int parallel = Math.toIntExact(state.totals.ticks - before);
         current = new Pulse(tick, Condition.READY.name(), parallel, state.started() - started,
-                state.totals.done - done, mask, unknown, issues);
+                state.totals.done - done, parallel == 0 ? null : state.lastPace(), mask, unknown, issues);
         if (parallel > 0) {
             paid = current;
             connection = station.connection;

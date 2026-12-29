@@ -123,9 +123,7 @@ final class OrbitalHdr {
                 builder.vertex(1, -1, 0).endVertex();
                 builder.vertex(1, 1, 0).endVertex();
                 builder.vertex(-1, 1, 0).endVertex();
-                quad = new VertexBuffer(VertexBuffer.Usage.STATIC);
-                quad.bind();
-                quad.upload(builder.end());
+                quad = OrbitalMeshUpload.upload(builder.end());
             }
             shader.setSampler("SceneColor", sceneColor);
             shader.setSampler("EffectColor", fxColor);

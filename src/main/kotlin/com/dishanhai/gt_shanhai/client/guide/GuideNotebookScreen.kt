@@ -72,7 +72,7 @@ internal class GuideNotebookScreen(private val jump: (GuideNote) -> Unit, privat
                 GuidePrivateNotes.export(workspace) { export ->
                     pendingTransfer = false
                     val client = Minecraft.getInstance()
-                    if (client.screen === this) status = if (export == null) text("error") else {
+                    if (client.screen === this) status = if (export == null) text("export_error") else {
                         client.keyboardHandler.clipboard = export
                         text("exported")
                     }
@@ -144,7 +144,7 @@ internal class GuideNotebookScreen(private val jump: (GuideNote) -> Unit, privat
         list.replace(rows)
         status = when {
             loading -> text("loading")
-            failed -> text("error")
+            failed -> text("load_error")
             else -> text("results", rows.size, filters.size)
         }
     }

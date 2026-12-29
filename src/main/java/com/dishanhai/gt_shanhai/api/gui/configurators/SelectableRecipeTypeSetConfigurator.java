@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.api.gui.configurators;
 
 import com.dishanhai.gt_shanhai.api.machine.SelectableRecipeTypeSetMachine;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase;
 import com.dishanhai.gt_shanhai.network.SelectableRecipeTypeSetPacket;
 import com.dishanhai.gt_shanhai.network.ShanhaiNetwork;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
@@ -190,6 +191,9 @@ public class SelectableRecipeTypeSetConfigurator implements IFancyUIProvider {
     }
 
     private void runAndRefresh(Runnable action) {
+        // Module buttons already send the checked selection packet. The LDLib callback also
+        // runs on the server, so leave the write to that packet and refresh from @DescSynced.
+        if (machine instanceof PrimordialOmegaEngineModuleBase) return;
         action.run();
         rebuildPage();
     }

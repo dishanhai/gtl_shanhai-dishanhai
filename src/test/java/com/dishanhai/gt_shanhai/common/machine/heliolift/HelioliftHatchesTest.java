@@ -11,6 +11,7 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftIndustrialBrid
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftIndustrialBridge.Network;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout.Tier;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Control;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumResearchHatch;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -70,6 +71,24 @@ class HelioliftHatchesTest {
         @Override public MultiManagedStorage getRootStorage() { return null; }
         @Override public MetaMachine getMetaMachine() { return null; }
         @Override public void setChanged() { changes++; }
+    }
+
+    @Test void computationReceiversAreCheckedAtUseAndStaySeparateFromStorage() {
+        var receiver = new MillenniumResearchHatch(new SaveHost());
+        var bus = new ItemBusPartMachine(new SaveHost(), 0, IO.IN);
+        bus.getInventory().insertItemInternal(0, new ItemStack(Items.IRON_INGOT, 5), false);
+        var formed = new AtomicBoolean(true);
+        var permitted = new AtomicBoolean(true);
+        var local = new Attached(List.of(bus), formed::get, part -> part == bus || permitted.get(), List.of(receiver));
+        assertEquals(List.of(receiver), local.receivers());
+        assertEquals(5, local.move(AVAILABLE, IRON, false, 10));
+        permitted.set(false);
+        assertTrue(local.receivers().isEmpty());
+        assertEquals(5, local.move(AVAILABLE, IRON, false, 10));
+        permitted.set(true);
+        formed.set(false);
+        assertTrue(local.receivers().isEmpty());
+        assertEquals(-1, local.move(AVAILABLE, IRON, false, 10));
     }
 
     @Test void energyDebitsAndReturnsMarkEachChangedHatchBeforeTheReceipt() {

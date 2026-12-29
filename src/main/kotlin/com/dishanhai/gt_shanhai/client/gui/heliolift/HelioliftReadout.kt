@@ -26,6 +26,23 @@ internal fun Reading.summary(): Component {
 
 internal fun Reading.firstFault() = channels().firstFault()
 
+internal enum class ScanTone { FAULT, SCANNING, PARTIAL, MATCHED }
+
+internal data class ScanNotice(val text: Component, val tone: ScanTone)
+
+/** Resolve text and priority together. A blocked beam can coexist with a complete block match. */
+internal fun Reading.scanNotice(pass: Scan): ScanNotice {
+    val fault = firstFault()
+    return when {
+        fault >= 0 -> ScanNotice(pathSummary(fault), ScanTone.FAULT)
+        !mounted() -> ScanNotice(label("unmounted"), ScanTone.FAULT)
+        pass.mismatched() > 0 -> ScanNotice(label("different"), ScanTone.FAULT)
+        !pass.complete() -> ScanNotice(label("inProgress"), ScanTone.SCANNING)
+        pass.unloaded() > 0 || unknown() > 0 -> ScanNotice(label("partial"), ScanTone.PARTIAL)
+        else -> ScanNotice(label("complete"), ScanTone.MATCHED)
+    }
+}
+
 /** Instrument readings and narration share the same measurements, including off-screen rows. */
 internal class HelioliftReadout(
     private val c: HelioliftCanvas, private val page: StationPage, private val layout: HelioliftLayout,
@@ -51,6 +68,7 @@ internal class HelioliftReadout(
     }
 
     fun draw(reading: Reading?, pass: Scan?, channel: Int, content: HelioliftReadout.() -> Unit): Int {
+        c.pane(d.paneX, d.railTop, d.paneWidth, d.foot - d.railTop)
         when (page) {
             SITE -> {
                 val site = checkNotNull(reading)
@@ -63,12 +81,8 @@ internal class HelioliftReadout(
         }
         clipTop = d.detailTop(page)
         val area = d.foot - clipTop
-        if (page != SITE) {
-            val top = if (page == PATHS) clipTop else d.railTop
-            c.pane(d.paneX, top, d.paneWidth, d.foot - top)
-        }
         y = clipTop - scroll + (if (page == PATHS) d.pad else 0)
-        // Submit the frame above the text clip, including the chamfered upper rim.
+        // The glass and pinned controls are outside the scrolling text clip.
         g.flush()
         g.enableScissor(d.split, clipTop, d.width, d.foot)
         try {
@@ -102,9 +116,9 @@ internal class HelioliftReadout(
     fun drawProduction(reading: Reading, channel: Int, section: Section, ready: Boolean,
                        rows: List<Row>, offset: Int, reveal: Action?): Viewport {
         say(production("source.localBeams").append(" ").append(reading.summary()))
+        c.pane(d.paneX, d.railTop, d.paneWidth, d.foot - d.railTop)
         channels(reading, if (page == PATHS) channel else -1, true)
         val top = d.channelEnd(page)
-        c.pane(d.paneX, top, d.paneWidth, d.foot - top)
         val header = if (ready) production("source.server").append(" · ").append(production(section.key))
             else production("source.production").append(" · ").append(production("source.readOnly"))
         val inset = if (ready) d.button + u(3) else u(2)
@@ -186,8 +200,15 @@ internal class HelioliftReadout(
                     if (hot) c.hover = row.message()
                     val mid = y + h / 2
                     val mark = if (row.selected) p.accent else p.dim
-                    g.fill(x + u(2), mid - 1, x + u(5), mid + 1, mark)
-                    if (!row.selected) g.fill(x + u(3), mid - u(2), x + u(4), mid + u(2), mark)
+                    when (key) {
+                        is Jump -> c.glyph("next", x + u(1), mid - u(3), u(6), mark)
+                        is JobKey, is IndustrialSlot ->
+                            c.box(x + u(2), mid - u(2), u(4), u(4), 2, if (row.selected) mark else 0, mark)
+                        is PortKey, is SupplyKey, is StockKey -> {
+                            g.fill(x + u(2), mid, x + u(6), mid + u(1), mark)
+                            if (!row.selected) g.fill(x + u(4), mid - u(2), x + u(5), mid + u(3), mark)
+                        }
+                    }
                 }
                 if (line.text != null) {
                     c.letters.row(g, c.font, line.text, tx, baseline, color, u(rowSize))
@@ -223,9 +244,20 @@ internal class HelioliftReadout(
         return if (balanced.size == rows.size && c.font.width(balanced.last()) > tail) balanced else rows
     }
 
+    /** Keep the translator's lines intact when the display face would orphan a character. */
+    private fun leadSize(v: Component): Int {
+        val preferred = if (compact) 11 else 12
+        val breaks = v.string.count { it == '\n' }
+        if (breaks == 0 && !compact) return preferred
+        val lines = if (breaks == 0) 4 else breaks + 1
+        for (size in preferred downTo maxOf(9, rowSize))
+            if (c.letters.wrap(c.font, v, w, u(size)).size <= lines) return size
+        return preferred
+    }
+
     private fun line(v: Component, color: Int = p.text, size: Int = rowSize, gap: Int = 5, note: Boolean = false) {
         say(v)
-        val leading = if (compact) 3 else if (d.roomy) 6 else 4
+        val leading = if (d.narrow && page == THEORY) 2 else if (compact) 3 else 6
         val rows = if (note) noteRows(v, size) else c.letters.wrap(c.font, v, w, u(size))
         for (row in rows) {
             if (fits(u(size))) c.letters.row(g, c.font, row, x, y, color, u(size))
@@ -262,7 +294,6 @@ internal class HelioliftReadout(
     private fun channels(reading: Reading, selection: Int = -1, local: Boolean = false) {
         val items = reading.channels()
         val pointer = if (interactive) d.channelAt(page, items.size, c.mx.toDouble(), c.my.toDouble()) else null
-        c.pane(d.paneX, d.railTop, d.paneWidth, d.channelEnd(page) - d.paneGap - d.railTop)
         if (page == SITE) c.cap(if (local) production("source.localBeams") else label("pathTitle"),
             "link", x, d.body, w, d.siteRail - u(3))
         y = d.channelTop(page)
@@ -273,10 +304,9 @@ internal class HelioliftReadout(
             val hot = i == pointer || i == beamHover
             val status = if (reading.mounted()) item.status() else Status.UNLOADED
             val signal = p.path(status)
-            if (picked || hot) c.face(a, y, b - a, d.button, picked, hot)
-            else c.pane(a, y, b - a, d.button, 2, true)
-            val color = if (picked || status != Status.CLEAR) signal else p.text
-            c.center(plain(channelId(i)), a, y - u(1), b - a, d.button - u(1), 9, color)
+            c.face(a, y, b - a, d.button, picked, hot, socket = true)
+            val color = if (status != Status.CLEAR) signal else if (picked || hot) p.text else p.clear
+            c.center(plain(channelId(i)), a, y - u(1), b - a, d.button - u(1), 9, color, Role.FIGURE)
             val cy = y + d.button - u(4)
             val mid = (a + b) / 2
             when (status) {
@@ -290,6 +320,7 @@ internal class HelioliftReadout(
             if (i == pointer) c.hover = label("inspectPath", i + 1).append(" · ").append(reading.pathStatus(i))
         }
         y = d.channelEnd(page)
+        c.rule(x + u(2), y - d.paneGap / 2, w - u(4))
     }
 
     private fun meter(pass: Scan) {
@@ -306,23 +337,36 @@ internal class HelioliftReadout(
         say(title.copy().append(" ").append(value))
         val h = d.meterHeight
         if (visible(h)) {
-            c.pane(d.paneX, y, d.paneWidth, h)
             val bar = u(if (d.narrow) 11 else 13)
-            if (y + d.pad >= clipTop && y + d.pad + bar <= d.foot)
-                c.cap(title, "orthographic", x, y + d.pad, w, bar)
-            val size = if (d.narrow) 10 else 12
-            val top = y + d.pad + bar + u(3)
+            val size = if (d.narrow) 10 else if (d.roomy) 14 else 12
+            val diameter = h - u(4)
+            val room = w - diameter - u(8)
+            val useDial = c.width(value, size, Role.FIGURE) <= room && c.capWidth(title) <= room
+            val dial = useDial && fits(h) && HelioliftInstrument.meter(g, d.right - diameter - u(2), y + u(2),
+                diameter, d.scale, n, total, tone)
+            if (dial) {
+                val pct = plain("${100L * n / total.coerceAtLeast(1)}%")
+                val em = if (d.narrow) 7 else 8
+                if (c.width(pct, em, Role.FIGURE) <= diameter - u(8))
+                    c.center(pct, d.right - diameter - u(2), y + u(2), diameter, diameter, em, tone, Role.FIGURE)
+            }
+            val start = y + (h - bar - u(size + 3)) / 2
+            if (start >= clipTop && start + bar <= d.foot)
+                c.cap(title, "orthographic", x, start, if (dial) room else w, bar)
+            val top = start + bar + u(3)
             if (top >= clipTop && top + u(size) <= d.foot)
-                c.text(value, x + u(3), top, w - u(6), size, tone, Role.FIGURE)
-            if (!done || n != total) {
-                val at = y + h - u(3)
-                val filled = n.toLong() * 24 / total
-                for (i in 0 until 24) {
-                    val a = x + (w + 1) * i / 24
-                    val b = x + (w + 1) * (i + 1) / 24 - 1
+                c.text(value, x + u(2), top, if (dial) room else w - u(4), size, tone, Role.FIGURE)
+            if (!dial && (!done || n != total)) {
+                val at = y + h - u(2)
+                val segments = HelioliftInstrument.SEGMENTS
+                val filled = HelioliftInstrument.filledSegments(n, total)
+                for (i in 0 until segments) {
+                    val a = x + (w + 1) * i / segments
+                    val b = x + (w + 1) * (i + 1) / segments - 1
                     g.fill(a, at, b, at + u(1), if (i < filled) tone else p.edge)
                 }
             }
+            c.rule(x + u(2), y + h + d.paneGap / 2, w - u(4))
         }
         y += h + d.paneGap
     }
@@ -336,28 +380,33 @@ internal class HelioliftReadout(
         val numbers = rows.map { row -> listOf(plain(row.pos.x), plain(row.pos.y), plain(row.pos.z)) }
         val widths = (0..2).map { i -> numbers.maxOf { c.width(it[i], rowSize, Role.FIGURE) } + u(2) }
         val cap = u(if (d.short) 10 else if (d.narrow) 11 else 13)
-        val pitch = u(if (d.short) 10 else if (d.narrow) 12 else 15)
+        val pitch = u(if (d.short) 10 else if (d.narrow || site && compact) 12 else 15)
         val left = x + u(2)
         val available = w - u(4)
-        val first = maxOf(name + u(3), available * 27 / 100)
-        val fitsTable = first + widths.sum() <= available
-        val tall = (if (site) d.pad + cap else 0) + pitch * (1 + rows.size) + d.pad
-        if (!fitsTable) {
+        val room = available - widths.sum()
+        val captionWidth = c.width(title, 8) + u(3)
+        val inlineTitle = (!site || compact) && captionWidth <= room
+        val first = maxOf(name + u(3), available * 27 / 100, if (inlineTitle) captionWidth else 0)
+        if (first > room) {
             val captions = rows.map { r -> label(r.key).append("   ").append(pos(r.pos)) }
             notePanel(captions.mapIndexed { i, v -> v to rows[i].tone }, title, "locate")
             return
         }
+        val padding = if (site && inlineTitle && d.narrow) u(2) else d.pad
         if (site) {
-            if (visible(tall) && y + d.pad + cap <= d.foot) c.pane(d.paneX, y, d.paneWidth, tall)
-            y += d.pad
-            if (fits(cap)) c.cap(title, "locate", x, y, w, cap)
-            y += cap
+            y += padding
+            if (!inlineTitle) {
+                if (fits(cap)) c.cap(title, "locate", x, y, w, cap)
+                y += cap
+            }
         }
-        val extra = available - first - widths.sum()
+        val extra = room - first
         val cells = widths.mapIndexed { i, size -> size + extra * (i + 1) / 3 - extra * i / 3 }
         fun row(caption: Component?, values: List<Component>, header: Boolean, ink: Int) {
             if (fits(pitch)) {
-                if (caption != null) c.text(caption, left, y + (pitch - u(8)) / 2 + 1, first - u(2), 8, ink)
+                if (header && !p.contrast) c.box(left, y, available, pitch, 2, p.accent.inkAlpha(16))
+                if (caption != null) c.text(caption, left + u(1), y + (pitch - u(8)) / 2 + 1,
+                    first - u(2), 8, if (ink == p.text) p.dim else ink)
                 var at = left + first
                 for (i in cells.indices) {
                     c.center(values[i], at, y, cells[i], pitch, if (header) 8 else rowSize, ink,
@@ -367,37 +416,39 @@ internal class HelioliftReadout(
             }
             y += pitch
         }
-        row(if (site) null else title.takeIf { c.width(it, 8) < first }, listOf(plain("X"), plain("Y"), plain("Z")), true, p.dim)
+        val heading = title.takeIf { inlineTitle }
+        row(heading, listOf(plain("X"), plain("Y"), plain("Z")), true, p.dim)
         rows.forEachIndexed { i, r ->
             val caption = label(r.key)
             say(caption.copy().append(" ").append(pos(r.pos)))
             row(caption, numbers[i], false, r.tone)
         }
-        y += d.pad + if (site) d.paneGap else 0
+        y += padding + if (site && !inlineTitle) d.paneGap else 0
     }
 
     private fun notePanel(notes: List<Pair<Component, Int>>, title: Component? = null, icon: String = "archive") {
         if (notes.isEmpty()) return
-        val size = if (d.narrow) 8 else 9
-        val pitch = u(size + 3)
+        val brief = compact && title != null
+        val size = if (d.narrow || brief) 8 else 9
+        val pitch = u(size + if (brief) 2 else 3)
+        val inset = if (brief) u(2) else d.pad
         val lines = notes.flatMap { (v, color) ->
             say(v)
             c.letters.wrap(c.font, v, w - u(6), u(size)).map { it to color }
         }
-        val cap = if (title == null) 0 else u(15)
-        val h = d.pad * 2 + cap + pitch * lines.size
+        val cap = if (title == null) 0 else u(if (brief) 12 else 15)
         // Do not expose a sliver of the next caption before its first line can be read.
         val inkHeight = u(size) + u(1)
-        if (visible(h) && y + d.pad + cap + inkHeight <= d.foot) {
-            c.pane(d.paneX, y, d.paneWidth, h)
-            if (title != null && y + d.pad >= clipTop) c.cap(title, icon, x, y + d.pad, w, cap - u(2))
+        if (y + inset >= clipTop && y + inset + cap + inkHeight <= d.foot) {
+            if (y > clipTop) c.rule(x + u(2), y, w - u(4))
+            if (title != null) c.cap(title, icon, x, y + inset, w, cap - u(2))
         }
-        y += d.pad + cap
-        for ((row, color) in lines) {
+        y += inset + cap
+        lines.forEachIndexed { i, (row, color) ->
             if (fits(inkHeight)) c.letters.row(g, c.font, row, x + u(3), y + u(1), color, u(size))
-            y += pitch
+            y += if (i == lines.lastIndex) inkHeight else pitch
         }
-        y += d.pad + d.paneGap
+        y += inset + d.paneGap
     }
 
     fun overview(site: Site, reading: Reading, pass: Scan) {
@@ -559,16 +610,17 @@ internal class HelioliftReadout(
         val mineralEnd = energyEnd - maxOf((w * .31f).roundToInt(), c.width(label("energy"), 9) + u(7))
         val barStart = x + u(21)
         val barEnd = mineralEnd - maxOf(c.width(label("minerals"), 9),
-            c.width(plain(number(ReferenceStar.O.minerals)), rowSize)) - u(8)
+            c.width(plain(number(ReferenceStar.O.minerals)), rowSize, Role.FIGURE)) - u(8)
         val pointer = if (interactive) d.starAt(c.mx.toDouble(), c.my.toDouble(), scroll) else null
-        fun column(value: Component, end: Int, offset: Int, color: Int, size: Int = rowSize) {
-            val wide = c.width(value, size)
-            c.text(value, end - wide, y + offset, wide + 1, size, color)
+        fun column(value: Component, end: Int, offset: Int, color: Int, role: Role = Role.FIGURE) {
+            val size = if (role == Role.LABEL) 9 else rowSize
+            val wide = c.width(value, size, role)
+            c.text(value, end - wide, y + offset, wide + 1, size, color, role)
         }
         if (fits(u(9))) {
             c.text(label("type"), x + u(4), y, mineralEnd - x - u(37), 9, p.dim)
-            column(label("minerals"), mineralEnd, 0, p.dim, 9)
-            column(label("energy"), energyEnd, 0, p.dim, 9)
+            column(label("minerals"), mineralEnd, 0, p.dim, Role.LABEL)
+            column(label("energy"), energyEnd, 0, p.dim, Role.LABEL)
         }
         y += u(13)
         val h = d.spectrumPitch
@@ -598,13 +650,13 @@ internal class HelioliftReadout(
         }
         say(label("values", star.name, number(star.minerals), star.upkeep))
         y += u(4)
-        line(label("reference"), p.dim, 9, 0)
+        line(label("reference"), p.dim, rowSize, 0)
     }
 
     fun theory() {
         val nodes = listOf("source", "tower", "cooling").map { label(it) }
         val arrow = u(11)
-        val h = u(22)
+        val h = u(if (d.narrow) 17 else 22)
         val widths = nodes.map { c.width(it, rowSize) }
         val gap = (w - widths.sum()) / 2
         if (gap >= arrow + u(4)) {
@@ -622,12 +674,13 @@ internal class HelioliftReadout(
                     start += widths[i] + gap
                 }
             }
-            y += h + u(4)
+            y += h + u(if (d.narrow) 2 else 4)
         }
-        line(label("lifting"), p.text, if (compact) 11 else 12, 5, note = true)
+        val lead = label("lifting")
+        line(lead, p.text, leadSize(lead), if (d.narrow) 3 else 5, note = true)
         rule()
         line(label("selection"), p.accent, rowSize, 4, note = true)
         line(label("excluded"), p.dim, rowSize, 6, note = true)
-        line(label("inspired"), p.dim, 9, 0, note = true)
+        line(label("inspired"), p.dim, rowSize, 0, note = true)
     }
 }

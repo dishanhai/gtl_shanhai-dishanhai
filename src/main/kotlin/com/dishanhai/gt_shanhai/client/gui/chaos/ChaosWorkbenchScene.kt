@@ -69,7 +69,7 @@ internal class ChaosWorkbenchScene(private val rift: Boolean = false, private va
             ChaosCatalogSky.draw(g, width, height, age, low, still, fresh, view, skyTick)
             val power = if (requested == null) 0f else if (live.data.getBoolean("energized")) 1f else .45f
             val matter = if (fresh && live.data.getBoolean("materialWorking")) .7f else 0f
-            val mask = if (fresh) live.data.getInt("extractorMask") else 0
+            val mask = if (fresh) live.data.getInt("extractorWorkingMask") else 0
             if (enabled && frame.width > 10 && frame.height > 10) {
                 if (model) {
                     val viewport = universe ?: archive ?: OrbitalTerminalViewport().also { archive = it }

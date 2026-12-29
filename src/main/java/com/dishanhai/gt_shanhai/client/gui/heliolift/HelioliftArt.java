@@ -74,7 +74,8 @@ public final class HelioliftArt implements AutoCloseable {
     // Resource packs can replace the JSON and GLSL independently. Check both once on reload:
     // a failed link can still produce a ShaderInstance, and a short buffer fails on the first draw.
     private static void acceptSky(ShaderInstance candidate) {
-        if (acceptsDraw(candidate) && VEC4.required(candidate, "Scene", "View", "Weights", "Tones")
+        if (acceptsDraw(candidate)
+                && VEC4.required(candidate, "Scene", "View", "Weights", "Tones", "LiftWeights", "LiftTones")
                 && FLOAT.required(candidate, "LimbTone")) {
             sky = candidate;
         } else {
@@ -189,6 +190,8 @@ public final class HelioliftArt implements AutoCloseable {
             sky.safeGetUniform("Weights").set(weights[0], weights[1], weights[2], weights[3]);
             sky.safeGetUniform("Tones").set(tones[0], tones[1], tones[2], tones[3]);
             sky.safeGetUniform("LimbTone").set(tones[4]);
+            sky.safeGetUniform("LiftWeights").set(weights[5], weights[6], weights[7], weights[8]);
+            sky.safeGetUniform("LiftTones").set(tones[5], tones[6], tones[7], tones[8]);
             plot(g, sky, 0, 0, desk.getWidth(), desk.getHeight(), cx, cy, dial);
         } else if (chart != null) {
             prepareChart(tier, background.getPhase(), contrast, false, dial);

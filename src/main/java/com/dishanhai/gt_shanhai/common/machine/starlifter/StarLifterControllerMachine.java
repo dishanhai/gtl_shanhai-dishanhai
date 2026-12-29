@@ -1,6 +1,7 @@
 package com.dishanhai.gt_shanhai.common.machine.starlifter;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiRegistration;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProduction;
 import com.dishanhai.gt_shanhai.api.recipe.DShanhaiRecipeTypes;
 import com.dishanhai.gt_shanhai.common.block.DShanhaiBlocks;
 import com.dishanhai.gt_shanhai.common.culture.CultureEvents;
@@ -65,6 +66,8 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     private boolean portRecheckPending;
     private StarLifterVisualState visual;
     private long completedBatches;
+    // Server tick only. A visual afterglow or a saved batch receipt cannot power another machine.
+    private long harvestTick = Long.MIN_VALUE;
 
     public StarLifterControllerMachine(IMachineBlockEntity holder) {
         super(holder);
@@ -144,6 +147,15 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
     }
 
     UUID placedOwner() { return placedOwner; }
+
+    void recordHarvestStep(ServerLevel level) {
+        harvestTick = level.getServer().getTickCount();
+    }
+
+    boolean harvestingNow(ServerLevel level) {
+        return harvestTick == level.getServer().getTickCount() && isWorkingEnabled()
+                && StellarEvolutionSavedData.get(level.getServer()).available();
+    }
 
     void setEvolutionOwner(UUID owner) {
         placedOwner = owner;
@@ -359,6 +371,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 super.setWorkingEnabled(enabled);
                 if (getLevel() instanceof ServerLevel level) evolution.refreshPausedExport(level);
                 if (!enabled) {
+                    harvestTick = Long.MIN_VALUE;
                     evolutionActive = false;
                     evolution.clearHarvestBlock();
                     evolution.interruptObservation();
@@ -378,7 +391,9 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 int previous = getProgress();
                 super.handleRecipeWorking();
                 if (getProgress() > previous) {
+                    long before = reserve.spent();
                     if (reserve.extract(cost)) emitNearbyCulture("reserve_depleted");
+                    if (reserve.spent() > before && getLevel() instanceof ServerLevel level) recordHarvestStep(level);
                 }
             }
 
@@ -457,6 +472,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onStructureInvalid() {
+        harvestTick = Long.MIN_VALUE;
         // GT resets the recipe status to IDLE; this is not an owner's resume request.
         boolean preservePause = getLevel() instanceof ServerLevel level && placedOwner != null
                 && !isWorkingEnabled() && evolution.site(level) != null;
@@ -538,6 +554,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onPartUnload() {
+        harvestTick = Long.MIN_VALUE;
         super.onPartUnload();
         evolutionActive = false;
         evolution.stopPausedExport();
@@ -547,6 +564,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onUnload() {
+        harvestTick = Long.MIN_VALUE;
         evolution.interruptObservation();
         evolution.cancelCertification();
         evolution.stopModernization();
@@ -558,6 +576,7 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
 
     @Override
     public void onMachineRemoved() {
+        harvestTick = Long.MIN_VALUE;
         evolution.stopPausedExport();
         deactivate();
         if (getLevel() instanceof ServerLevel level) {
@@ -567,7 +586,9 @@ public final class StarLifterControllerMachine extends WorkableElectricMultibloc
                 site.controllerTier = 1;
                 StellarEvolutionSavedData.get(level.getServer()).setDirty();
             }
-            StellarResonanceLinks.get(level.getServer()).unlink(GlobalPos.of(level.dimension(), getPos()));
+            var address = GlobalPos.of(level.dimension(), getPos());
+            StellarResonanceLinks.get(level.getServer()).unlink(address);
+            HelioliftProduction.harvesterRemoved(level, address);
         }
     }
 

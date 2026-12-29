@@ -92,7 +92,7 @@ final class WhiteHoleParticleGrid implements AutoCloseable {
             lastJets = jets;
             lastHorizon = horizonRg;
             return density;
-        } catch (IOException | IllegalStateException failure) {
+        } catch (IOException | RuntimeException failure) {
             LOGGER.warn("White-hole particle compute is unavailable. The analytic volume remains active.", failure);
             release();
             unavailable = true;
@@ -128,14 +128,19 @@ final class WhiteHoleParticleGrid implements AutoCloseable {
     }
 
     private static int texture(int format, int filter) {
-        int texture = glGenTextures();
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexStorage2D(GL_TEXTURE_2D, 1, format, SIDE, SIDE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        return texture;
+        try (var candidate = new PendingTexture(glGenTextures(), org.lwjgl.opengl.GL43C::glDeleteTextures)) {
+            int texture = candidate.id();
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexStorage2D(GL_TEXTURE_2D, 1, format, SIDE, SIDE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            if (glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH) != SIDE) {
+                throw new IllegalStateException("White-hole particle texture allocation failed");
+            }
+            return candidate.commit();
+        }
     }
 
     @Override

@@ -133,14 +133,14 @@ internal class HelioliftOpening(reduced: Boolean) {
         val x = f.x.toDouble()
         val y = f.y.toDouble()
         val r = f.size * .45
-        val gold = ink(palette.accent, a)
+        val accent = ink(palette.accent, a)
         val light = ink(palette.text, a)
         val violet = ink(palette.pending, a * .82f)
         val pen = maxOf(.85, r * .039)
         val focus = f.cue(760, 1350)
         if (!palette.contrast) {
             lines.glow(x, y, r * 1.45, ink(0x9563ed, .24f * a))
-            lines.glow(x, y, r * .62, ink(0xff992e, .55f * a))
+            lines.glow(x, y, r * .62, ink(palette.accent, .55f * a))
         }
         val sweep = f.cue(660, 1430) * 48
         for (pole in -1..1 step 2) {
@@ -151,7 +151,7 @@ internal class HelioliftOpening(reduced: Boolean) {
                 val v = pole * r * orbitY[i]
                 val du = pole * r * orbitX[i + 1] - u
                 val dv = pole * r * orbitY[i + 1] - v
-                lines.stroke(x + u, y + v, x + u + du * t * 1.04, y + v + dv * t * 1.04, gold, pen)
+                lines.stroke(x + u, y + v, x + u + du * t * 1.04, y + v + dv * t * 1.04, accent, pen)
                 if (i % 3 != 2) lines.stroke(x + u * 1.13, y + v * 1.13,
                     x + (u + du * t) * 1.13, y + (v + dv * t) * 1.13, violet, pen * .42)
                 if (i % 12 == 0) {
@@ -161,7 +161,7 @@ internal class HelioliftOpening(reduced: Boolean) {
                 }
             }
         }
-        lines.glow(x, y, r * .31, gold)
+        lines.glow(x, y, r * .31, accent)
         lines.glow(x, y, r * .16, light)
         val ray = f.size * (.07f + .07f * focus)
         val core = ray * .15f
