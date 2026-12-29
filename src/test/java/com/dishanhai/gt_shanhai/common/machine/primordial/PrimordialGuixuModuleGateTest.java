@@ -169,6 +169,31 @@ class PrimordialGuixuModuleGateTest {
         assertFalse(module.canModuleWork());
     }
 
+    @Test void aReservedRemoteSlotCannotRunOnAStaleOrReassignedEngine() throws Exception {
+        for (String id : List.of(RESTRICTED.getFirst(), "primordial_critical_processing_module")) {
+            Module module = module(id);
+            Guixu guixu = host(Guixu.class, module);
+            Engine engine = host(Engine.class, module);
+            engine.upstream = guixu;
+            module.connectThroughEngine(guixu, engine);
+            assertTrue(module.canModuleWork());
+            engine.upstream = null;
+            assertFalse(module.canModuleWork(), "same tick and standalone fallback");
+            assertFalse(module.beforeWorking(null));
+            assertFalse(module.isHostConnected());
+            assertEquals(1, module.getHostOutputMultiplier());
+            assertSame(guixu, module.getHost(), "the reservation survives unload");
+            engine.upstream = host(Guixu.class, module);
+            assertFalse(module.canModuleWork());
+            Engine restored = host(Engine.class, module);
+            restored.upstream = guixu;
+            module.connectThroughEngine(guixu, restored);
+            assertTrue(module.canModuleWork());
+            module.removeFromHost(guixu);
+            assertFalse(module.isRemoteEngineSuspended());
+        }
+    }
+
     @Test void unformedGuixuCannotGrantPermissionEvenWithACachedSuccess() throws Exception {
         Module module = module(RESTRICTED.getFirst());
         Guixu guixu = host(Guixu.class, module);
@@ -242,7 +267,9 @@ class PrimordialGuixuModuleGateTest {
     }
 
     private static class Engine extends PrimordialOmegaEngineMachine {
+        Guixu upstream;
         Engine() { super(null); }
+        @Override public Guixu getLinkedGuixuHost() { return upstream; }
         @Override public boolean isFormed() { return true; }
         @Override public BlockPos getPos() { return BlockPos.ZERO; }
         @Override public <M extends IModularMachineModule<PrimordialOmegaEngineMachine, M>> void addModule(M module) {}

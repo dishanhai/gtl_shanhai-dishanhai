@@ -36,8 +36,15 @@ public final class GuixuNyarlathotepLink {
         MetaMachine resolved = machineAt(server, target.getLinkedGuixuDim(), target.getLinkedGuixuPos());
         if (!(resolved instanceof GuixuVisionCoreMachine host) || host.isInValid()
                 || !host.isNyarlathotepLinkLoaded() || !host.isFormed()) return null;
-        return host.isLinkedToNyarlathotep(GuixuEngineLink.dimensionOf(level), target.getPos())
-                && target.isLinkedToGuixu(GuixuEngineLink.dimensionOf(host.getLevel()), host.getPos()) ? host : null;
+        String dimension = GuixuEngineLink.dimensionOf(level);
+        if (!host.isLinkedToNyarlathotep(dimension, target.getPos())
+                || !target.isLinkedToGuixu(GuixuEngineLink.dimensionOf(host.getLevel()), host.getPos())
+                || !samePair(host, target)) return null;
+        if (host.linkedNyarlathotepInstance().isEmpty()) {
+            target.pinLegacyGuixuInstance(host);
+            host.setNyarlathotepLink(dimension, target.getPos(), target.guixuInstanceId());
+        }
+        return host;
     }
 
     @Nullable
@@ -67,10 +74,16 @@ public final class GuixuNyarlathotepLink {
                 ? new GuixuNyarlathotepBindPolicy.Address(target.getLinkedGuixuDim(), target.getLinkedGuixuPos().asLong()) : null;
         var result = GuixuNyarlathotepBindPolicy.decide(true, hostBinding, targetAddress, targetBinding, hostAddress);
         if (result != GuixuNyarlathotepBindPolicy.Result.LINKED) return result;
-        host.setNyarlathotepLink(GuixuEngineLink.dimensionOf(targetLevel), target.getPos());
-        target.setGuixuLink(GuixuEngineLink.dimensionOf(hostLevel), host.getPos());
+        host.setNyarlathotepLink(GuixuEngineLink.dimensionOf(targetLevel), target.getPos(), target.guixuInstanceId());
+        target.setGuixuLink(GuixuEngineLink.dimensionOf(hostLevel), host.getPos(), host.guixuInstanceId());
         reconcileHost(host);
         return result;
+    }
+
+    private static boolean samePair(GuixuVisionCoreMachine host, ShanhaiNyarlathotepPreviewMachine target) {
+        String targetId = host.linkedNyarlathotepInstance(), hostId = target.linkedGuixuInstance();
+        return targetId.isEmpty() && hostId.isEmpty()
+                || targetId.equals(target.guixuInstanceId().toString()) && hostId.equals(host.guixuInstanceId().toString());
     }
 
     public static void reconcileHost(GuixuVisionCoreMachine host) {
@@ -94,6 +107,7 @@ public final class GuixuNyarlathotepLink {
         if (level == null || level.isClientSide) return;
         MetaMachine resolved = machineAt(level.getServer(), target.getLinkedGuixuDim(), target.getLinkedGuixuPos());
         if (resolved instanceof GuixuVisionCoreMachine host
+                && samePair(host, target)
                 && host.isLinkedToNyarlathotep(GuixuEngineLink.dimensionOf(level), target.getPos())) {
             host.removeModule(target);
             host.clearNyarlathotepLink();
@@ -107,6 +121,7 @@ public final class GuixuNyarlathotepLink {
         if (level == null || level.isClientSide || !host.hasNyarlathotepLink()) return;
         MetaMachine resolved = machineAt(level.getServer(), host.getLinkedNyarlathotepDim(), host.getLinkedNyarlathotepPos());
         if (resolved instanceof ShanhaiNyarlathotepPreviewMachine target
+                && samePair(host, target)
                 && target.isLinkedToGuixu(GuixuEngineLink.dimensionOf(level), host.getPos())) {
             target.setHost(null);
             host.removeModule(target);

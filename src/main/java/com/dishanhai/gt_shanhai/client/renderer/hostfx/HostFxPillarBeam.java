@@ -264,10 +264,10 @@ public final class HostFxPillarBeam {
             buffer = null;
         }
         final ShaderInstance old = HANDLE.invalidate();
-        if (old != null) {
-            old.close();
-        }
+        final ShaderInstance pending = pendingClose;
         pendingClose = null;
+        if (old != null) old.close();
+        if (pending != null && pending != old) pending.close();
         loggedBuilds = -1;
         warnedBuilds = -1;
         lastPasses = 0;

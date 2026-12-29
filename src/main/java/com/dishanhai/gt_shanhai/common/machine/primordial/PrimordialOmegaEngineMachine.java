@@ -106,7 +106,7 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
                 || !ownLevel.hasChunkAt(getPos()) || !upstreamLevel.hasChunkAt(upstream.getPos())
                 || isInValid() || upstream.isInValid() || !isFormed() || !upstream.isFormed()
                 || !upstream.isEngineLinkReady()
-                || !upstream.isLinkedTo(ownLevel.dimension().location().toString(), getPos())) return null;
+                || !upstream.isLinkedToEngine(this)) return null;
         return upstream;
     }
 
@@ -225,9 +225,16 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
                 PrimordialOmegaEngineModuleBase.getRecipeThreadBoostForStack(recipeThreadSlot.storage.getStackInSlot(0)));
     }
 
+    private final GuixuMachineIdentity guixuIdentity = new GuixuMachineIdentity();
+
+    public UUID guixuInstanceId() {
+        return guixuIdentity.get(this::markDirty);
+    }
+
     @Override
     public void saveCustomPersistedData(net.minecraft.nbt.CompoundTag tag, boolean forSyncing) {
         super.saveCustomPersistedData(tag, forSyncing);
+        if (!forSyncing) guixuIdentity.save(tag);
         if (!forSyncing && getRecipeLogic() instanceof PrimordialThreadedRecipeLogic logic) {
             logic.saveRecipeThreads(tag);
         }
@@ -236,6 +243,7 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
     @Override
     public void loadCustomPersistedData(net.minecraft.nbt.CompoundTag tag) {
         super.loadCustomPersistedData(tag);
+        guixuIdentity.load(tag);
         if (getRecipeLogic() instanceof PrimordialThreadedRecipeLogic logic) {
             logic.loadRecipeThreads(tag);
         }
@@ -333,7 +341,7 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
         long[] counts = new long[MODULE_LEVEL_ARRAY_SIZE];
         long countMultiplier = Math.max(1, moduleCountMultiplier());
         for (IModularMachineModule<PrimordialOmegaEngineMachine, ?> module : moduleSnapshot) {
-            if (!(module instanceof PrimordialOmegaEngineModuleBase mb)) continue;
+            if (!(module instanceof PrimordialOmegaEngineModuleBase mb) || mb.isRemoteEngineSuspended()) continue;
             int lv = mb.getModuleLevel();
             if (lv <= 0 || lv >= counts.length) continue;
             int stackCount = mb.getModuleCount();
@@ -529,6 +537,7 @@ public class PrimordialOmegaEngineMachine extends CleanSelectableRecipeTypeSetMa
         private static int calculateMultiplier(Iterable<?> modules) {
             int multiplier = 1;
             for (Object module : modules) {
+                if (module instanceof PrimordialOmegaEngineModuleBase remote && remote.isRemoteEngineSuspended()) continue;
                 if (module instanceof IPrimordialOutputMultiplierModule outputModule) {
                     int moduleMultiplier = Math.max(1,
                             Math.min(1000, outputModule.getCurrentOutputMultiplier()));

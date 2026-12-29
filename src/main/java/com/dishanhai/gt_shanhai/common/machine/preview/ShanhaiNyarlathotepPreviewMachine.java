@@ -41,6 +41,7 @@ public final class ShanhaiNyarlathotepPreviewMachine extends PrimordialCoinForge
             new ManagedFieldHolder(PrimordialOmegaEngineModuleBase.class, MANAGED_FIELD_HOLDER));
     @Persisted @DescSynced private String linkedGuixuDim = "";
     @Persisted @DescSynced private long linkedGuixuPos;
+    @Persisted private String linkedGuixuInstance = "";
     @DescSynced private boolean nyarlathotepLinkReady;
     @DescSynced private long storedLocalEnergy;
     @DescSynced private int effectiveOutputMultiplier = 1;
@@ -90,9 +91,20 @@ public final class ShanhaiNyarlathotepPreviewMachine extends PrimordialCoinForge
     public boolean isLinkedToGuixu(String dimension, BlockPos pos) {
         return hasGuixuLink() && linkedGuixuDim.equals(dimension) && linkedGuixuPos == pos.asLong();
     }
+    public String linkedGuixuInstance() { return linkedGuixuInstance; }
+    public void pinLegacyGuixuInstance(GuixuVisionCoreMachine host) {
+        if (isRemote() || !linkedGuixuInstance.isEmpty() || host.getLevel() == null
+                || !isLinkedToGuixu(host.getLevel().dimension().location().toString(), host.getPos())) return;
+        linkedGuixuInstance = host.guixuInstanceId().toString();
+        markDirty();
+    }
     public void setGuixuLink(String dimension, BlockPos pos) {
+        setGuixuLink(dimension, pos, null);
+    }
+    public void setGuixuLink(String dimension, BlockPos pos, java.util.UUID instance) {
         if (isRemote()) return;
         linkedGuixuDim = dimension;
+        linkedGuixuInstance = instance == null ? "" : instance.toString();
         linkedGuixuPos = pos.asLong();
         reconcileHost();
         getRecipeLogic().onModuleLevelChanged();
@@ -101,6 +113,7 @@ public final class ShanhaiNyarlathotepPreviewMachine extends PrimordialCoinForge
     public void clearGuixuLink() {
         if (isRemote()) return;
         linkedGuixuDim = "";
+        linkedGuixuInstance = "";
         linkedGuixuPos = 0L;
         reconcileHost();
         getRecipeLogic().onModuleLevelChanged();

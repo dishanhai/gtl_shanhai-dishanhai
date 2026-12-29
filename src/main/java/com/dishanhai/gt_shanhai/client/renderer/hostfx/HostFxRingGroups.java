@@ -1,5 +1,6 @@
 package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
@@ -48,21 +49,22 @@ public final class HostFxRingGroups {
     private HostFxRingGroups() {}
 
     /** 内环带的烘焙结果（真方块）。 */
-    private static HostFxBaked ring;
+    private HostFxBaked ring;
     /** 🔴 2026-10-24 傍晚：上组 4 艘飞船（<b>真方块烘焙</b>，用户「就用原来的方块就行」）。 */
-    private static HostFxBaked shipUp;
+    private HostFxBaked shipUp;
     /** 下组 4 艘飞船（同上）。 */
-    private static HostFxBaked shipDown;
+    private HostFxBaked shipDown;
 
-    /** 当前烘焙对应的 key（主机 + 朝向 + 台账版本）。 */
-    private static long bakedKey = Long.MIN_VALUE;
+    private static final HostFxRingGroups EMPTY = new HostFxRingGroups();
+    private static HostFxRingGroups selected = EMPTY;
+    private static final HostFxCache<HostFxRingGroups> CACHE = new HostFxCache<>(4, HostFxRingGroups::release);
 
     /** 台账格数（判据②：台账格数 == 要转的格数）。 */
-    private static int ledgerCells;
+    private int ledgerCells;
     /** 台账按"本地 y"分出来的三组格数（环 / 上舰 / 下舰）。 */
-    private static int cellsRing;
-    private static int cellsUp;
-    private static int cellsDown;
+    private int cellsRing;
+    private int cellsUp;
+    private int cellsDown;
     /**
      * 台账里属于 <b>4 条辐条</b>的格数 —— 🔴 2026-10-25：这批<b>不再烘进环缓冲</b>，
      * 画面上由 {@link HostFxDraw#drawMatterDecompressors} 的 4 座物质解压机取代。
@@ -71,7 +73,7 @@ public final class HostFxRingGroups {
      * 按 {@link HostFxGeometry#groupOf} 会被判成"上/下飞船组" ⇒ 以前只藏不烘（画面上是 4 个洞）；
      * 另外 144 格是烘着的 —— 若留着，它们会从机器内部穿出来，看起来像"机器里卡着一堆方块"。
      */
-    private static int cellsArms;
+    private int cellsArms;
     /**
      * 台账里属于<b>内环摘除段</b>的格数（用户第 4 条：「红框那段内环方块可以不渲染」）。
      *
@@ -81,28 +83,28 @@ public final class HostFxRingGroups {
      * 这几个位置由解压机前部（{@link HostFxGeometry#mdFrontBoxes()}，与 {@code drawMatterDecompressors}
      * 同一份几何）填上。
      */
-    private static int cellsMouthCut;
+    private int cellsMouthCut;
     /** 判据②：三组格数之和 == 台账格数。 */
-    private static boolean groupsMatchLedger;
+    private boolean groupsMatchLedger;
     /** 判据②的一半（坐标部分）：台账本地坐标能否还原回原来那一格；null = 全对。 */
-    private static String roundTripMismatch;
+    private String roundTripMismatch;
     /** 判据①：真的烘进顶点缓冲的格数（应 == {@link #cellsRing}）。 */
-    private static int ringBakedBlocks;
+    private int ringBakedBlocks;
     /** 判据①：上一次烘焙出来的环面片数。 */
-    private static int ringBakedQuads;
+    private int ringBakedQuads;
 
     /** 上一帧真正提交了哪些东西（{@code none} / {@code ring} / {@code ring+ships} / {@code ships}）。 */
-    private static String lastGroups = "none";
+    private String lastGroups = "none";
 
     /** 🔴 已作废：自绘飞船方盒数（恒 0）；保留只为日志里能一眼看出"没有再自绘" 。 */
-    private static int lastShipBoxes;
+    private int lastShipBoxes;
     /** 上一帧飞船<b>烘焙块</b>数（上组 + 下组，应为 888 = 444×2）。 */
-    private static int lastShipBlocks;
+    private int lastShipBlocks;
     /** 上一帧飞船烘焙面数。 */
-    private static int lastShipQuads;
+    private int lastShipQuads;
 
     /** 上一帧画出去的解压机方盒数（4 座 × {@link HostFxGeometry#mdBoxCount()}）。 */
-    private static int lastMdBoxes;
+    private int lastMdBoxes;
 
     /**
      * 上一帧提交了哪些组。
@@ -111,34 +113,34 @@ public final class HostFxRingGroups {
      * 飞船与辐条的真方块都已经被藏成 AIR，少画一组就留一个洞（见 {@code HostFxFallback} 的类注释）。
      */
     public static String groups() {
-        return lastGroups;
+        return selected.lastGroups;
     }
 
     /** 账本格数（日志/判据②）。 */
     public static int ledgerCells() {
-        return ledgerCells;
+        return selected.ledgerCells;
     }
 
     public static int cellsRing() {
-        return cellsRing;
+        return selected.cellsRing;
     }
 
     public static int cellsUp() {
-        return cellsUp;
+        return selected.cellsUp;
     }
 
     public static int cellsDown() {
-        return cellsDown;
+        return selected.cellsDown;
     }
 
     /** 台账里被 4 座解压机取代的辐条格数（判据②的一档）。 */
     public static int cellsArms() {
-        return cellsArms;
+        return selected.cellsArms;
     }
 
     /** 台账里被"摘出环渲染"的内环段格数（第五改；这 4 段由解压机前部填上）。 */
     public static int cellsMouthCut() {
-        return cellsMouthCut;
+        return selected.cellsMouthCut;
     }
 
     /**
@@ -176,45 +178,45 @@ public final class HostFxRingGroups {
 
     /** 判据②：三组格数之和 == 台账格数。 */
     public static boolean groupsMatchLedger() {
-        return groupsMatchLedger;
+        return selected.groupsMatchLedger;
     }
 
     /** 判据①：烘焙块数 == 环带格数。 */
     public static boolean ringBakedMatches() {
-        return ringBakedBlocks == cellsRing;
+        return selected.ringBakedBlocks == selected.cellsRing;
     }
 
     public static int ringBakedBlocks() {
-        return ringBakedBlocks;
+        return selected.ringBakedBlocks;
     }
 
     public static int ringBakedQuads() {
-        return ringBakedQuads;
+        return selected.ringBakedQuads;
     }
 
     /** 上一帧的飞船方盒数（恒 0：自绘模型已撤）。 */
     public static int lastShipBoxes() {
-        return lastShipBoxes;
+        return selected.lastShipBoxes;
     }
 
     /** 上一帧飞船<b>烘焙</b>的块数（判据：应 == {@link #cellsUp()} + {@link #cellsDown()}）。 */
     public static int lastShipBlocks() {
-        return lastShipBlocks;
+        return selected.lastShipBlocks;
     }
 
     /** 判据①：飞船烘焙块数 == 台账里上/下两组的格数。 */
     public static boolean shipBakedMatches() {
-        return lastShipBlocks == cellsUp + cellsDown;
+        return selected.lastShipBlocks == selected.cellsUp + selected.cellsDown;
     }
 
     /** 判据②的一半（坐标部分）：null = 全对。 */
     public static String roundTripMismatch() {
-        return roundTripMismatch;
+        return selected.roundTripMismatch;
     }
 
     /** 是否已经有可画的烘焙结果。 */
     public static boolean ready() {
-        return ring != null;
+        return selected.ring != null;
     }
 
     /** "光柱起点 = 喷口中心"这条自检只打一次。 */
@@ -228,13 +230,24 @@ public final class HostFxRingGroups {
     public static boolean ensureBaked(BlockPos controllerPos, Direction facing) {
         final Map<Long, BlockState> ledger = HostFxHide.ledger(controllerPos);
         if (ledger == null || ledger.isEmpty()) {
+            invalidate(controllerPos.asLong());
+            selected = EMPTY;
             return false;
         }
-        final long key = controllerPos.asLong() * 1_000_003L + facing.ordinal() * 31L + HostFxHide.stamp();
-        if (key == bakedKey && ready()) {
-            return true;
-        }
-        clear();
+        selected = CACHE.acquire(controllerPos.asLong(), facing, () -> {
+            var groups = new HostFxRingGroups();
+            try {
+                groups.bake(controllerPos, facing, ledger);
+                return groups;
+            } catch (RuntimeException | Error failure) {
+                groups.release();
+                throw failure;
+            }
+        });
+        return true;
+    }
+
+    private void bake(BlockPos controllerPos, Direction facing, Map<Long, BlockState> ledger) {
         ledgerCells = ledger.size();
         final List<HostFxBaked.Cell> all = HostFxBaked.cells(ledger, controllerPos, facing);
         roundTripMismatch = HostFxBaked.roundTripMismatch(all, controllerPos, facing);
@@ -280,7 +293,6 @@ public final class HostFxRingGroups {
         // 判据①：**真的烘进顶点缓冲的格数** == 各组格数（某个方块模型取不到时这里会 false）
         ringBakedBlocks = ring.blocks();
         ringBakedQuads = ring.quads();
-        bakedKey = key;
         if (!selfCheckLogged) {
             selfCheckLogged = true;
             final String bad = HostFxGeometry.selfCheckNozzleBeam();
@@ -368,7 +380,6 @@ public final class HostFxRingGroups {
                 GTDishanhaiMod.LOGGER.warn("[SHANHAI-HOSTFX] mouth_cut_mismatch {}", badCut);
             }
         }
-        return true;
     }
 
     /**
@@ -393,6 +404,11 @@ public final class HostFxRingGroups {
      */
     public static void render(PoseStack poseStack, Direction facing, float cx, float cy, float cz,
                               float spinSeconds, boolean ships) {
+        if (selected != EMPTY) selected.draw(poseStack, facing, cx, cy, cz, spinSeconds, ships);
+    }
+
+    private void draw(PoseStack poseStack, Direction facing, float cx, float cy, float cz,
+                      float spinSeconds, boolean ships) {
         lastGroups = "none";
         lastShipBoxes = 0;
         final StringBuilder submitted = new StringBuilder(16);
@@ -447,7 +463,7 @@ public final class HostFxRingGroups {
      *
      * @param spinSeconds 自转时钟（秒）= {@link HostFxSwitch#spinSeconds()}（降级态冻结 ⇒ 舰原地不动）
      */
-    private static void posedShipDraw(PoseStack poseStack, float spinSeconds) {
+    private void posedShipDraw(PoseStack poseStack, float spinSeconds) {
         int blocks = 0;
         int quads = 0;
         for (int half = 1; half >= 0; half--) {
@@ -471,8 +487,25 @@ public final class HostFxRingGroups {
         lastShipQuads = quads;
     }
 
-    /** 换维度 / 换朝向 / 台账变动时丢弃旧缓冲（GL 侧一并 close）。 */
+    static boolean admits(BlockPos controller) {
+        return CACHE.admits(controller.asLong());
+    }
+
+    static void invalidate(long host) {
+        CACHE.invalidate(host);
+    }
+
     public static void clear() {
+        if (!RenderSystem.isOnRenderThread()) {
+            RenderSystem.recordRenderCall(HostFxRingGroups::clear);
+            return;
+        }
+        CACHE.clear();
+        selected = EMPTY;
+    }
+
+    private void release() {
+        if (selected == this) selected = EMPTY;
         if (ring != null) {
             ring.close();
         }
@@ -485,27 +518,14 @@ public final class HostFxRingGroups {
         }
         shipUp = null;
         shipDown = null;
-        bakedKey = Long.MIN_VALUE;
-        HostFxPillarBeam.reset();               // 🔴 第五改：主光柱的 VertexBuffer / shader 也一起丢
-        ledgerCells = 0;
-        cellsRing = 0;
-        cellsUp = 0;
-        cellsDown = 0;
-        cellsArms = 0;
-        cellsMouthCut = 0;
-        groupsMatchLedger = true;
-        roundTripMismatch = null;
-        ringBakedBlocks = 0;
-        ringBakedQuads = 0;
-        lastShipBoxes = 0;
-        lastShipBlocks = 0;
-        lastShipQuads = 0;
-        lastMdBoxes = 0;
-        lastGroups = "none";
     }
 
     /** 一行摘要（给 {@code draw} 日志）。 */
     public static String summary() {
+        return selected.describe();
+    }
+
+    private String describe() {
         final StringBuilder sb = new StringBuilder(160);
         if (ring == null) {
             sb.append("baked=none groups=").append(lastGroups);

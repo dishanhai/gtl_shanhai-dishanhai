@@ -146,7 +146,13 @@ class GuixuLinkedEngineBonusTest {
         assertTrue(engine.contains("ownLevel.hasChunkAt(getPos())"));
         assertTrue(engine.contains("upstreamLevel.hasChunkAt(upstream.getPos())"));
         assertTrue(engine.contains("ownLevel.getServer() != upstreamLevel.getServer()"));
-        assertTrue(engine.contains("upstream.isLinkedTo("));
+        assertTrue(engine.contains("!upstream.isLinkedToEngine(this)"));
+        // Reverse lookup must keep the address check and reject an instance replaced at the same coordinates.
+        int start = host.indexOf("public boolean isLinkedToEngine(");
+        assertTrue(start >= 0);
+        String matches = host.substring(start, host.indexOf('}', start));
+        assertTrue(matches.contains("isLinkedTo(GuixuEngineLink.dimensionOf(engine.getLevel()), engine.getPos())"));
+        assertTrue(matches.contains("linkedEngineInstance.equals(engine.guixuInstanceId().toString())"));
         assertTrue(host.contains("engine.setLinkedGuixuHost(this);"));
         assertTrue(host.contains("resolved.engine().setLinkedGuixuHost(null);"));
     }

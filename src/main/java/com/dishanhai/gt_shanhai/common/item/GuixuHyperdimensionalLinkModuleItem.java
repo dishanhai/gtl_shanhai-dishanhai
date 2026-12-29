@@ -63,6 +63,7 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
         if (player.isShiftKeyDown()) {
             if (machine instanceof GuixuVisionCoreMachine guixu && guixu.hasEngineLink()) {
                 if (!level.isClientSide) {
+                    if (!GuixuLinkAccess.mayEdit(player, guixu)) return InteractionResult.CONSUME;
                     guixu.unlinkEngine();
                     if (!guixu.hasEngineLink() && player instanceof ServerPlayer employee) {
                         CultureEvents.emit(employee, "guixu_operation", "link_removed", clickedPos, Map.of("link", "engine"));
@@ -70,18 +71,20 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
                 }
                 send(player, level, ChatFormatting.YELLOW, "unlinked");
             } else {
-                clearBinding(stack);
+                if (!level.isClientSide) clearBinding(stack);
                 send(player, level, ChatFormatting.YELLOW, "cleared");
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
         if (machine instanceof GuixuVisionCoreMachine guixu) {
+            if (level.isClientSide) return InteractionResult.SUCCESS;
+            if (!GuixuLinkAccess.mayEdit(player, guixu)) return InteractionResult.CONSUME;
             if (!guixu.isFormed()) {
                 send(player, level, ChatFormatting.RED, "host_unformed");
                 return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            storeBinding(stack, level, guixu.getPos());
+            storeBinding(stack, level, guixu);
             send(player, level, ChatFormatting.GREEN, "recorded", guixu.getPos().toShortString());
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
@@ -124,7 +127,13 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
             send(player, level, ChatFormatting.RED, "host_unavailable");
             return result;
         }
-        if (guixu.isLinkedTo(GuixuEngineLink.dimensionOf(level), engine.getPos())) {
+        if (!GuixuLinkAccess.mayEdit(player, guixu) || !GuixuLinkAccess.mayEdit(player, engine)) return result;
+        if (!GuixuLinkAccess.matches(binding, guixu.guixuInstanceId())) {
+            clearBinding(stack);
+            send(player, level, ChatFormatting.RED, "host_required");
+            return result;
+        }
+        if (guixu.isLinkedToEngine(engine)) {
             send(player, level, ChatFormatting.YELLOW, "already_linked");
             return result;
         }
@@ -137,18 +146,17 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
             return result;
         }
         guixu.linkEngine(engine);
+        if (!guixu.isLinkedToEngine(engine)) return result;
         if (player.getAbilities().instabuild) {
             clearBinding(stack);
         } else {
             stack.shrink(1);
         }
         send(player, level, ChatFormatting.GREEN, "linked", engine.getPos().toShortString());
-        if (guixu.isLinkedTo(GuixuEngineLink.dimensionOf(level), engine.getPos())) {
-            player.sendSystemMessage(EngineeringRecognition.inline(EngineeringRecognition.Event.GUIXU_LINK));
-            if (player instanceof ServerPlayer employee) {
-                PersonnelService.recordMilestone(employee, "guixu_engine_linked");
-                CultureEvents.emit(employee, "guixu_operation", "engine_linked", engine.getPos(), Map.of());
-            }
+        player.sendSystemMessage(EngineeringRecognition.inline(EngineeringRecognition.Event.GUIXU_LINK));
+        if (player instanceof ServerPlayer employee) {
+            PersonnelService.recordMilestone(employee, "guixu_engine_linked");
+            CultureEvents.emit(employee, "guixu_operation", "engine_linked", engine.getPos(), Map.of());
         }
         return result;
     }
@@ -171,8 +179,10 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
         return machineBlockEntity.getMetaMachine();
     }
 
-    private static void storeBinding(ItemStack stack, Level level, BlockPos pos) {
+    private static void storeBinding(ItemStack stack, Level level, GuixuVisionCoreMachine host) {
+        BlockPos pos = host.getPos();
         CompoundTag root = new CompoundTag();
+        GuixuLinkAccess.record(root, host.guixuInstanceId());
         root.putString(KEY_DIMENSION, GuixuEngineLink.dimensionOf(level));
         root.putInt(KEY_X, pos.getX());
         root.putInt(KEY_Y, pos.getY());
@@ -186,7 +196,9 @@ public class GuixuHyperdimensionalLinkModuleItem extends Item {
             return null;
         }
         CompoundTag root = tag.getCompound(KEY_ROOT);
-        if (!root.contains(KEY_DIMENSION) || !root.contains(KEY_X) || !root.contains(KEY_Y) || !root.contains(KEY_Z)) {
+        if (!root.contains(KEY_DIMENSION, net.minecraft.nbt.Tag.TAG_STRING)
+                || !root.contains(KEY_X, net.minecraft.nbt.Tag.TAG_INT) || !root.contains(KEY_Y, net.minecraft.nbt.Tag.TAG_INT)
+                || !root.contains(KEY_Z, net.minecraft.nbt.Tag.TAG_INT)) {
             return null;
         }
         return root;

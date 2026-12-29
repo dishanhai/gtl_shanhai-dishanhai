@@ -40,6 +40,7 @@ public final class ShanhaiNyarlathotepEchoMachine extends WorkableElectricMultib
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(ShanhaiNyarlathotepEchoMachine.class, MANAGED_FIELD_HOLDER);
     @Persisted @DescSynced private String linkedNyarlathotepDim = "";
     @Persisted @DescSynced private long linkedNyarlathotepPos;
+    @Persisted private String linkedNyarlathotepInstance = "";
     @DescSynced private boolean nyarlathotepReady;
     @DescSynced private boolean guixuReady;
     @DescSynced private boolean broadcastActive;
@@ -77,12 +78,24 @@ public final class ShanhaiNyarlathotepEchoMachine extends WorkableElectricMultib
     public String getLinkedNyarlathotepDim() { return linkedNyarlathotepDim; }
     public BlockPos getLinkedNyarlathotepPos() { return BlockPos.of(linkedNyarlathotepPos); }
     public void setNyarlathotepLink(String dimension, BlockPos pos) {
+        setNyarlathotepLink(dimension, pos, null);
+    }
+    public void setNyarlathotepLink(String dimension, BlockPos pos, java.util.UUID instance) {
         if (isRemote()) return;
+        linkedNyarlathotepInstance = instance == null ? "" : instance.toString();
         linkedNyarlathotepDim = dimension; linkedNyarlathotepPos = pos.asLong();
         getRecipeLogic().markLastRecipeDirty(); markDirty(); refreshDisplayAndSource();
     }
+    boolean matchesSource(ShanhaiNyarlathotepPreviewMachine source) {
+        return com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuEngineLink.matchesOrPin(
+                linkedNyarlathotepInstance, source.guixuInstanceId(), id -> {
+                    linkedNyarlathotepInstance = id;
+                    markDirty();
+                });
+    }
     public void clearNyarlathotepLink() {
         if (isRemote()) return;
+        linkedNyarlathotepInstance = "";
         linkedNyarlathotepDim = ""; linkedNyarlathotepPos = 0;
         getRecipeLogic().markLastRecipeDirty(); markDirty(); refreshDisplayAndSource();
     }

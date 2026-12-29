@@ -218,13 +218,18 @@ public final class HostFxBaked implements AutoCloseable {
             }
             baked.blocks++;
         }
-        for (Map.Entry<RenderType, BufferBuilder> e : builders.entrySet()) {
-            final BufferBuilder builder = e.getValue();
-            if (builder.building()) {
-                baked.buffers.put(e.getKey(), upload(builder));
+        try {
+            for (Map.Entry<RenderType, BufferBuilder> e : builders.entrySet()) {
+                final BufferBuilder builder = e.getValue();
+                if (builder.building()) {
+                    baked.buffers.put(e.getKey(), upload(builder));
+                }
             }
+            return baked;
+        } catch (RuntimeException | Error failure) {
+            baked.close();
+            throw failure;
         }
-        return baked;
     }
 
     /** Bakes opaque colored boxes in ring-local coordinates for the same draw path as the block meshes. */

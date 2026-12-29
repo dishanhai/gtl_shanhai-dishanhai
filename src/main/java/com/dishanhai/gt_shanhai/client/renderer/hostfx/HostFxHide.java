@@ -1,9 +1,12 @@
 package com.dishanhai.gt_shanhai.client.renderer.hostfx;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,12 +29,11 @@ import java.util.Set;
  * <h2>与 {@code GtlAddClientCompat.hideRingsAt} 的关系（照搬做法，不是自造）</h2>
  * 同一套不变式，逐条对齐：
  * <ol>
- *   <li><b>先记账再写</b>（{@code putIfAbsent}）：<b>绝不</b>把"上次被我们写成 AIR"的格子记成 AIR
+ *   <li><b>先记账再写</b>（只记录非空气状态）：<b>绝不</b>把"上次被我们写成 AIR"的格子记成 AIR
  *       （那是旧实现的死亡路径：一旦记错就永远救不回来）；</li>
  *   <li><b>恢复要去抖</b>：{@code isFormed()} 会抖（部件区块卸载 ⇒ 每 4 tick 异步重查），
  *       连续未成型 {@link HostFxHidePolicy#RESTORE_DEBOUNCE_TICKS} tick（2 秒）才真的写回；</li>
- *   <li><b>台账与维度同生同死</b>：换维度整表清空（<b>清之前先按台账写回</b>，见
- *       {@link #clearAll(Level)}）；</li>
+ *   <li>台账只属于创建它的客户端世界。卸载丢弃旧记录，禁止写入下一次连接。</li>
  *   <li><b>每帧 O(1)</b>：已藏且扫全 ⇒ 直接短路，不重复遍历（只在"首次/未扫全"时扫一遍）。</li>
  * </ol>
  *
@@ -43,8 +45,7 @@ import java.util.Set;
  *       {@link HostFxHidePolicy#STALE_HEARTBEAT_MS} 没心跳 ⇒ <b>立刻按台账写回 + WARN</b>；</li>
  *   <li><b>不依赖 BER</b>：{@code reconcile} 由 {@link HostFxHideTicker}（client tick）驱动，
  *       <b>哪怕控制器的方块实体已经不存在、区块已卸载、玩家走远</b>，台账也一定会被处理掉；</li>
- *   <li><b>换维度先还原</b>：{@link #clearAll(Level)} 现在会先把旧维度里的格子写回，
- *       再丢表；{@link #restoreAll(Level, String)} 是"全还"的显式入口（退出世界用）。</li>
+ *   <li>只在原世界仍有效时通过 {@link #restoreAll(Level, String)} 显式还原。</li>
  * </ol>
  * 判定规则本体在 {@link HostFxHidePolicy}（纯逻辑、可离线跑真值表）。
  *
@@ -59,7 +60,44 @@ public final class HostFxHide {
     public static final int RESTORE_DEBOUNCE_TICKS = HostFxHidePolicy.RESTORE_DEBOUNCE_TICKS;
 
     /** 主机位置 → (被藏的格子 → 写 AIR 之前的状态)。 */
-    private static final Map<Long, Map<Long, BlockState>> HIDDEN = new HashMap<>();
+    private static final Map<Long, Ledger<BlockState>> HIDDEN = new HashMap<>();
+
+    enum Scan { REUSE, RESCAN, ROTATED }
+
+    /** One controller orientation. The chunk index lets an unload forget only its own cells. */
+    static final class Ledger<S> {
+        private final Direction facing;
+        final Map<Long, S> cells = new HashMap<>();
+        private final Long2ObjectOpenHashMap<LongOpenHashSet> chunks = new Long2ObjectOpenHashMap<>();
+
+        Ledger(Direction facing) { this.facing = facing; }
+
+        Scan scan(Direction requested, boolean incomplete, Long lastScan, long now) {
+            if (facing != requested) return Scan.ROTATED;
+            return !incomplete && !cells.isEmpty() && lastScan != null && now - lastScan < RESCAN_INTERVAL_MS
+                    ? Scan.REUSE : Scan.RESCAN;
+        }
+
+        boolean record(BlockPos pos, S state) {
+            long key = pos.asLong();
+            var previous = cells.put(key, state);
+            if (previous == null) chunks.computeIfAbsent(ChunkPos.asLong(pos), k -> new LongOpenHashSet()).add(key);
+            return previous != state;
+        }
+
+        void unindex(BlockPos pos) {
+            long chunk = ChunkPos.asLong(pos);
+            var keys = chunks.get(chunk);
+            if (keys != null && keys.remove(pos.asLong()) && keys.isEmpty()) chunks.remove(chunk);
+        }
+
+        boolean discardChunk(long chunk) {
+            var keys = chunks.remove(chunk);
+            if (keys == null) return false;
+            for (long cell : keys) cells.remove(cell);
+            return true;
+        }
+    }
     /** 主机位置 → 本轮是否扫全（有未加载区块就置位，下帧重扫）。 */
     private static final Set<Long> INCOMPLETE = new HashSet<>();
     /** 主机位置 → 连续未成型的起点（毫秒墙钟，暂停时也走）。 */
@@ -70,8 +108,7 @@ public final class HostFxHide {
     private static final Map<Long, Long> LAST_FORMED_MS = new HashMap<>();
     /** 补扫间隔（毫秒）：1704 格 × 每 2 秒 ≈ 850 次 getBlockState/秒，可以忽略。 */
     public static final long RESCAN_INTERVAL_MS = 2000L;
-    /** 台账属于哪个维度（换维度整表清）。 */
-    private static Object ledgerDimension;
+    private static final HostFxLevelScope<Level> WORLD = new HostFxLevelScope<>(HostFxHide::releaseWorld);
 
     /** 上一秒对账的读数（日志/报告用）。 */
     private static int lastReconcileCells;
@@ -80,9 +117,7 @@ public final class HostFxHide {
 
     /**
      * 台账版本号：<b>只要台账内容真的变了就自增</b>（新格子被藏 / 恢复 / 换维度清表）。
-     *
-     * <p>{@link HostFxRingGroups} 用它判断"要不要重新烘焙"——"藏一份、烘一份"必须同一份，
-     * 这个版本号就是那份台账的变更通知，比"每帧比 map 内容"便宜得多。
+     * 缓冲按主机单独失效，此计数仅用于诊断。
      */
     private static long stamp = 1L;
 
@@ -100,7 +135,7 @@ public final class HostFxHide {
      * @return 没有台账 / 台账为空时返回 {@code null}
      */
     public static Map<Long, BlockState> ledger(BlockPos controllerPos) {
-        final Map<Long, BlockState> mine = HIDDEN.get(controllerPos.asLong());
+        final Map<Long, BlockState> mine = cellsOf(controllerPos.asLong());
         if (mine == null || mine.isEmpty()) {
             return null;
         }
@@ -110,8 +145,8 @@ public final class HostFxHide {
     /** 当前被藏起来的格子总数（给报告/调试用，只读）。 */
     public static int hiddenCount() {
         int n = 0;
-        for (Map<Long, BlockState> m : HIDDEN.values()) {
-            n += m.size();
+        for (var ledger : HIDDEN.values()) {
+            n += ledger.cells.size();
         }
         return n;
     }
@@ -146,30 +181,31 @@ public final class HostFxHide {
         LAST_FORMED_MS.put(controllerPos.asLong(), System.currentTimeMillis());
     }
 
-    /** 换维度 / 换 Level 时把维度标记对齐（不清表：清表走 {@link #clearAll(Level)}）。 */
-    private static void bindDimension(Level level) {
-        if (ledgerDimension != level.dimension()) {
-            // ⚠️ 走到这里说明"换维度"是<b>本方法</b>先发现的（渲染器那条路还没跑）。
-            //    此时我们手里没有<b>旧</b> Level 对象，写不回去 ⇒ 只能丢表 + 明确 WARN。
-            //    正常路径是 GuixuHostFxRenderer 先发现换 Level 并调 clearAll(oldLevel) 逐格写回。
-            int dropped = 0;
-            for (Map<Long, BlockState> m : HIDDEN.values()) {
-                dropped += m.size();
-            }
-            if (dropped > 0) {
-                GTDishanhaiMod.LOGGER.warn("[SHANHAI-HOSTFX] ledger_dimension_drop cells={} from={} to={} "
-                                + "（换维度先由 HostFxHide 发现：旧维度已拿不到，无法逐格写回；"
-                                + "正常情况下由渲染器的 clearAll(oldLevel) 先接手）",
-                        dropped, ledgerDimension, level.dimension());
-            }
-            HIDDEN.clear();
-            INCOMPLETE.clear();
-            UNFORMED_SINCE.clear();
-            LAST_SCAN_MS.clear();
-            LAST_FORMED_MS.clear();
-            ledgerDimension = level.dimension();
-            stamp++;
-        }
+    static void bindLevel(Level level) {
+        WORLD.bind(level);
+    }
+
+    static void unload(Level level) {
+        WORLD.unload(level);
+    }
+
+    static void forgetChunk(Level level, long chunk) {
+        if (!WORLD.owns(level)) return;
+        HIDDEN.forEach((host, ledger) -> {
+            if (!ledger.discardChunk(chunk)) return;
+            LAST_SCAN_MS.remove(host);
+            changed(host);
+        });
+    }
+
+    private static Map<Long, BlockState> cellsOf(long host) {
+        var ledger = HIDDEN.get(host);
+        return ledger == null ? null : ledger.cells;
+    }
+
+    private static void changed(long hostKey) {
+        stamp++;
+        HostFxRingGroups.invalidate(hostKey);
     }
 
     /**
@@ -181,22 +217,24 @@ public final class HostFxHide {
         if (level == null) {
             return;
         }
-        bindDimension(level);
+        bindLevel(level);
         final long hostKey = controllerPos.asLong();
+        final long nowMs = System.currentTimeMillis();
+        var ledger = HIDDEN.get(hostKey);
+        var scan = ledger == null ? Scan.RESCAN
+                : ledger.scan(facing, INCOMPLETE.contains(hostKey), LAST_SCAN_MS.get(hostKey), nowMs);
+        if (scan == Scan.ROTATED) {
+            restoreOne(level, hostKey, ledger.cells, "facing_changed");
+            ledger = null;
+        }
         noteFormed(controllerPos);                 // 心跳：走得到这里 = 结构是成型的
         UNFORMED_SINCE.remove(hostKey);            // 进入 hide 路径 = 撤销恢复去抖
 
-        final long nowMs = System.currentTimeMillis();
-        final Map<Long, BlockState> mine = HIDDEN.get(hostKey);
-        final Long lastScan = LAST_SCAN_MS.get(hostKey);
-        // 短路：已藏过、上一轮扫全、且距上次扫表不足 RESCAN_INTERVAL_MS ⇒ O(1) 返回。
-        // （补扫是为了兜住"区块重载后客户端又收到真方块" ⇒ 那几格会重新露出来，最多露 2 秒。）
-        if (mine != null && !mine.isEmpty() && !INCOMPLETE.contains(hostKey)
-                && lastScan != null && nowMs - lastScan < RESCAN_INTERVAL_MS) {
-            return;
+        if (scan == Scan.REUSE) return;
+        if (ledger == null) {
+            ledger = new Ledger<>(facing);
+            HIDDEN.put(hostKey, ledger);
         }
-        final Map<Long, BlockState> ledger = (mine != null) ? mine : new HashMap<>();
-        HIDDEN.put(hostKey, ledger);
         LAST_SCAN_MS.put(hostKey, nowMs);
 
         boolean scannedAll = true;
@@ -217,12 +255,11 @@ public final class HostFxHide {
             if (current.isAir()) {
                 continue;                    // 本来就空 / 已被我们写过（已在台账里）
             }
-            ledger.putIfAbsent(world.asLong(), current);
+            if (ledger.record(world, current)) changed = true;
             level.setBlock(world, Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
-            changed = true;
         }
         if (changed) {
-            stamp++;                         // 台账变了 ⇒ 烘焙器要重来（HostFxRingGroups 看这个）
+            changed(hostKey);
         }
         if (scannedAll) {
             INCOMPLETE.remove(hostKey);
@@ -238,11 +275,11 @@ public final class HostFxHide {
      * @param nowMs 墙钟毫秒（由调用方给，便于测试与"暂停也计时"）
      */
     public static void restore(Level level, BlockPos controllerPos, long nowMs) {
-        if (level == null) {
+        if (!WORLD.owns(level)) {
             return;
         }
         final long hostKey = controllerPos.asLong();
-        final Map<Long, BlockState> ledger = HIDDEN.get(hostKey);
+        final Map<Long, BlockState> ledger = cellsOf(hostKey);
         if (ledger == null || ledger.isEmpty()) {
             return;
         }
@@ -266,18 +303,21 @@ public final class HostFxHide {
      * @return 这一次对账还原了多少格
      */
     public static int reconcile(Level level, long nowMs) {
-        if (level == null || HIDDEN.isEmpty()) {
+        if (!WORLD.owns(level)) {
+            WORLD.bind(null);
+            return 0;
+        }
+        if (HIDDEN.isEmpty()) {
             lastReconcileCells = 0;
-            lastReconcileWhy = HIDDEN.isEmpty() ? "ledger_empty" : "no_level";
+            lastReconcileWhy = "ledger_empty";
             lastReconcileMs = nowMs;
             return 0;
         }
-        bindDimension(level);
         int restoredCells = 0;
         for (Long hostKey : new ArrayList<>(HIDDEN.keySet())) {
-            final Map<Long, BlockState> ledger = HIDDEN.get(hostKey);
+            final Map<Long, BlockState> ledger = cellsOf(hostKey);
             if (ledger == null || ledger.isEmpty()) {
-                HIDDEN.remove(hostKey);
+                discardAnnihilatedHost(BlockPos.of(hostKey));
                 continue;
             }
             final Long lastFormed = LAST_FORMED_MS.get(hostKey);
@@ -287,7 +327,7 @@ public final class HostFxHide {
             if (!HostFxHidePolicy.needsRestore(true, lastFormed, unformedSince, nowMs)) {
                 // 逐格对账（用户明确要求"当前是否仍是我们藏的那个状态"）：
                 // 已经不是空气 ⇒ 别人动过 ⇒ 从台账摘掉，还原时不再覆盖它。
-                dropTouched(level, ledger);
+                if (dropTouched(level, HIDDEN.get(hostKey)) > 0) changed(hostKey);
                 continue;
             }
             restoredCells += restoreOne(level, hostKey, ledger,
@@ -302,9 +342,9 @@ public final class HostFxHide {
      *
      * @return 摘掉了多少格
      */
-    private static int dropTouched(Level level, Map<Long, BlockState> ledger) {
+    private static int dropTouched(Level level, Ledger<BlockState> ledger) {
         int dropped = 0;
-        final java.util.Iterator<Map.Entry<Long, BlockState>> it = ledger.entrySet().iterator();
+        final java.util.Iterator<Map.Entry<Long, BlockState>> it = ledger.cells.entrySet().iterator();
         while (it.hasNext()) {
             final Map.Entry<Long, BlockState> e = it.next();
             final BlockPos pos = BlockPos.of(e.getKey());
@@ -313,20 +353,18 @@ public final class HostFxHide {
             }
             if (!HostFxHidePolicy.keepInLedger(level.getBlockState(pos).isAir())) {
                 it.remove();
+                ledger.unindex(pos);
                 dropped++;
             }
-        }
-        if (dropped > 0) {
-            stamp++;
         }
         return dropped;
     }
 
     /** 山海：停用藏塊時立即還原，不能讓成型心跳持續阻止去抖還原。 */
     public static void restoreImmediately(Level level, BlockPos controllerPos) {
-        if (level == null) return;
+        if (!WORLD.owns(level)) return;
         long key = controllerPos.asLong();
-        Map<Long, BlockState> ledger = HIDDEN.get(key);
+        Map<Long, BlockState> ledger = cellsOf(key);
         if (ledger != null && !ledger.isEmpty()) {
             restoreOne(level, key, ledger, "hiding_disabled");
         }
@@ -334,6 +372,7 @@ public final class HostFxHide {
 
     /** 真还原：逐格写回 + 清台账 + 一行 WARN。 */
     private static int restoreOne(Level level, long hostKey, Map<Long, BlockState> ledger, String why) {
+        if (!WORLD.owns(level)) return 0;
         int written = 0;
         int skipped = 0;
         int touched = 0;
@@ -356,7 +395,7 @@ public final class HostFxHide {
         UNFORMED_SINCE.remove(hostKey);
         LAST_SCAN_MS.remove(hostKey);
         LAST_FORMED_MS.remove(hostKey);
-        stamp++;
+        changed(hostKey);
         lastReconcileCells = 0;
         GTDishanhaiMod.LOGGER.warn("[SHANHAI-HOSTFX] restore host={} cells={} written={} notLoaded={} touched={} "
                         + "why={} （按台账写回原方块）",
@@ -364,22 +403,21 @@ public final class HostFxHide {
         return written;
     }
 
-    /** 换维度 / 离开世界：<b>先把格子还回去</b>，再整表丢弃。 */
+    /** Only a still-live owner may request write-back. Unloading a world only drops its ledger. */
     public static void clearAll(Level level) {
-        if (level != null) {
-            for (Long hostKey : new ArrayList<>(HIDDEN.keySet())) {
-                final Map<Long, BlockState> ledger = HIDDEN.get(hostKey);
-                if (ledger != null && !ledger.isEmpty()) {
-                    restoreOne(level, hostKey, ledger, "level_change");
-                }
-            }
-        }
+        if (level != null && !WORLD.owns(level)) return;
+        if (level != null) restoreAll(level, "level_change");
+        WORLD.bind(null);
+    }
+
+    private static void releaseWorld() {
         HIDDEN.clear();
         INCOMPLETE.clear();
         UNFORMED_SINCE.clear();
         LAST_SCAN_MS.clear();
         LAST_FORMED_MS.clear();
-        ledgerDimension = null;
+        HostFxRingGroups.clear();
+        GuixuHostFxRenderer.releaseWorldResources();
         stamp++;
     }
 
@@ -390,12 +428,12 @@ public final class HostFxHide {
 
     /** 退出世界前显式全还（一道保险；正常路径由 {@link #reconcile} 兜住）。 */
     public static int restoreAll(Level level, String why) {
-        if (level == null) {
+        if (!WORLD.owns(level)) {
             return 0;
         }
         int n = 0;
         for (Long hostKey : new ArrayList<>(HIDDEN.keySet())) {
-            final Map<Long, BlockState> ledger = HIDDEN.get(hostKey);
+            final Map<Long, BlockState> ledger = cellsOf(hostKey);
             if (ledger != null && !ledger.isEmpty()) {
                 n += restoreOne(level, hostKey, ledger, why);
             }
@@ -405,16 +443,13 @@ public final class HostFxHide {
 
     /** 主机被移除/换维度时立刻按台账写回（不等去抖、不等心跳）。 */
     public static void restoreNow(Level level, BlockPos controllerPos) {
-        if (level == null || controllerPos == null) {
+        if (!WORLD.owns(level) || controllerPos == null) {
             return;
         }
         final long hostKey = controllerPos.asLong();
-        final Map<Long, BlockState> ledger = HIDDEN.get(hostKey);
+        final Map<Long, BlockState> ledger = cellsOf(hostKey);
         if (ledger == null || ledger.isEmpty()) {
-            HIDDEN.remove(hostKey);
-            INCOMPLETE.remove(hostKey);
-            UNFORMED_SINCE.remove(hostKey);
-            LAST_FORMED_MS.remove(hostKey);
+            discardAnnihilatedHost(controllerPos);
             return;
         }
         restoreOne(level, hostKey, ledger, "restore_now");
@@ -422,7 +457,7 @@ public final class HostFxHide {
 
     public static void discardAnnihilatedHost(BlockPos controllerPos) {
         long key = controllerPos.asLong();
-        if (HIDDEN.remove(key) != null) stamp++;
+        if (HIDDEN.remove(key) != null) changed(key);
         INCOMPLETE.remove(key);
         UNFORMED_SINCE.remove(key);
         LAST_SCAN_MS.remove(key);
