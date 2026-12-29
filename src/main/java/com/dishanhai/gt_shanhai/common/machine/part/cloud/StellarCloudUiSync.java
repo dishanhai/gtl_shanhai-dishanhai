@@ -1,9 +1,11 @@
 package com.dishanhai.gt_shanhai.common.machine.part.cloud;
 
+import com.dishanhai.gt_shanhai.network.StellarCloudTerminalNetwork;
 import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.misc.ItemStackTransfer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -73,6 +75,7 @@ public final class StellarCloudUiSync {
     }
 
     public static final class Library extends Channel<LibraryState> implements LibraryActions {
+        private static final int SEARCH_NAMES = 73, SEARCH_ANSWER = 8;
         private final StellarCloudLibraryMachine.Session session;
         private final Player actor;
         private final ItemStackTransfer inbox;
@@ -87,6 +90,19 @@ public final class StellarCloudUiSync {
         @Override void accept(ActionResult result) { controller.acceptResult(result); }
         @Override void tick() { controller.tick(); }
         @Override public void changeSearch(String value) { writeClientAction(1, buffer -> buffer.writeUtf(value, 80)); }
+        @Override public void detectAndSendChanges() {
+            super.detectAndSendChanges();
+            var batch = session.searchBatch();
+            if (batch != null) writeUpdateInfo(SEARCH_NAMES, buffer -> StellarCloudSearch.writeBatch(buffer, batch));
+        }
+        @Override public void readUpdateInfo(int id, FriendlyByteBuf buffer) {
+            if (id != SEARCH_NAMES) {
+                super.readUpdateInfo(id, buffer);
+                return;
+            }
+            var answer = StellarCloudSearch.match(StellarCloudSearch.readBatch(buffer));
+            writeClientAction(SEARCH_ANSWER, out -> StellarCloudSearch.writeAnswer(out, answer));
+        }
         @Override public void selectType(String value) { writeClientAction(2, buffer -> buffer.writeUtf(value)); }
         @Override public void previousPage() { writeClientAction(3, buffer -> {}); }
         @Override public void nextPage() { writeClientAction(4, buffer -> {}); }
@@ -112,7 +128,12 @@ public final class StellarCloudUiSync {
         }
         @Override public void handleClientAction(int id, FriendlyByteBuf buffer) {
             switch (id) {
-                case 1 -> session.changeSearch(buffer.readUtf(80));
+                case 1 -> session.changeSearch(buffer.readUtf(80), actor instanceof ServerPlayer server
+                        && StellarCloudTerminalNetwork.supported(server.connection.connection));
+                case SEARCH_ANSWER -> {
+                    if (buffer.readableBytes() == 2 * Long.BYTES && buffer.getLong(buffer.readerIndex()) > 0)
+                        session.searchAnswer(StellarCloudSearch.readAnswer(buffer));
+                }
                 case 2 -> session.selectType(buffer.readUtf());
                 case 3 -> session.previousPage();
                 case 4 -> session.nextPage();

@@ -45,6 +45,7 @@
     "CraftingStatusMenuAccessor"
   ],
   "client": [
+    "PatternAccessCloudScreenMixin",
     "JEISelectedRecipeContextMixin",
     "Ae2JeiEncodingTooltipMixin",
     "CraftingCPUScreenCancelButtonMixin",

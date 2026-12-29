@@ -217,7 +217,7 @@ final class StellarCloudLibraryUi {
         // 最後加入，展開時在樣板槽之上接收點擊。
         selector.setHoverTooltips(tr("ui.type_hint"));
         root.addWidget(selector);
-        return new ModularUI(WIDTH, HEIGHT, machine, player).widget(root);
+        return new ModularUI(WIDTH, HEIGHT, session.holder, player).widget(root);
     }
 
     /** 山海：文字與控件測試共用同一個實際可見回饋選擇接點。 */
