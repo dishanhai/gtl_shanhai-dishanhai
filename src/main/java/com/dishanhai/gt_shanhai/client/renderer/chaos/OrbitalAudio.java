@@ -169,10 +169,10 @@ public final class OrbitalAudio {
                     int mask = switch (band) {
                         case CORE -> site.certifiedBefore() ? -1 : 0;
                         case FIELD -> site.formed() && site.stage() >= 2 ? site.extractorMask() : 0;
-                        case EXTRACTION -> site.energized() && site.stage() >= 3 ? site.extractorMask() : 0;
-                        case NODE -> site.energized() && site.stage() >= 4 ? site.nodeMask() : 0;
-                        case COMPUTE -> site.computing() ? site.clusterMask() : 0;
-                        case MATTER -> site.energized() && site.materialWorking() ? site.captureWorkingMask() : 0;
+                        case EXTRACTION -> site.stage() >= 3 ? site.extractorWorkingMask() : 0;
+                        case NODE -> !site.rift() && site.energized() ? site.dysonNodeMask() & site.nodeMask() : 0;
+                        case COMPUTE -> site.hasRecentWork(tick) ? site.clusterWorkingMask() : 0;
+                        case MATTER -> site.hasRecentWork(tick) && site.materialWorking() ? site.captureWorkingMask() : 0;
                         default -> 0;
                     };
                     if (mask == 0) continue;

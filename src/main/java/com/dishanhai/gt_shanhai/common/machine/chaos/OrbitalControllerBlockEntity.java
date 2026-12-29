@@ -1,7 +1,7 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.common.machine.chaos;
 
-import com.dishanhai.gt_shanhai.GTDishanhaiMod;
+import com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalMaterialPlayback;
 import com.gregtechceu.gtceu.api.blockentity.MetaMachineBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -13,21 +13,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
     private static final java.util.Set<OrbitalControllerBlockEntity> VISIBLE =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
-    private static final Map<ResourceLocation, List<VisualState>> DIMENSION_VISUALS = new HashMap<>();
 
     private CompoundTag telemetry = new CompoundTag();
     private VisualState visual;
@@ -38,7 +30,25 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                               int captureWorkingMask, int ringMask, int throughput, boolean energized,
                               boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
                               OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
-                              int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick, OrbitalOrientation orientation) {
+                              int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick, OrbitalOrientation orientation,
+                              int extractorWorkingMask, int clusterWorkingMask) {
+        public VisualState {
+            extractorWorkingMask = formed && extracted > 0 ? extractorWorkingMask & extractorMask & 63 : 0;
+            clusterWorkingMask = formed && energized && computing ? clusterWorkingMask & clusterMask : 0;
+        }
+
+        public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
+                           int extracted, int pending, long stateSince, long stageSince, long startupSince,
+                           int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
+                           int captureWorkingMask, int ringMask, int throughput, boolean energized,
+                           boolean computing, boolean materialWorking, boolean certifiedBefore, BlockPos faultPos,
+                           OrbitalDrives drives, int dysonActive, long completed, int branchesProcessed,
+                           int captureQueuedMask, boolean rift, boolean sealedHall, long workSampleTick, OrbitalOrientation orientation) {
+            this(origin, seed, state, formed, stage, load, extracted, pending, stateSince, stageSince, startupSince,
+                    extractorMask, nodeMask, shellMask, clusterMask, captureMask, captureWorkingMask, ringMask, throughput,
+                    energized, computing, materialWorking, certifiedBefore, faultPos, drives, dysonActive, completed,
+                    branchesProcessed, captureQueuedMask, rift, sealedHall, workSampleTick, orientation, extractorMask, clusterMask);
+        }
         public VisualState(BlockPos origin, long seed, String state, boolean formed, int stage, int load,
                            int extracted, int pending, long stateSince, long stageSince, long startupSince,
                            int extractorMask, int nodeMask, int shellMask, int clusterMask, int captureMask,
@@ -153,7 +163,9 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
                     tag.getInt("dysonActive") & OrbitalDysonNetwork.SHELL_MASK, tag.getLong("completed"),
                     tag.getInt("branchesProcessed"), tag.getInt("captureQueuedMask"), OrbitalTerminalTopology.isRift(tag),
                     OrbitalTerminalTopology.isSealed(tag),tag.contains("workSampleTick",Tag.TAG_LONG) ? tag.getLong("workSampleTick") : -1L,
-                    OrbitalTerminalTopology.isRift(tag) ? OrbitalOrientation.read(tag) : OrbitalOrientation.NORTH);
+                    OrbitalTerminalTopology.isRift(tag) ? OrbitalOrientation.read(tag) : OrbitalOrientation.NORTH,
+                    tag.getInt("extractorWorkingMask"),
+                    tag.getInt("branchesProcessed") > 0 ? tag.getInt("clusterWorkingMask") : 0);
         }
     }
 
@@ -191,27 +203,11 @@ public final class OrbitalControllerBlockEntity extends MetaMachineBlockEntity {
 
     public static void acceptVisuals(ResourceLocation dimension, List<CompoundTag> snapshots) {
         var visuals = snapshots.stream().filter(tag -> tag.contains("origin")).map(VisualState::read).toList();
-        DIMENSION_VISUALS.put(dimension, visuals);
-        com.dishanhai.gt_shanhai.client.renderer.chaos.OrbitalMaterialPlayback.acceptVisuals(dimension, visuals);
+        OrbitalMaterialPlayback.acceptVisuals(dimension, visuals);
     }
 
     public static Collection<VisualState> visibleIn(Level level) {
-        return DIMENSION_VISUALS.getOrDefault(level.dimension().location(), List.of());
-    }
-
-    @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
-    public static final class ClientVisualLifetime {
-        @SubscribeEvent
-        public static void unload(LevelEvent.Unload event) {
-            if (event.getLevel() instanceof Level level && level.isClientSide) {
-                DIMENSION_VISUALS.remove(level.dimension().location());
-            }
-        }
-
-        @SubscribeEvent
-        public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-            DIMENSION_VISUALS.clear();
-        }
+        return OrbitalMaterialPlayback.visibleIn(level);
     }
 
     public static OrbitalControllerBlockEntity findVisible(Level level, BlockPos pos) {

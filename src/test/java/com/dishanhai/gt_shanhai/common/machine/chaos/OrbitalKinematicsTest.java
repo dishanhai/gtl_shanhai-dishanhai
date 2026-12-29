@@ -69,6 +69,12 @@ class OrbitalKinematicsTest {
         site.advance(760, true, false, false, 12, 123, 6, 12, 1);
         assertEquals(PROTECTION, site.getDrives().at(7).sample(760).getState());
         assertEquals(BRAKING, site.getDrives().at(7).sample(840).getState());
+        // The expansion shaft stops after 75 × 1.36 ticks. Its latch then takes another 12 ticks.
+        var stopped = site.getDrives().at(7).sample(862);
+        assertEquals(0, stopped.getSpeed(), 1e-12);
+        assertEquals(BRAKING, stopped.getState());
+        assertEquals(BRAKING, site.getDrives().at(7).sample(873).getState());
+        assertEquals(LOCKED, site.getDrives().at(7).sample(874).getState());
         assertEquals(LOCKED, site.getDrives().at(7).sample(875).getState());
     }
 

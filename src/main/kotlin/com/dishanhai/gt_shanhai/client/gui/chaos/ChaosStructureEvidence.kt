@@ -37,6 +37,7 @@ internal object ChaosStructureEvidence {
         val bit = 1 shl part.bit()
         if (available.toInt() and bit==0) return State.NOT_RETAINED
         val active = OrbitalTerminalTopology.activeMask(part,live.data)
-        return if (active>=0 && active and bit!=0) State.RECORDED else State.RETAINED
+        // Cluster 31 occupies the sign bit. All 32 bits set is a valid full-load receipt.
+        return if ((active>=0 || part.group()=="cluster") && active and bit!=0) State.RECORDED else State.RETAINED
     }
 }

@@ -28,8 +28,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT)
 public final class OrbitalMaterialPlayback {
+    private static final Map<ResourceLocation, List<VisualState>> VISUALS = new HashMap<>();
     private static final Map<ResourceLocation, Set<BlockPos>> ORIGINS = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, Map<BlockPos, Site>> RIFTS = new ConcurrentHashMap<>();
+    private static final OrbitalRenderer.WorldResources<Level> WORLD = new OrbitalRenderer.WorldResources<>(level -> {
+        var key = level.dimension().location();
+        VISUALS.remove(key);
+        ORIGINS.remove(key);
+        RIFTS.remove(key);
+    });
 
     private record Site(OrbitalOrientation facing, boolean rift, boolean sealed) {
         static final Site LEGACY = new Site(OrbitalOrientation.NORTH, false, false);
@@ -62,11 +69,17 @@ public final class OrbitalMaterialPlayback {
     }
 
     public static void acceptVisuals(ResourceLocation dimension, List<VisualState> visuals) {
+        if (visuals.isEmpty()) VISUALS.remove(dimension);
+        else VISUALS.put(dimension, List.copyOf(visuals));
         var sites = new HashMap<BlockPos, Site>();
         for (var view : visuals) {
             if (view.rift()) sites.put(view.origin(), new Site(view.orientation(), true, view.sealedHall()));
         }
         updateLayouts(dimension, sites);
+    }
+
+    public static List<VisualState> visibleIn(Level level) {
+        return WORLD.owns(level) ? VISUALS.getOrDefault(level.dimension().location(), List.of()) : List.of();
     }
 
     private static void updateLayouts(ResourceLocation dimension, Map<BlockPos, Site> rift) {
@@ -88,12 +101,18 @@ public final class OrbitalMaterialPlayback {
     // Also refresh an already announced site when a dimension is loaded after its packet.
     @SubscribeEvent
     public static void load(LevelEvent.Load event) {
-        if (!(event.getLevel() instanceof Level level) || !level.isClientSide) return;
+        if (!(event.getLevel() instanceof net.minecraft.client.multiplayer.ClientLevel level)) return;
+        WORLD.enter(level);
         var dimension = level.dimension().location();
         var rift = RIFTS.getOrDefault(dimension, Map.of());
         for (var origin : ORIGINS.getOrDefault(dimension, Set.of())) {
             refresh(Minecraft.getInstance(), level, origin, rift.getOrDefault(origin, Site.LEGACY));
         }
+    }
+
+    @SubscribeEvent
+    public static void unload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof net.minecraft.client.multiplayer.ClientLevel level) WORLD.unload(level);
     }
 
     private static void refresh(Minecraft game, Level level, BlockPos origin, Site site) {
@@ -127,6 +146,8 @@ public final class OrbitalMaterialPlayback {
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        WORLD.enter(null);
+        VISUALS.clear();
         ORIGINS.clear();
         RIFTS.clear();
     }

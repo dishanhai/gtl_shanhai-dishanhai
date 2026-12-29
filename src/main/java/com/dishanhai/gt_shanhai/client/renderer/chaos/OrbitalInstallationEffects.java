@@ -77,8 +77,8 @@ final class OrbitalInstallationEffects {
         }
     }
 
-    record Reply(double strength, double feedback) {
-        static final Reply NONE = new Reply(0, 0);
+    record Reply(double strength, double feedback, int clusters) {
+        static final Reply NONE = new Reply(0, 0, 0);
     }
 
     /** Remembers at most the latest observed completion; older notices never accumulate. */
@@ -91,6 +91,7 @@ final class OrbitalInstallationEffects {
         private double workStarted = Double.NEGATIVE_INFINITY;
         private long stateSince = Long.MIN_VALUE;
         private double started = Double.NEGATIVE_INFINITY;
+        private int settledClusters;
         private double lastAccent = Double.NEGATIVE_INFINITY;
         private boolean accent;
         private boolean reduced;
@@ -115,6 +116,7 @@ final class OrbitalInstallationEffects {
                     && OrbitalReceiptEdge.isSingleStep(completed, count, interval, lastWork, receipt.workSampleTick(),
                     worldTick, receipt.throughput())) {
                 started = now;
+                settledClusters = receipt.clusterWorkingMask();
                 accent = !reduced && now - lastAccent >= ACCENT_INTERVAL;
                 if (accent) lastAccent = now;
             }
@@ -124,18 +126,18 @@ final class OrbitalInstallationEffects {
         }
 
         Reply at(double now) {
-            return envelope(now - started, reduced, accent);
+            return envelope(now - started, reduced, accent, settledClusters);
         }
 
         double workAge(double now) { return now - workStarted; }
 
-        private static Reply envelope(double age, boolean reduced, boolean accent) {
+        private static Reply envelope(double age, boolean reduced, boolean accent, int clusters) {
             if (age < 0 || age >= DURATION) return Reply.NONE;
-            if (reduced) return new Reply(.28, 0);
+            if (reduced) return new Reply(.28, 0, clusters);
             double strength = (.26 + .74 * Math.min(age / .12, 1)) * (1 - Math.max(0, (age - .4) / .4));
             // Peak when the two strokes meet, keeping the transport response immediate.
             double echo = Math.max(0, age < .5 ? (age - .38) / .12 : (.74 - age) / .24);
-            return new Reply(strength, accent ? echo * echo * (3 - 2 * echo) : 0);
+            return new Reply(strength, accent ? echo * echo * (3 - 2 * echo) : 0, clusters);
         }
     }
 
@@ -170,12 +172,14 @@ final class OrbitalInstallationEffects {
                     return new Transport(0, 0, 0, 0, 0, 0, 0, heartbeat);
                 }
             }
-            if (receipt.load() < 0 || receipt.clusterMask() == 0) return STOPPED;
+            // A completion can outlive its sample. Route the return only through its original clusters.
+            int working = reply > 0 ? output.clusters() & receipt.clusterMask() : receipt.clusterWorkingMask();
+            if (receipt.load() < 0 || working == 0) return STOPPED;
             float load = Math.clamp(receipt.load() / 100f, 0, 1);
             int maximum = detail <= 1 ? 4 : detail == 2 ? 2 : 1;
             int count = Math.max(reply > 0 ? 1 : 0, (int) Math.ceil(maximum * load));
             int turn = (int) (receipt.seed() + (long) Math.floor(clock)) & 31;
-            int candidates = Integer.rotateRight(receipt.clusterMask(), turn);
+            int candidates = Integer.rotateRight(working, turn);
             int selected = 0;
             for (int i = 0; i < count && candidates != 0; i++) {
                 int bit = Integer.lowestOneBit(candidates);
@@ -256,7 +260,8 @@ final class OrbitalInstallationEffects {
         double clock = time / Transport.CYCLE_SECONDS;
         double age = time == 0 ? 0 : cycle(clock) * Transport.CYCLE_SECONDS - 5;
         var reply = simulated.throughput() > 0
-                ? CompletionPlayback.envelope(age, time == 0, (long) Math.floor(clock) % 3 == 2) : Reply.NONE;
+                ? CompletionPlayback.envelope(age, time == 0, (long) Math.floor(clock) % 3 == 2,
+                        simulated.clusterWorkingMask()) : Reply.NONE;
         draw(pose, shader, site, camera, simulated, time, passes, reply, budget);
     }
 
@@ -285,10 +290,10 @@ final class OrbitalInstallationEffects {
                 batch("Confinement", () -> confinement(topology, camera, receipt, time, strength));
             }
             float power = state.get(ENERGY);
-            if (power > .015f && receipt.energized() && receipt.extracted() > 0) {
+            if (power > .015f && receipt.extractorWorkingMask() != 0) {
                 if (passes.contains(Pass.EXTRACTION)) batch("EnergyExtraction", () -> extraction(topology, camera, receipt, time, power));
                 if (passes.contains(Pass.ENERGY_DUCT)) batch("EnergyNetwork", () -> ducts(DuctPaths.ENERGY, camera,
-                        receipt.extractorMask(), time, ENERGY_COLOR, power, 4.5f));
+                        receipt.extractorWorkingMask(), time, ENERGY_COLOR, power, 4.5f));
             }
             if (!receipt.rift() && receipt.dysonActive() != 0 && passes.contains(Pass.DYSON_TRANSFER)) {
                 batch("DysonTransfer", () -> dysonTransfer(camera, receipt.dysonActive(), time));
@@ -413,7 +418,7 @@ final class OrbitalInstallationEffects {
         int detail = view.detail(core.bounds(), 420, core.aperture());
         if (detail > 4) return;
         for (Path path : topology.paths(ENERGY_EXTRACTION_PORT)) {
-            if (!enabled(receipt.extractorMask(), path.index())) continue;
+            if (!enabled(receipt.extractorWorkingMask(), path.index())) continue;
             Vec3 normal = path.normal();
             Vec3 u = (Math.abs(normal.y) > .9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).cross(normal);
             Vec3 v = normal.cross(u);

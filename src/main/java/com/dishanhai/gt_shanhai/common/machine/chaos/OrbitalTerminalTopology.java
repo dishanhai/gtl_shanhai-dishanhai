@@ -29,6 +29,10 @@ public final class OrbitalTerminalTopology {
     public static List<Route> routes(){return Routes.LINKS;}
     public static int activeMask(Part part,net.minecraft.nbt.CompoundTag data){
         return switch(part.group()){
+            case "extractor" -> data.contains("extractorWorkingMask", net.minecraft.nbt.Tag.TAG_INT)
+                    ? data.getInt("extractorWorkingMask") : 0;
+            case "cluster" -> data.contains("clusterWorkingMask", net.minecraft.nbt.Tag.TAG_INT)
+                    ? data.getInt("clusterWorkingMask") : 0;
             case "shell"-> data.contains("dysonActive")?data.getInt("dysonActive"):-1;
             case "node"->data.contains("dysonActive")?OrbitalDysonNetwork.receivingNodes(data.getInt("dysonActive")):-1;
             case "capture","decomposer"->data.contains("captureWorkingMask")?data.getInt("captureWorkingMask"):-1;

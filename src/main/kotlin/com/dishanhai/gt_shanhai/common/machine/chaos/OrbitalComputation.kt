@@ -69,7 +69,19 @@ class OrbitalComputation {
     var branchesProcessed = 0
         private set
     val computing: Boolean get() = branchesProcessed > 0
-    val operational: Boolean get() = computing || state in STEADY
+    val operational: Boolean get() = energized && (computing || state in STEADY)
+    private val extractorDraw = IntArray(6)
+    private val clusterBranches = IntArray(32)
+    private var extractorWorkingMask = 0
+    private var clusterWorkingMask = 0
+
+    // Sample-local allocations. Never persist or reconstruct them from availability after a reload.
+    fun writeDispatch(tag: CompoundTag) {
+        tag.putInt("extractorWorkingMask", extractorWorkingMask)
+        tag.putInt("clusterWorkingMask", clusterWorkingMask)
+        tag.putIntArray("extractorDraw", extractorDraw.copyOf())
+        tag.putIntArray("clusterBranches", clusterBranches.copyOf())
+    }
     var captureWorkingMask = 0
         private set
     val captureQueuedMask: Int get() = samples.fold(0) { mask, port ->
@@ -90,7 +102,7 @@ class OrbitalComputation {
 
     fun toggle(gameTick: Long) {
         if (!enabled && completed == Long.MAX_VALUE) return
-        lastWindow = null
+        clearSample()
         enabled = !enabled
         step = 0
         stageTicks = 0
@@ -99,7 +111,6 @@ class OrbitalComputation {
         stageSince = -1L
         continuous = false
         if (!enabled) {
-            clearSample()
             shutdownUntil = gameTick + SHUTDOWN_TICKS
             setState(State.SHUTDOWN, gameTick)
         }
@@ -118,17 +129,44 @@ class OrbitalComputation {
     fun advance(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
                 connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int, certificationPending: Boolean = false,
                 dysonRoutes: Int? = null): Boolean = advanceSample(gameTick, formed, loaded, fault, matrices, seed,
-        connectedExtractors, perAxis, branchesPerWorker, certificationPending,
+        (1 shl connectedExtractors.coerceIn(0, 6)) - 1, -1, perAxis, branchesPerWorker, certificationPending,
         if (dysonRoutes == null) Supply.NO_SHELL_MODEL else Supply.LEGACY_SHELL, dysonRoutes ?: 0)
 
     /** The Rift uses the same extraction ledger and reserve, not the shell-less simulation overload. */
     fun advanceRift(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
                     connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int,
                     certificationPending: Boolean): Boolean = advanceSample(gameTick, formed, loaded, fault, matrices,
-        seed, connectedExtractors, perAxis, branchesPerWorker, certificationPending, Supply.RIFT_FIELD, 0)
+        seed, (1 shl connectedExtractors.coerceIn(0, 6)) - 1, -1, perAxis, branchesPerWorker, certificationPending,
+        Supply.RIFT_FIELD, 0)
+
+    /** Physical sites retain the actual anchor indices. A null route set denotes the Rift field. */
+    fun advanceInstalled(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
+                         extractorMask: Int, clusterMask: Int, perAxis: Int, branchesPerWorker: Int,
+                         certificationPending: Boolean, dysonRoutes: Int?): Boolean =
+        advanceSample(gameTick, formed, loaded, fault, matrices, seed, extractorMask and 63, clusterMask, perAxis,
+            branchesPerWorker, certificationPending, if (dysonRoutes == null) Supply.RIFT_FIELD else Supply.LEGACY_SHELL,
+            dysonRoutes ?: 0)
+
+    // Share the actual draw evenly. A buffered window may need fewer units than there are connected axes.
+    private fun draw(mask: Int, demand: Int, supply: Int): Int {
+        val amount = min(demand, supply)
+        if (amount == 0) return 0
+        val count = mask.countOneBits()
+        val share = amount / count
+        var remainder = amount % count
+        var ports = mask
+        while (ports != 0) {
+            val bit = ports.takeLowestOneBit()
+            val debit = share + if (remainder-- > 0) 1 else 0
+            extractorDraw[bit.countTrailingZeroBits()] = debit
+            if (debit > 0) extractorWorkingMask = extractorWorkingMask or bit
+            ports = ports xor bit
+        }
+        return amount
+    }
 
     private fun advanceSample(gameTick: Long, formed: Boolean, loaded: Boolean, fault: Boolean, matrices: Int, seed: Long,
-                              connectedExtractors: Int, perAxis: Int, branchesPerWorker: Int,
+                              extractorMask: Int, clusterMask: Int, perAxis: Int, branchesPerWorker: Int,
                               certificationPending: Boolean, supplyType: Supply, routes: Int): Boolean {
         if (gameTick <= lastTick) return false
         val elapsed = if (continuous && lastTick >= 0L) min(WINDOW_TICKS.toLong(), gameTick - lastTick).toInt() else 0
@@ -151,7 +189,7 @@ class OrbitalComputation {
             stageSince = -1L
             return false
         }
-        val supply = connectedExtractors * perAxis
+        val supply = extractorMask.countOneBits() * perAxis.coerceIn(0, 16)
         val fieldAvailable = !legacyShell || OrbitalDysonNetwork.receivingNodes(dysonRouteMask) == 0xff
         val fieldCost = if (legacyShell || riftField) OPERATING_FIELD_COST else 0
         if (!startupComplete) {
@@ -180,7 +218,7 @@ class OrbitalComputation {
                 if (step >= EXTRACTION_STAGE) {
                     val fieldOnline = step >= DYSON_STAGE
                     val budget = CONFINEMENT_COST + if (fieldOnline && fieldAvailable) fieldCost else 0
-                    extracted = min(supply, budget)
+                    extracted = draw(extractorMask, budget, supply)
                     energized = extracted >= budget && (!fieldOnline || fieldAvailable)
                     if (fieldOnline && energized) {
                         if (legacyShell) dysonActiveMask = dysonRouteMask
@@ -193,13 +231,13 @@ class OrbitalComputation {
         }
         startupSince = -1L
         if (stageSince < 0) stageSince = gameTick
-        val capacity = min(matrices, BRANCHES)
+        val capacity = if (clusterMask == 0) 0 else matrices.coerceIn(0, BRANCHES)
         val openingEnergy = energy
         val openingQueue = pending
         val openingCursor = cursor
-        val requested = min(min(capacity, pending * branchesPerWorker), BRANCHES - cursor)
+        val requested = min(min(capacity, pending * branchesPerWorker.coerceIn(0, 16)), BRANCHES - cursor)
         val target = CONFINEMENT_COST + if (fieldAvailable) fieldCost + requested else 0
-        extracted = min(supply, max(0, target - energy))
+        extracted = draw(extractorMask, max(0, target - energy), supply)
         energy += extracted
         energized = fieldAvailable && energy >= CONFINEMENT_COST + fieldCost
         val confinementSpent = min(energy, CONFINEMENT_COST)
@@ -215,7 +253,15 @@ class OrbitalComputation {
             val port = samples.first()
             val kernel = activeKernelVersion
             if (port >= 0) captureWorkingMask = 1 shl port
+            // Keep the branch ordinal stable across partial windows, including the sign bit of cluster 31.
+            var remaining = clusterMask
+            repeat(cursor % clusterMask.countOneBits()) { remaining = remaining and (remaining - 1) }
             repeat(work) { branch ->
+                if (remaining == 0) remaining = clusterMask
+                val cluster = remaining.takeLowestOneBit()
+                clusterBranches[cluster.countTrailingZeroBits()]++
+                clusterWorkingMask = clusterWorkingMask or cluster
+                remaining = remaining xor cluster
                 if (endsInWindow(seed, completed, cursor + branch, kernel)) paths++
             }
             cursor += work
@@ -239,7 +285,7 @@ class OrbitalComputation {
             openingEnergy, energy, openingQueue, pending, openingCursor, cursor)
         load = if (capacity == 0) 0 else work * 100 / capacity
         setState(when {
-            !energized || work < requested -> State.PROTECTED
+            !energized || work < requested || (openingQueue > 0 && work == 0) -> State.PROTECTED
             load == 100 -> State.LIMIT
             load >= 75 -> State.HIGH
             else -> State.STABLE
@@ -250,6 +296,10 @@ class OrbitalComputation {
     // These observations describe a single server sample, not the persisted ledger.
     private fun clearSample() {
         lastWindow = null
+        extractorDraw.fill(0)
+        clusterBranches.fill(0)
+        extractorWorkingMask = 0
+        clusterWorkingMask = 0
         dysonActiveMask = 0
         fieldSpent = 0
         throughput = 0
@@ -316,7 +366,8 @@ class OrbitalComputation {
         if (completed == Long.MAX_VALUE) enabled = false
         startupComplete = enabled && if (tag.contains("startupComplete")) tag.getBoolean("startupComplete") else initialized
         step = if (startupComplete) STARTUP.size else tag.getInt("startupStep").coerceIn(0, STARTUP.size)
-        stageTicks = tag.getInt("startupTicks").coerceIn(0, COMMISSIONING.max() - 1)
+        val durations = if (initialized) RESTART else COMMISSIONING
+        stageTicks = if (step == 0 || startupComplete) 0 else tag.getInt("startupTicks").coerceIn(0, durations[step - 1] - 1)
         val savedState = tag.getString("state")
         state = State.entries.firstOrNull { it.name == savedState } ?: State.UNFORMED
         stateSince = if (tag.contains("stateSince")) tag.getLong("stateSince") else -1L

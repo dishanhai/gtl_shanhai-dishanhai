@@ -123,11 +123,14 @@ final class OrbitalUniverse implements AutoCloseable {
     }
     private static final class TerminalJobs { static final TerminalSceneQueue QUEUE=new TerminalSceneQueue(Util.backgroundExecutor()); }
 
-    static void registerShaders(RegisterShadersEvent event) throws IOException {
+    static void resetShaders() {
         starShader = volumeShader = boundaryShader = galaxyShader = resolveShader = pocketShader = primordialShader = genesisShader = null;
         stellarSurface = compactBody = nebulaDetail = planetSurface = transientEvent = null;
         OrbitalHdr.shader(null);
         OrbitalCaptureVolume.shader(null);
+    }
+
+    static void registerShaders(RegisterShadersEvent event) throws IOException {
         register(event, "chaos_boundary", DefaultVertexFormat.POSITION, shader -> boundaryShader = shader);
         register(event, "chaos_pocket", DefaultVertexFormat.POSITION, shader -> pocketShader = shader);
         register(event, "chaos_primordial", DefaultVertexFormat.POSITION, shader -> primordialShader = shader);
@@ -715,8 +718,12 @@ final class OrbitalUniverse implements AutoCloseable {
             int upload = galaxyCount * 7 * 16
                     + pointCount * DefaultVertexFormat.POSITION_COLOR_TEX.getVertexSize();
             StarLifterProfile.draw(profile, 0, pointCount, upload);
-            pending = null;
+        } catch (RuntimeException | Error failure) {
+            // A later mesh may fail after stars has been set. Keep the prepared scene for a clean retry.
+            releaseUploaded();
+            throw failure;
         }
+        pending = null;
         return true;
     }
 
@@ -1064,6 +1071,7 @@ final class OrbitalUniverse implements AutoCloseable {
         var matter = companions ? fullMatter : primaryMatter;
         if (matter == activeMatter) return;
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.VolumeUpload", false)) {
+            activeMatter = null;
             int side = OrbitalCosmicScene.LAYERS, columns = OrbitalCosmicScene.COLUMNS;
             densityTexture = uploadAtlas(densityTexture, matter.density(), side, columns, GL_RGBA8, GL_RGBA, GL_LINEAR);
             nebulaTexture = uploadAtlas(nebulaTexture, matter.emission(), side, columns, GL_RGBA8, GL_RGBA, GL_LINEAR);
@@ -1075,11 +1083,12 @@ final class OrbitalUniverse implements AutoCloseable {
     }
 
     private static int uploadAtlas(int tex, byte[] data, int side, int columns, int format, int transfer, int filter) {
+        boolean allocate = tex == 0;
         var image = MemoryUtil.memAlloc(data.length);
         int width = side * columns, height = side * side / columns;
         try (var ignored = new TextureUnpack2D()) {
             image.put(data).flip();
-            if (tex == 0) {
+            if (allocate) {
                 tex = GlStateManager._genTexture();
                 texture(tex, filter);
                 glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, transfer, GL_UNSIGNED_BYTE, image);
@@ -1087,6 +1096,9 @@ final class OrbitalUniverse implements AutoCloseable {
                 RenderSystem.bindTexture(tex);
                 glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, transfer, GL_UNSIGNED_BYTE, image);
             }
+        } catch (RuntimeException | Error failure) {
+            if (allocate && tex != 0) GlStateManager._deleteTexture(tex);
+            throw failure;
         } finally {
             MemoryUtil.memFree(image);
         }
@@ -1094,7 +1106,7 @@ final class OrbitalUniverse implements AutoCloseable {
     }
 
     private static int uploadOrbits(OrbitalCosmicScene scene, OrbitalGalaxySelection selection) {
-        int tex = GlStateManager._genTexture();
+        int tex = 0;
         var frames = MemoryUtil.memAllocFloat(scene.galaxies.size() * 7 * 4);
         try (var ignored = new TextureUnpack2D()) {
             for (var galaxy : scene.galaxies) {
@@ -1129,8 +1141,12 @@ final class OrbitalUniverse implements AutoCloseable {
                         .put(galaxy.luminosity());
             }
             frames.flip();
+            tex = GlStateManager._genTexture();
             texture(tex, GL_NEAREST);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, scene.galaxies.size(), 7, 0, GL_RGBA, GL_FLOAT, frames);
+        } catch (RuntimeException | Error failure) {
+            if (tex != 0) GlStateManager._deleteTexture(tex);
+            throw failure;
         } finally {
             MemoryUtil.memFree(frames);
         }
@@ -1155,17 +1171,7 @@ final class OrbitalUniverse implements AutoCloseable {
         emit.accept(UPLOAD);
         var data = UPLOAD.end();
         int count = data.drawState().vertexCount();
-        var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        buffer.bind();
-        try {
-            buffer.upload(data);
-        } catch (RuntimeException failure) {
-            buffer.close();
-            throw failure;
-        } finally {
-            VertexBuffer.unbind();
-        }
-        return new Mesh(buffer, count);
+        return new Mesh(OrbitalMeshUpload.upload(data), count);
     }
 
     private record Mesh(VertexBuffer buffer, int count) implements AutoCloseable {
@@ -1183,6 +1189,10 @@ final class OrbitalUniverse implements AutoCloseable {
     public void close() {
         if (pending != null) pending.cancel(false);
         pending = null;
+        releaseUploaded();
+    }
+
+    private void releaseUploaded() {
         try (var profile = StarLifterProfile.begin("Chaos.Microcosm.ResourceRelease", false)) {
             if (stars != null) stars.mesh.close();
             if (web != null) web.mesh.close();
