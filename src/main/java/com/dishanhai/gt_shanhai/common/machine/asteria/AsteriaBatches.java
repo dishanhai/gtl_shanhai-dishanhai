@@ -9,9 +9,10 @@ import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
-import com.gregtechceu.gtceu.api.recipe.ingredient.IntProviderIngredient;
+import com.gregtechceu.gtceu.api.recipe.content.ContentModifier;
 import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import org.gtlcore.gtlcore.api.recipe.IAdvancedContentModifier;
 import org.gtlcore.gtlcore.api.recipe.IGTRecipe;
@@ -58,6 +59,17 @@ final class AsteriaBatches {
         return Math.max(0L, recipe.data.getLong(CWU));
     }
 
+    static boolean validPayment(GTRecipe recipe) {
+        var data = recipe.data;
+        long minimum = AsteriaSurvey.minimumCwu(recipe.id);
+        // Pre-parallel saves have neither field and predate the deep survey recipes.
+        if (!data.contains(LANES) && !data.contains(CWU)) return minimum == 0 && !AsteriaDelivery.hasPayment(data);
+        long price = data.getLong(CWU);
+        return data.contains(LANES, Tag.TAG_LONG) && data.getLong(LANES) > 0
+                && data.contains(CWU, Tag.TAG_LONG) && price >= minimum
+                && (price == 0 || price >= AsteriaParallel.FIRST_BOOST);
+    }
+
     static boolean powered(AsteriaMachine host, GTRecipe recipe) {
         long eut = energy(recipe);
         long lanes = lanes(recipe);
@@ -85,8 +97,13 @@ final class AsteriaBatches {
         recipe.data.remove(CWU);
         long eut = energy(recipe);
         long base = host.baseParallel();
+        var threads = NativeRecipeThreadRuntime.of(host.getRecipeLogic());
+        long reserved = threads != null && threads.isAdmitting() ? threads.reservedParallel() : 0L;
+        // Remaining CWU already excludes active payments. Unboosted lanes still share the same base.
+        long freeReserved = reserved == 0 ? 0 : threads.reservedParallel(paid -> cost(paid) == 0);
         long budget = Math.min(plan.cwu(), host.computationAvailable());
-        long capacity = budget < AsteriaSurvey.minimumCwu(recipe.id) ? 0 : AsteriaParallel.capacity(base, budget);
+        long capacity = budget < AsteriaSurvey.minimumCwu(recipe.id) ? 0
+                : AsteriaParallel.available(base, budget, reserved, freeReserved);
         String id = recipe.id.toString();
         if (!AsteriaProgress.powered(host.getMaxVoltage(), eut)) {
             host.quote(new Quote(id, capacity, 0, -1, -1, 0, "voltage"));
@@ -94,7 +111,6 @@ final class AsteriaBatches {
         }
         long power = eut == 0 ? Long.MAX_VALUE
                 : Math.max(host.getMaxVoltage(), EnergyHatchPower.totalSteadyPowerPerTick(host)) / eut;
-        var threads = NativeRecipeThreadRuntime.of(host.getRecipeLogic());
         if (eut > 0 && threads != null && threads.isAdmitting()) {
             power = Math.min(power, threads.remainingVoltage(host.getOverclockVoltage()) / eut);
         }
@@ -109,7 +125,7 @@ final class AsteriaBatches {
         long inputs = -1, outputs = -1;
         if (limit > 0) {
             // A direct lookup by id has not passed the native one-lane predicate yet.
-            if (!RecipeRunnerHelper.matchRecipeInputNocache(host, recipe.copy())) inputs = 0;
+            if (!RecipeRunnerHelper.matchRecipeInputNocache(host, AsteriaDelivery.copyForMining(recipe))) inputs = 0;
             else if (limit == 1) inputs = 1;
             else {
                 long upper = Math.max(1, Math.min(limit, IParallelLogic.getMaxParallel(host, recipe, limit)));
@@ -120,15 +136,15 @@ final class AsteriaBatches {
                 });
             }
             if (inputs > 0) {
-                outputs = RecipeRunnerHelper.matchRecipeOutput(host, recipe.copy())
-                        ? AsteriaParallel.fit(inputs, count -> RecipeRunnerHelper.matchRecipeOutput(host, scale(recipe, count)))
-                        : 0;
+                double multiplier = host.outputMultiplier();
+                outputs = fitOutputs(inputs, count -> RecipeRunnerHelper.matchRecipeOutput(host,
+                        outputPreview(recipe, count, multiplier)));
             }
             // Nameplate EU/t can exceed the energy actually available to the next paid tick.
             if (outputs > 0 && eut > 0 && recipe.tickInputs.size() == 1 && recipe.tickOutputs.isEmpty()) {
-                var candidate = outputs == 1 ? recipe.copy() : scale(recipe, outputs);
+                var candidate = outputs == 1 ? AsteriaDelivery.copyForMining(recipe) : scale(recipe, outputs);
                 if (!candidate.matchTickRecipe(host).isSuccess()) {
-                    power = outputs > 1 && recipe.copy().matchTickRecipe(host).isSuccess()
+                    power = outputs > 1 && AsteriaDelivery.copyForMining(recipe).matchTickRecipe(host).isSuccess()
                             ? AsteriaParallel.fit(outputs - 1, count -> scale(recipe, count).matchTickRecipe(host).isSuccess())
                             : 0;
                     limit = power;
@@ -142,7 +158,8 @@ final class AsteriaBatches {
         var batch = lanes == 1 ? recipe : scale(recipe, lanes);
         batch.data = recipe.data.copy();
         batch.data.putLong(LANES, lanes);
-        batch.data.putLong(CWU, Math.max(AsteriaSurvey.minimumCwu(recipe.id), AsteriaParallel.cost(base, lanes)));
+        batch.data.putLong(CWU, Math.max(AsteriaSurvey.minimumCwu(recipe.id),
+                AsteriaParallel.cost(base, lanes, reserved, freeReserved)));
         // A second, duration-based GTL batch expansion would overrun a finite order or deposit.
         if (plan.targeted() || survey != Long.MAX_VALUE) IGTRecipe.of(batch).setBatchProcessed(true);
         return batch;
@@ -169,6 +186,17 @@ final class AsteriaBatches {
         return new Quote(id, capacity, power, inputs, outputs, accepted ? fitted : 0, reason);
     }
 
+    static long fitOutputs(long inputs, java.util.function.LongPredicate accepts) {
+        return inputs > 0 && accepts.test(1) ? AsteriaParallel.fit(inputs, accepts) : 0;
+    }
+
+    /** Preview only. setupRecipe owns the real hub multiplication, including per-row rounding. */
+    static GTRecipe outputPreview(GTRecipe source, long lanes, double multiplier) {
+        var batch = lanes == 1 ? AsteriaDelivery.copyForMining(source) : scale(source, lanes);
+        return multiplier > 1
+                ? AsteriaDelivery.forOutputCheck(batch.copy(ContentModifier.multiplier(multiplier), false)) : batch;
+    }
+
     private static GTRecipe scale(GTRecipe source, long lanes) {
         var batch = source.copy(IAdvancedContentModifier.preciseMultiplier(lanes), false);
         RecipeExtensionCopier.copy(source, batch);
@@ -188,7 +216,7 @@ final class AsteriaBatches {
                     size = FluidRecipeCapability.CAP.of(entry.getContent()).getAmount();
                 } else if (group.getKey() == ItemRecipeCapability.CAP) {
                     var item = ItemRecipeCapability.CAP.of(entry.getContent());
-                    if (item instanceof IntProviderIngredient) return 1;
+                    if (AsteriaDelivery.randomCount(item) != null) return 1;
                     size = item instanceof LongIngredient wide ? wide.getActualAmount()
                             : item instanceof SizedIngredient sized ? sized.getAmount() : 1;
                 } else return 1;

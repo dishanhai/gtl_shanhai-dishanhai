@@ -11,6 +11,65 @@ import static com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaParallel.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AsteriaParallelTest {
+    @Test void concurrentBatchesShareTheFreeBaseEvenWithAnOversizedHub() {
+        assertEquals(4, available(4, 0, 0, 0));
+        assertEquals(2, available(4, 63, 2, 2));
+        assertEquals(0, available(4, 0, 8, 0));
+        assertEquals(0, cost(4, 2, 2, 2));
+        assertEquals(64, cost(4, 3, 2, 2));
+        assertEquals(64, cost(4, 4, 4, 4));
+        assertEquals(128, cost(4, 16, 4, 0));
+    }
+
+    @Test void aNewBoostIncludesFreeLanesAndNeverSubtractsPaidWithdrawalsTwice() {
+        assertEquals(0, cost(4, 4));
+        assertEquals(4, available(4, 64, 4, 4));
+        assertEquals(7, available(4, 95, 4, 4));
+        assertEquals(8, available(4, 96, 4, 4));
+        assertEquals(96, cost(4, 8, 4, 4));
+        // Another paid thread is already spending 64 of 160 CWU/t on eight lanes.
+        assertEquals(8, available(4, 96, 12, 4));
+        assertEquals(96, cost(4, 8, 12, 4));
+        // If the paid thread started first, the next batch cannot claim a second free base.
+        assertEquals(64, cost(4, 8));
+        assertEquals(0, available(4, 63, 8, 0));
+        assertEquals(8, available(4, 64, 8, 0));
+        assertEquals(64, cost(4, 4, 8, 0));
+        assertEquals(0, cost(4, 4, 0, 0));
+    }
+
+    @Test void concurrentQuotesStayWithinLongCapacityAndRemainingBudget() {
+        long max = Long.MAX_VALUE;
+        assertEquals(0, available(max, max, max, 0));
+        assertEquals(1, available(max, 64, max - 1, max - 1));
+        assertEquals(0, cost(max, 1, max - 1, max - 1));
+        assertEquals(64, cost(max, 1, max, max));
+        assertEquals(max - 32, available(32, max, 32, 32));
+        assertEquals(max, cost(32, max - 32, 32, 32));
+        assertEquals(0, available(1, 64, 4, 4)); // A base downgrade may leave old free lanes above capacity.
+        for (long base : new long[]{1, 3, 4, 16, 32, max / 2, max}) {
+            for (long budget : new long[]{0, 63, 64, 65, 96, max}) {
+                for (long reserved : new long[]{0, 1, base, max - 1, max}) {
+                    for (long free : new long[]{0, reserved / 2, reserved}) {
+                        long fit = available(base, budget, reserved, free);
+                        assertTrue(fit >= 0 && fit <= max - reserved);
+                        if (fit > 0) assertTrue(cost(base, fit, reserved, free) <= budget);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void outputFitIncludesTheMultipliedSingleLaneBeforeSearchingLargerBatches() {
+        long fit = AsteriaBatches.fitOutputs(2, n -> n * 48 * 2 <= 96 && n * 32 * 2 <= 64);
+        assertEquals(1, fit);
+        assertEquals(0, AsteriaBatches.fitOutputs(1, n -> n * 48 * 2 <= 95));
+        assertEquals(2, AsteriaBatches.fitOutputs(2, n -> n * 48 * 2 <= 192));
+        var fixed = new AsteriaPlan("", "fixed", 1, 2, 0, 0, "");
+        assertEquals(0, AsteriaBatches.evaluate("gold", fixed, 2, 2, 2, 2, 2, 2, fit).fit());
+        assertEquals(1, AsteriaBatches.evaluate("gold", AsteriaPlan.AUTO, 2, 2, 2, 2, 2, 2, fit).fit());
+    }
+
     @Test
     void onlyDeliveredBatchesUnlockTheNextNode() {
         long[] targets = {1, 4, 16, 64};

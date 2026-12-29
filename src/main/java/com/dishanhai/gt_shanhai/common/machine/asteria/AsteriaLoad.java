@@ -4,10 +4,12 @@ import com.dishanhai.gt_shanhai.common.machine.StellarLoad;
 
 /** Sum simultaneous native recipe threads, then retain the busiest paid tick in the sample window. */
 final class AsteriaLoad {
-    private long tick, lanes, received, peakLanes, peakReceived, delivered;
+    private long tick = Long.MIN_VALUE, lanes, received, peakLanes, peakReceived, delivered;
 
-    void paid(long now, long parallel, long cwu) {
-        if (tick != now) {
+    /** Threads contribute separately to load, but the rings move only once per world tick. */
+    boolean paid(long now, long parallel, long cwu) {
+        boolean first = tick != now;
+        if (first) {
             tick = now;
             lanes = received = 0;
         }
@@ -15,6 +17,7 @@ final class AsteriaLoad {
         received = AsteriaLedger.sum(received, cwu);
         peakLanes = Math.max(peakLanes, lanes);
         peakReceived = Math.max(peakReceived, received);
+        return first;
     }
 
     void delivered(long items) {
