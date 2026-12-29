@@ -1,0 +1,25 @@
+{
+  "source": "! Age of Wonder",
+  "workshop_id": "2660548454",
+  "obj": "assets/gt_shanhai/models/obj/starfall_spear/starfall_spear.obj",
+  "vertices": 29555,
+  "triangles": 46488,
+  "world_scale": 0.35,
+  "texture_sources": {
+    "main": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\megastructures\\starfall_spear\\starfall_spear_main_mesh_d.dds",
+    "ring": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\megastructures\\starfall_spear\\starfall_spear_ring_diffuse.dds",
+    "obelisk_core": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\ag_ancient_epsilon\\ag_epsilon_obelisk_core_1_diffuse.dds",
+    "obelisk_hull": "D:\\Steam\\steamapps\\workshop\\content\\281990\\2660548454\\gfx\\models\\ships\\ag_ancient_epsilon\\ag_epsilon_obelisk_1_diffuse.dds"
+  },
+  "texture_sha256": {
+    "main": "dcbfa11fc00fde4cc6f1ab87e36ec3029065d68cdc730b8e285528bfc1190f34",
+    "ring": "5a7c5562895fe8f292ceb59d454453f1a412b145635dd057da811472be1820b7",
+    "obelisk_core": "b6ffac6e35ea8575b81a43d3368d5125d71d2a853b8c23ecb1d09cd148566a34",
+    "obelisk_hull": "eddafd302a7678e8b45fb03547355c706cea25181610484efe06c0c6dd590216"
+  },
+  "mesh_sha256": {
+    "main": "3c076096c7c0e445534920ec3a8a79214f7cfda4ed89512661bddb09bb3d1ef3",
+    "obelisk": "0c5e18646316e0b70706be7fa2a60befbc922519d5a6e8790f289095688f3971",
+    "ring": "b905dc399787b009a3ababe731045e3301b15b489aa9d278e6e86240885ed6b3"
+  }
+}

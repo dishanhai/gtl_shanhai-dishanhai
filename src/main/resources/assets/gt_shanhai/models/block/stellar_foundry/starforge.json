@@ -1,0 +1,13 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "loader": "forge:obj",
+  "model": "gt_shanhai:models/obj/stellar_foundry/starforge.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "emissive_ambient": true,
+  "textures": {
+    "particle": "#starforge",
+    "starforge": "gt_shanhai:block/multiblock/stellar_foundry/starforge_diffuse"
+  }
+}

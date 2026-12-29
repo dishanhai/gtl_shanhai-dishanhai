@@ -1,0 +1,5 @@
+newmtl starforge
+Kd 1.000000 1.000000 1.000000
+Ka 1.000000 1.000000 1.000000
+map_Kd #starforge
+forge_TintIndex -1

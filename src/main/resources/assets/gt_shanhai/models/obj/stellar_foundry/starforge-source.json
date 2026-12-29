@@ -1,0 +1,27 @@
+{
+  "source": "Star Wars: Dawn of the Kuat",
+  "workshop_id": "2461014769",
+  "mesh_sha256": "2572a03f2ff8e5e52ad9f78f532bb4c96beaf67292bafda5e13da0af7ee4b2ef",
+  "diffuse_sha256": "da09ca954352ce74cf092440418c9136d41ea58e53f040e46d2762e08074a365",
+  "normal_sha256": "0da7fbe7479fb766625989618c8d3ca22a1b588554254109dfd0dc381d6ac405",
+  "specular_sha256": "f97414ec64d233911b37123350c319efd50f7ad933e3c53ee393df31ed66faaf",
+  "vertices": 45051,
+  "triangles": 15017,
+  "bounds_minecraft": [
+    [
+      -23.126863479614258,
+      -77.38490295410156,
+      -25.384239196777344
+    ],
+    [
+      23.126859664916992,
+      53.79053497314453,
+      14.672659873962402
+    ]
+  ],
+  "textures": {
+    "diffuse": "gt_shanhai:block/multiblock/stellar_foundry/starforge_diffuse",
+    "normal": "gt_shanhai:block/multiblock/stellar_foundry/starforge_normal",
+    "specular": "gt_shanhai:block/multiblock/stellar_foundry/starforge_specular"
+  }
+}
