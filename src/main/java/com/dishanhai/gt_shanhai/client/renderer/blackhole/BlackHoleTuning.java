@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.client.renderer.blackhole;
 
 import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 山海重构 · 黑洞渲染件的 <b>运行期可调参数</b>（纯逻辑：零 MC / 零 Forge / 零 GL）。
@@ -119,6 +121,10 @@ public final class BlackHoleTuning {
     private static volatile double[] centerOverride;   // null = 跟 toml（已含 +0.5 补正）
     private static volatile java.lang.ref.WeakReference<Object> hostCenterWorld;
     private static volatile long hostCenterControllerPos;
+    private static final Map<Long, HostOptics> frameHosts = new HashMap<>();
+    private static Object frameWorld;
+
+    private record HostOptics(double[] center, Float radius, Boolean lens, int spin) {}
     private static volatile HostWhiteHoleOverride hostWhiteHoleOverride;
     private static final BlackHoleLensSpec.KerrParameters DEFAULT_KERR =
             BlackHoleLensSpec.kerrParameters(BlackHoleLensSpec.KERR_SPIN);
@@ -348,6 +354,8 @@ public final class BlackHoleTuning {
 
     /** @param center 已经是"最终坐标"（调用方负责 {@code ~} 与 +0.5）；{@code null} = 清除覆盖 */
     public static void setCenter(double[] center) {
+        discardHostFrame();
+        clearHostCenter();
         centerOverride = (center == null) ? null : new double[]{center[0], center[1], center[2]};
         // 命令預覽取得中心所有權，主機清理不可刪除它，即使座標恰好相同。
         hostCenterWorld = null;
@@ -377,9 +385,56 @@ public final class BlackHoleTuning {
 
     public static void setHostKerrSpin(int percent) {
         int spin = Math.clamp(percent, 0, 100);
+        // HostFx 每台主机最后提交自旋。即使自旋相同，也要保留这一台的整组参数。
+        if (frameWorld != null && hostCenterWorld != null && hostCenterWorld.get() == frameWorld) {
+            frameHosts.put(hostCenterControllerPos, new HostOptics(centerOverride, hostRadiusBlocks, hostLensEnabled, spin));
+        }
         if (hostKerrSpin == spin) return;
         hostKerrSpin = spin;
         hostKerr = BlackHoleLensSpec.kerrParameters(BlackHoleLensSpec.KERR_SPIN + (spin - 20) * .003);
+    }
+
+    static void beginHostFrame(Object world) {
+        discardHostFrame();
+        frameWorld = world;
+    }
+
+    static void discardHostFrame() {
+        frameWorld = null;
+        frameHosts.clear();
+    }
+
+    /** 全屏透镜每帧只画一次。优先前方最近的主机，同距按控制器坐标打破平局。 */
+    static void finishHostFrame(Object world, double x, double y, double z, double fx, double fy, double fz) {
+        if (frameWorld == null) return;
+        HostOptics best = null;
+        long bestPos = 0;
+        double nearest = Double.POSITIVE_INFINITY;
+        boolean inFront = false;
+        if (world == frameWorld) {
+            for (var entry : frameHosts.entrySet()) {
+                var center = entry.getValue().center;
+                double dx = center[0] - x, dy = center[1] - y, dz = center[2] - z;
+                double distance = dx * dx + dy * dy + dz * dz;
+                boolean forward = dx * fx + dy * fy + dz * fz >= 0;
+                if (best == null || (forward && !inFront) || (forward == inFront
+                        && (distance < nearest || (distance == nearest && entry.getKey() < bestPos)))) {
+                    best = entry.getValue();
+                    bestPos = entry.getKey();
+                    nearest = distance;
+                    inFront = forward;
+                }
+            }
+        }
+        discardHostFrame();
+        if (best == null) {
+            clearHostCenter();
+            return;
+        }
+        setHostCenter(world, bestPos, best.center);
+        hostRadiusBlocks = best.radius;
+        hostLensEnabled = best.lens;
+        setHostKerrSpin(best.spin);
     }
 
     public static BlackHoleLensSpec.KerrParameters kerrParameters() {
@@ -437,6 +492,7 @@ public final class BlackHoleTuning {
 
     /** 山海：超距的另一台主機不可清掉仍在畫面內的中心。 */
     public static boolean clearHostCenter(Object world, long controllerPos) {
+        if (frameWorld == world) frameHosts.remove(controllerPos);
         var source = hostCenterWorld;
         if (source == null || source.get() != world || hostCenterControllerPos != controllerPos) return false;
         clearHostCenter();

@@ -837,34 +837,41 @@ final class KerrRenderPass implements AutoCloseable {
             height = newHeight;
             this.lightLocation = lightLocation;
             this.exitLocation = exitLocation;
-            framebuffer = glGenFramebuffers();
-            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-            light = texture(GL_LINEAR, lightLocation, lightFormat);
-            int[] buffers = new int[1 + Math.max(lightLocation, exitLocation)];
-            buffers[lightLocation] = GL_COLOR_ATTACHMENT0 + lightLocation;
-            if (exitLocation >= 0) {
-                exit = texture(GL_NEAREST, exitLocation, exitFormat);
-                buffers[exitLocation] = GL_COLOR_ATTACHMENT0 + exitLocation;
-            }
-            glDrawBuffers(buffers);
-            glReadBuffer(GL_COLOR_ATTACHMENT0 + lightLocation);
-            int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-            if (status != GL_FRAMEBUFFER_COMPLETE) {
+            try {
+                framebuffer = glGenFramebuffers();
+                if (framebuffer == 0) throw new IllegalStateException("No Kerr framebuffer allocated");
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                light = texture(GL_LINEAR, lightLocation, lightFormat);
+                int[] buffers = new int[1 + Math.max(lightLocation, exitLocation)];
+                buffers[lightLocation] = GL_COLOR_ATTACHMENT0 + lightLocation;
+                if (exitLocation >= 0) {
+                    exit = texture(GL_NEAREST, exitLocation, exitFormat);
+                    buffers[exitLocation] = GL_COLOR_ATTACHMENT0 + exitLocation;
+                }
+                glDrawBuffers(buffers);
+                glReadBuffer(GL_COLOR_ATTACHMENT0 + lightLocation);
+                int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+                if (status != GL_FRAMEBUFFER_COMPLETE) {
+                    throw new IllegalStateException("Kerr framebuffer status 0x" + Integer.toHexString(status));
+                }
+            } catch (RuntimeException | Error failure) {
                 close();
-                throw new IllegalStateException("Kerr framebuffer status 0x" + Integer.toHexString(status));
+                throw failure;
             }
         }
 
         private int texture(int filter, int index, int format) {
-            int texture = glGenTextures();
-            RenderSystem.bindTexture(texture);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, circular ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format == GL_R32F ? GL_RED : GL_RGBA, GL_FLOAT, 0L);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, GL_TEXTURE_2D, texture, 0);
-            return texture;
+            try (var candidate = new PendingTexture(glGenTextures(), RenderSystem::deleteTexture)) {
+                int texture = candidate.id();
+                RenderSystem.bindTexture(texture);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, circular ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format == GL_R32F ? GL_RED : GL_RGBA, GL_FLOAT, 0L);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, GL_TEXTURE_2D, texture, 0);
+                return candidate.commit();
+            }
         }
 
         void close() {
