@@ -1,0 +1,2156 @@
+{
+  "product": "GTSH 5.0.1.Alpha.1",
+  "baselineHead": "b907bfa357ccfdfc26fadf413520dc3580cac8da",
+  "forge": "47.4.16",
+  "minecraft": "1.20.1",
+  "isolatedIntegratedServer": true,
+  "deployments": 0,
+  "skyShaderSha256": "2bbaf98ffbf7b3caea5b48639bd8a1ec214d90a554d5452f1e0ba18a7c7cc4ed",
+  "fixedInspector": {
+    "baselineSha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+    "isolatedForge": true,
+    "physicalClicks": false,
+    "main": {
+      "revision": "v3",
+      "buildJdk": "21.0.11",
+      "gradle": "8.8",
+      "jar": "gt_shanhai-5.0.1.Alpha.1.jar",
+      "sha256": "0c5909f02862a7204896fad514acdfc1ed14e29cd2b6b7fbd70d973dc4ff85c1",
+      "inputs": 10160,
+      "inputManifest": "c291edc5670fdffc4c9cda2d257aa59b222237c55034a56077436dce58b097e2",
+      "shaders": {
+        "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+        "heliolift_model.vsh": "d8bae101138ad5c38218bb582ef2536c2dbdbc09ef686bf046ced8318f895741",
+        "heliolift_sky.fsh": "2bbaf98ffbf7b3caea5b48639bd8a1ec214d90a554d5452f1e0ba18a7c7cc4ed",
+        "heliolift_sky.json": "581e0a842b259eddc1a72366226273dbc529436bd10f89983bf7520acdd2798d"
+      },
+      "protocol": 55,
+      "classCount": 2158,
+      "zipEntries": 11116,
+      "kotlinForForge": {
+        "file": "kotlinforforge-4.12.0-all.jar",
+        "sha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae"
+      },
+      "testCases": {
+        "optins": {
+          "entries": 8,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 0,
+            "errors": 0,
+            "failed": 0,
+            "passed": 0,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "b7de9e04b9694c5b9ec9a741c941ec37fb1931ac84b9ffe596c72bf336468f2f",
+          "passed": 8,
+          "skipped": 0
+        },
+        "test": {
+          "entries": 4831,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 93,
+            "errors": 0,
+            "failed": 0,
+            "passed": 93,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "e9e7a81cc93ebab03e80bfcc8ebbff368210a12e119ba89f91ecace5fed8c437",
+          "passed": 4825,
+          "skipped": 6
+        },
+        "testGtl40": {
+          "entries": 13,
+          "errors": 0,
+          "failed": 0,
+          "heliolift": {
+            "entries": 0,
+            "errors": 0,
+            "failed": 0,
+            "passed": 0,
+            "skipped": 0
+          },
+          "orderedXmlDigestsSha256": "5f01acdb623f8c559adb31d63ee7555a0a08e5ed06c91013d66ea7f026b4c411",
+          "passed": 13,
+          "skipped": 0
+        }
+      },
+      "coveredSkips": 6,
+      "optinRepeats": 2,
+      "other": {
+        "easterEggCompilerPassed": true,
+        "guidance": {
+          "GuideME": 93,
+          "UKN": 106,
+          "errors": 0,
+          "helioliftReviewNotes": 0,
+          "languageKeys": 12701,
+          "reviewNotes": 24
+        },
+        "kubeJs": {
+          "cancelled": 0,
+          "fail": 0,
+          "pass": 12,
+          "skipped": 0,
+          "tests": 12,
+          "todo": 0
+        },
+        "nativeProbe": {
+          "abi": 1,
+          "cumulativeCalls": 198,
+          "observations": 9
+        },
+        "pythonPassed": 83,
+        "rustPassed": {
+          "testGTBSS": 11,
+          "testStarLifterRust": 8
+        },
+        "verifiedStructures": 30
+      }
+    },
+    "classes": [
+      "HelioliftArt",
+      "HelioliftMesh",
+      "HelioliftSurvey",
+      "HelioliftTerminal"
+    ],
+    "checkImages": 115,
+    "pairs": 50,
+    "quietWholeFramePeak": {
+      "quiet-site": 0,
+      "quiet-paths": 0,
+      "quiet-plan": 0,
+      "quiet-stars": 0,
+      "quiet-theory": 0,
+      "both-site": 0,
+      "both-paths": 0,
+      "both-plan": 0,
+      "both-stars": 0,
+      "both-theory": 0
+    },
+    "relativeLuma": {
+      "SITE": {
+        "static": 34.945,
+        "high_contrast": 8.356,
+        "ratio": 0.2391
+      },
+      "PATHS": {
+        "static": 34.462,
+        "high_contrast": 8.248,
+        "ratio": 0.2393
+      },
+      "PLAN": {
+        "static": 23.306,
+        "high_contrast": 5.586,
+        "ratio": 0.2397
+      },
+      "STARS": {
+        "static": 44.033,
+        "high_contrast": 10.548,
+        "ratio": 0.2395
+      },
+      "THEORY": {
+        "static": 40.774,
+        "high_contrast": 9.767,
+        "ratio": 0.2395
+      }
+    },
+    "rightPanel": {
+      "zh_cn-o-g4-site": {
+        "pixels": 829440,
+        "changed": 1e-05,
+        "changed3": 0.0,
+        "peak": 1,
+        "mean": 1e-05,
+        "p95": 0.0
+      },
+      "zh_cn-o-g4-paths": {
+        "pixels": 829440,
+        "changed": 8e-06,
+        "changed3": 0.0,
+        "peak": 1,
+        "mean": 1e-05,
+        "p95": 0.0
+      },
+      "zh_cn-o-g4-plan": {
+        "pixels": 829440,
+        "changed": 2.5e-05,
+        "changed3": 0.0,
+        "peak": 2,
+        "mean": 3e-05,
+        "p95": 0.0
+      },
+      "zh_cn-o-g4-stars": {
+        "pixels": 829440,
+        "changed": 4e-06,
+        "changed3": 0.0,
+        "peak": 2,
+        "mean": 0.0,
+        "p95": 0.0
+      },
+      "zh_cn-o-g4-theory": {
+        "pixels": 829440,
+        "changed": 4e-05,
+        "changed3": 1e-06,
+        "peak": 3,
+        "mean": 6e-05,
+        "p95": 0.0
+      },
+      "zh_cn-o-g2-site": {
+        "pixels": 788400,
+        "changed": 0.0,
+        "changed3": 0.0,
+        "peak": 0,
+        "mean": 0.0,
+        "p95": 0.0
+      },
+      "zh_cn-o-g2-paths": {
+        "pixels": 788400,
+        "changed": 0.0,
+        "changed3": 0.0,
+        "peak": 0,
+        "mean": 0.0,
+        "p95": 0.0
+      },
+      "zh_cn-o-g2-plan": {
+        "pixels": 788400,
+        "changed": 0.0,
+        "changed3": 0.0,
+        "peak": 0,
+        "mean": 0.0,
+        "p95": 0.0
+      },
+      "zh_cn-o-g2-stars": {
+        "pixels": 788400,
+        "changed": 0.0,
+        "changed3": 0.0,
+        "peak": 0,
+        "mean": 0.0,
+        "p95": 0.0
+      },
+      "zh_cn-o-g2-theory": {
+        "pixels": 788400,
+        "changed": 0.0,
+        "changed3": 0.0,
+        "peak": 0,
+        "mean": 0.0,
+        "p95": 0.0
+      }
+    },
+    "pages": {
+      "zh_cn-o-g4-site": {
+        "elapsedTicks": 29,
+        "pixels": 264942,
+        "changed": 0.797812,
+        "changed3": 0.449057,
+        "peak": 96,
+        "mean": 5.44446,
+        "p95": 24.0
+      },
+      "zh_cn-o-g4-paths": {
+        "elapsedTicks": 29,
+        "pixels": 264942,
+        "changed": 0.975591,
+        "changed3": 0.781533,
+        "peak": 213,
+        "mean": 21.36868,
+        "p95": 79.0
+      },
+      "zh_cn-o-g4-plan": {
+        "elapsedTicks": 29,
+        "pixels": 264942,
+        "changed": 0.418986,
+        "changed3": 0.253388,
+        "peak": 71,
+        "mean": 3.20997,
+        "p95": 19.0
+      },
+      "zh_cn-o-g4-stars": {
+        "elapsedTicks": 29,
+        "pixels": 264942,
+        "changed": 0.97048,
+        "changed3": 0.778442,
+        "peak": 158,
+        "mean": 12.54859,
+        "p95": 38.0
+      },
+      "zh_cn-o-g4-theory": {
+        "elapsedTicks": 29,
+        "pixels": 264942,
+        "changed": 0.858928,
+        "changed3": 0.507387,
+        "peak": 157,
+        "mean": 8.89219,
+        "p95": 38.0
+      }
+    },
+    "reloaded": [
+      [
+        "en_us",
+        "Heliolift"
+      ],
+      [
+        "zh_tw",
+        "舉星者"
+      ],
+      [
+        "zh_cn",
+        "举星者"
+      ]
+    ],
+    "adjacentBackgroundSamples": {
+      "legend": {
+        "n": 115,
+        "lowestP01": "quiet-paths",
+        "box": [
+          80,
+          144,
+          200,
+          192
+        ],
+        "ink": "a4b4cb",
+        "corePixels": 792,
+        "sampledRows": [
+          150,
+          151,
+          186,
+          187
+        ],
+        "medianBackground": "0b1324",
+        "p99BackgroundY": 0.013381,
+        "medianRatio": 8.8,
+        "p01Ratio": 7.865,
+        "minRatio": 7.854,
+        "fractionBelow45": 0.0,
+        "absoluteMinimum": 7.854
+      },
+      "hint": {
+        "n": 115,
+        "lowestP01": "en_us-narrow-stars",
+        "box": [
+          28,
+          764,
+          116,
+          812
+        ],
+        "ink": "a4b4cb",
+        "corePixels": 382,
+        "sampledRows": [
+          768,
+          769,
+          798,
+          799
+        ],
+        "medianBackground": "090e1a",
+        "p99BackgroundY": 0.011663,
+        "medianRatio": 9.152,
+        "p01Ratio": 8.084,
+        "minRatio": 8.077,
+        "fractionBelow45": 0.0,
+        "absoluteMinimum": 8.077
+      },
+      "readout": {
+        "n": 16,
+        "lowestP01": "zh_cn-o-g4-site",
+        "box": [
+          1200,
+          252,
+          1392,
+          316
+        ],
+        "ink": "a4b4cb",
+        "corePixels": 596,
+        "sampledRows": [
+          254,
+          255,
+          292,
+          293
+        ],
+        "medianBackground": "0d1627",
+        "p99BackgroundY": 0.008059,
+        "medianRatio": 8.586,
+        "p01Ratio": 8.586,
+        "minRatio": 8.586,
+        "fractionBelow45": 0.0,
+        "absoluteMinimum": 8.586
+      },
+      "smallNote": {
+        "n": 16,
+        "lowestP01": "zh_cn-o-g4-site",
+        "box": [
+          1200,
+          576,
+          1720,
+          624
+        ],
+        "ink": "a4b4cb",
+        "corePixels": 3021,
+        "sampledRows": [
+          578,
+          579,
+          614,
+          615
+        ],
+        "medianBackground": "0d1627",
+        "p99BackgroundY": 0.008059,
+        "medianRatio": 8.586,
+        "p01Ratio": 8.586,
+        "minRatio": 8.586,
+        "fractionBelow45": 0.0,
+        "absoluteMinimum": 8.586
+      }
+    },
+    "capturesMs": [
+      13247,
+      19050,
+      14907,
+      31798,
+      20664
+    ],
+    "movie": {
+      "codec": "libx264",
+      "fps": 20,
+      "frames": 600,
+      "durationSeconds": 30
+    },
+    "decodedSamples": 55,
+    "maxRgbMae": 2.25262,
+    "gpu": {
+      "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+      "opengl": "3.3.0 NVIDIA 621.24",
+      "cycles": {
+        "seconds": 36,
+        "fps": 20,
+        "resolution": [
+          288,
+          207
+        ],
+        "pages": {
+          "site": {
+            "cycle_frames": 360,
+            "distinct_frames": 360,
+            "equal_cycle_hashes": true,
+            "seam_adjacent_8bit": [
+              0.10957349257470031,
+              0.11042337627482555,
+              0.11005434782608696,
+              0.11017176596886742
+            ],
+            "step_mae_8bit": {
+              "min": 0.10775071569153695,
+              "p50": 0.12446323134728932,
+              "max": 0.14561527106816963
+            }
+          },
+          "paths": {
+            "cycle_frames": 360,
+            "distinct_frames": 360,
+            "equal_cycle_hashes": true,
+            "seam_adjacent_8bit": [
+              0.3276525317588119,
+              0.3249239577741993,
+              0.3225811862587225,
+              0.32003153515834676
+            ],
+            "step_mae_8bit": {
+              "min": 0.3150776078010378,
+              "p50": 0.3637138799427447,
+              "max": 0.48634035605653964
+            }
+          },
+          "plan": {
+            "cycle_frames": 360,
+            "distinct_frames": 360,
+            "equal_cycle_hashes": true,
+            "seam_adjacent_8bit": [
+              0.09675814099123278,
+              0.09685319377348363,
+              0.09554482018250134,
+              0.09569019502594382
+            ],
+            "step_mae_8bit": {
+              "min": 0.0723854893540884,
+              "p50": 0.08986960994811237,
+              "max": 0.10148841474324566
+            }
+          },
+          "stars": {
+            "cycle_frames": 360,
+            "distinct_frames": 360,
+            "equal_cycle_hashes": true,
+            "seam_adjacent_8bit": [
+              0.3003276525317588,
+              0.30263128466630884,
+              0.30688629450706745,
+              0.3119129092860977
+            ],
+            "step_mae_8bit": {
+              "min": 0.14852276793701916,
+              "p50": 0.24422694131329398,
+              "max": 0.3474179191268563
+            }
+          },
+          "theory": {
+            "cycle_frames": 360,
+            "distinct_frames": 360,
+            "equal_cycle_hashes": true,
+            "seam_adjacent_8bit": [
+              0.10200840937555913,
+              0.10237743782429773,
+              0.10228797638217928,
+              0.1034509751297191
+            ],
+            "step_mae_8bit": {
+              "min": 0.09865360529611737,
+              "p50": 0.11170658883521203,
+              "max": 0.12363571300769369
+            }
+          }
+        }
+      },
+      "time": {
+        "viewport": [
+          1152,
+          828
+        ],
+        "samples_per_page": 240,
+        "color_attachment": "RGBA8",
+        "phase": "18s evenly spaced",
+        "warmup_per_page": 80,
+        "metric": "GPU TIME_ELAPSED (ms), single background draw",
+        "pages": {
+          "before": {
+            "p50": 0.106496,
+            "p95": 0.981709,
+            "max": 2.153472
+          },
+          "site": {
+            "p50": 0.294912,
+            "p95": 1.409485,
+            "max": 2.58048
+          },
+          "paths": {
+            "p50": 0.105472,
+            "p95": 1.234842,
+            "max": 1.99168
+          },
+          "plan": {
+            "p50": 0.083968,
+            "p95": 1.252915,
+            "max": 1.78688
+          },
+          "stars": {
+            "p50": 0.09728,
+            "p95": 1.408358,
+            "max": 2.067456
+          },
+          "theory": {
+            "p50": 0.269312,
+            "p95": 1.584179,
+            "max": 2.253824
+          }
+        }
+      }
+    },
+    "originalSpeed": {
+      "baseline_sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "candidate_sha256": "0c5909f02862a7204896fad514acdfc1ed14e29cd2b6b7fbd70d973dc4ff85c1",
+      "source_sha256": {
+        "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+        "heliolift_sky.fsh": "2bbaf98ffbf7b3caea5b48639bd8a1ec214d90a554d5452f1e0ba18a7c7cc4ed",
+        "heliolift_sky.json": "581e0a842b259eddc1a72366226273dbc529436bd10f89983bf7520acdd2798d"
+      },
+      "distinctUncompressed": [
+        540,
+        540,
+        540,
+        540,
+        540
+      ],
+      "frames": 540,
+      "rate": 30,
+      "duration": 18.0,
+      "size": [
+        1920,
+        1080
+      ],
+      "pageOrder": [
+        "site",
+        "paths",
+        "plan",
+        "stars",
+        "theory"
+      ],
+      "ptsCount": 540,
+      "distinctDecoded": [
+        540,
+        540,
+        540,
+        540,
+        540
+      ],
+      "quarterRgbMae": [
+        2.0722,
+        2.0761,
+        2.035,
+        2.0754
+      ],
+      "mp4Sha256": "ac3e7382a00b2412c46e3a2a7b78d036692b4e7b561a127423b2c1d37f90e157"
+    }
+  },
+  "testedInspector": {
+    "revision": "i2",
+    "buildJdk": "21.0.11",
+    "gradle": "8.8",
+    "jar": "gt_shanhai-5.0.1.Alpha.1.jar",
+    "sha256": "4aa2ab7642457bf0ccaef89ded5aefddae3a71beaedb553d8f1abb5813fc6d2d",
+    "inputs": 10165,
+    "inputManifest": "6d6ba873e2f7f47795adabf4621912036c9252f5e6e7dbabfeb8ac8eaf6a8e84",
+    "shaders": {
+      "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+      "heliolift_model.vsh": "326819597c9b3ca4fc63472f2591c9902563dc5bf0913bec584b24914923e1b1",
+      "heliolift_sky.fsh": "2bbaf98ffbf7b3caea5b48639bd8a1ec214d90a554d5452f1e0ba18a7c7cc4ed",
+      "heliolift_sky.json": "581e0a842b259eddc1a72366226273dbc529436bd10f89983bf7520acdd2798d"
+    },
+    "protocol": 55,
+    "classCount": 2159,
+    "zipEntries": 11124,
+    "kotlinForForge": {
+      "file": "kotlinforforge-4.12.0-all.jar",
+      "sha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae"
+    },
+    "testCases": {
+      "optins": {
+        "entries": 8,
+        "errors": 0,
+        "failed": 0,
+        "heliolift": {
+          "entries": 0,
+          "errors": 0,
+          "failed": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "orderedXmlDigestsSha256": "22c4e5394a809e63ad8c9eb8f460f4aedf5e39d4622eceb970fd9d40c434b060",
+        "passed": 8,
+        "skipped": 0
+      },
+      "test": {
+        "entries": 4845,
+        "errors": 0,
+        "failed": 0,
+        "heliolift": {
+          "entries": 107,
+          "errors": 0,
+          "failed": 0,
+          "passed": 107,
+          "skipped": 0
+        },
+        "orderedXmlDigestsSha256": "28e4b3c535a8eed0669454c4ee0b539dfeeaa9719be786639f4ffa72a0d1da68",
+        "passed": 4839,
+        "skipped": 6
+      },
+      "testGtl40": {
+        "entries": 13,
+        "errors": 0,
+        "failed": 0,
+        "heliolift": {
+          "entries": 0,
+          "errors": 0,
+          "failed": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "orderedXmlDigestsSha256": "47804e39d0653cf7c7712c91a31baf055bc98feb03d5291dec7f81fbff321326",
+        "passed": 13,
+        "skipped": 0
+      }
+    },
+    "coveredSkips": 6,
+    "optinRepeats": 2,
+    "other": {
+      "easterEggCompilerPassed": true,
+      "guidance": {
+        "GuideME": 93,
+        "UKN": 106,
+        "errors": 0,
+        "helioliftReviewNotes": 0,
+        "languageKeys": 12720,
+        "reviewNotes": 24
+      },
+      "kubeJs": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 12,
+        "skipped": 0,
+        "tests": 12,
+        "todo": 0
+      },
+      "nativeProbe": {
+        "abi": 1,
+        "cumulativeCalls": 198,
+        "observations": 9
+      },
+      "pythonPassed": 83,
+      "rustPassed": {
+        "testGTBSS": 11,
+        "testStarLifterRust": 8
+      },
+      "verifiedStructures": 30
+    }
+  },
+  "release": {
+    "revision": "i3",
+    "buildJdk": "21.0.11",
+    "gradle": "8.8",
+    "jar": "gt_shanhai-5.0.1.Alpha.1.jar",
+    "sha256": "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27",
+    "inputs": 10165,
+    "inputManifest": "e1050cf1fed726e7f5c9a9019a9a3d821e0fbfcb587c4bf7d8797c022250b4c6",
+    "shaders": {
+      "heliolift_chart.vsh": "23ca33988654d5a45c1e0fe63e6488b1d0e4cfd5e08ff0ce974716edff79a7d5",
+      "heliolift_model.vsh": "326819597c9b3ca4fc63472f2591c9902563dc5bf0913bec584b24914923e1b1",
+      "heliolift_sky.fsh": "2bbaf98ffbf7b3caea5b48639bd8a1ec214d90a554d5452f1e0ba18a7c7cc4ed",
+      "heliolift_sky.json": "581e0a842b259eddc1a72366226273dbc529436bd10f89983bf7520acdd2798d"
+    },
+    "protocol": 55,
+    "classCount": 2159,
+    "zipEntries": 11124,
+    "kotlinForForge": {
+      "file": "kotlinforforge-4.12.0-all.jar",
+      "sha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae"
+    },
+    "testCases": {
+      "optins": {
+        "entries": 8,
+        "errors": 0,
+        "failed": 0,
+        "heliolift": {
+          "entries": 0,
+          "errors": 0,
+          "failed": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "orderedXmlDigestsSha256": "df3d69b5144bd29d177a6bce8667296809f22ad0eebf21be6ad3d654bfcff945",
+        "passed": 8,
+        "skipped": 0
+      },
+      "test": {
+        "entries": 4845,
+        "errors": 0,
+        "failed": 0,
+        "heliolift": {
+          "entries": 107,
+          "errors": 0,
+          "failed": 0,
+          "passed": 107,
+          "skipped": 0
+        },
+        "orderedXmlDigestsSha256": "dde3f5a43dd5c892f579453dd21ef76d79c7b1e38b4c51460d514603e8c79ede",
+        "passed": 4839,
+        "skipped": 6
+      },
+      "testGtl40": {
+        "entries": 13,
+        "errors": 0,
+        "failed": 0,
+        "heliolift": {
+          "entries": 0,
+          "errors": 0,
+          "failed": 0,
+          "passed": 0,
+          "skipped": 0
+        },
+        "orderedXmlDigestsSha256": "d6101cc877933a38d95ca7f786c98fe5c82e9a7ca84fa46020e89df5379fe8b7",
+        "passed": 13,
+        "skipped": 0
+      }
+    },
+    "coveredSkips": 6,
+    "optinRepeats": 2,
+    "other": {
+      "easterEggCompilerPassed": true,
+      "guidance": {
+        "GuideME": 93,
+        "UKN": 106,
+        "errors": 0,
+        "helioliftReviewNotes": 0,
+        "languageKeys": 12720,
+        "reviewNotes": 24
+      },
+      "kubeJs": {
+        "cancelled": 0,
+        "fail": 0,
+        "pass": 12,
+        "skipped": 0,
+        "tests": 12,
+        "todo": 0
+      },
+      "nativeProbe": {
+        "abi": 1,
+        "cumulativeCalls": 198,
+        "observations": 9
+      },
+      "pythonPassed": 83,
+      "rustPassed": {
+        "testGTBSS": 11,
+        "testStarLifterRust": 8
+      },
+      "verifiedStructures": 30
+    }
+  },
+  "panel": {
+    "sha256": "4aa2ab7642457bf0ccaef89ded5aefddae3a71beaedb553d8f1abb5813fc6d2d",
+    "exitCode": 0,
+    "loadedClasses": [
+      "HelioliftArt",
+      "HelioliftCanvas",
+      "HelioliftMesh",
+      "HelioliftProjection",
+      "HelioliftSurvey",
+      "HelioliftTerminal"
+    ],
+    "frames": 33,
+    "observations": {
+      "g4": {
+        "site": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 288.0,
+          "cx": 144.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            1.6271185874938965,
+            1.1299434900283813,
+            1.6271185874938965,
+            1.209039568901062
+          ],
+          "scene": [
+            3.7507123947143555,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 23236
+        },
+        "paths": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 288.0,
+          "cx": 144.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            1.6271185874938965,
+            1.1299434900283813,
+            1.6271185874938965,
+            1.209039568901062
+          ],
+          "scene": [
+            4.064871788024902,
+            1.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 21921
+        },
+        "plan": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 288.0,
+          "cx": 144.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            1.6271185874938965,
+            1.1299434900283813,
+            1.6271185874938965,
+            1.209039568901062
+          ],
+          "scene": [
+            4.385313987731934,
+            2.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 13631
+        },
+        "stars": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 288.0,
+          "cx": 144.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            1.6271185874938965,
+            1.1299434900283813,
+            1.6271185874938965,
+            1.209039568901062
+          ],
+          "scene": [
+            4.698775291442871,
+            3.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 23234
+        },
+        "theory": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 288.0,
+          "cx": 144.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            1.6271185874938965,
+            1.1299434900283813,
+            1.6271185874938965,
+            1.209039568901062
+          ],
+          "scene": [
+            5.013283729553223,
+            4.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 23228
+        },
+        "closed": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 480.0,
+          "cx": 240.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            2.711864471435547,
+            1.1299434900283813,
+            2.711864471435547,
+            1.209039568901062
+          ],
+          "scene": [
+            5.4101715087890625,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 23239
+        },
+        "half": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 423.0,
+          "cx": 211.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            2.384180784225464,
+            1.1299434900283813,
+            2.395480155944824,
+            1.209039568901062
+          ],
+          "scene": [
+            5.49708890914917,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 23250
+        },
+        "open": {
+          "guiScale": 4.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 288.0,
+          "cx": 144.0,
+          "cy": 132.0,
+          "diameter": 177.0,
+          "view": [
+            1.6271185874938965,
+            1.1299434900283813,
+            1.6271185874938965,
+            1.209039568901062
+          ],
+          "scene": [
+            5.660102844238281,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 23248
+        }
+      },
+      "g2": {
+        "site": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 595.0,
+          "cx": 297.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            1.6141304969787598,
+            1.10326087474823,
+            1.6195652484893799,
+            1.16304349899292
+          ],
+          "scene": [
+            4.2900190353393555,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 25158
+        },
+        "paths": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 595.0,
+          "cx": 297.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            1.6141304969787598,
+            1.10326087474823,
+            1.6195652484893799,
+            1.16304349899292
+          ],
+          "scene": [
+            4.605225563049316,
+            1.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 24461
+        },
+        "plan": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 595.0,
+          "cx": 297.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            1.6141304969787598,
+            1.10326087474823,
+            1.6195652484893799,
+            1.16304349899292
+          ],
+          "scene": [
+            4.9249701499938965,
+            2.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 14761
+        },
+        "stars": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 595.0,
+          "cx": 297.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            1.6141304969787598,
+            1.10326087474823,
+            1.6195652484893799,
+            1.16304349899292
+          ],
+          "scene": [
+            5.2398271560668945,
+            3.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 25160
+        },
+        "theory": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 595.0,
+          "cx": 297.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            1.6141304969787598,
+            1.10326087474823,
+            1.6195652484893799,
+            1.16304349899292
+          ],
+          "scene": [
+            5.5480523109436035,
+            4.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 25157
+        },
+        "closed": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 960.0,
+          "cx": 480.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            2.6086957454681396,
+            1.10326087474823,
+            2.6086957454681396,
+            1.16304349899292
+          ],
+          "scene": [
+            5.952620029449463,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 25164
+        },
+        "half": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 854.0,
+          "cx": 427.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            2.3206522464752197,
+            1.10326087474823,
+            2.3206522464752197,
+            1.16304349899292
+          ],
+          "scene": [
+            6.039187908172607,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 25163
+        },
+        "open": {
+          "guiScale": 2.0,
+          "viewport": [
+            1920,
+            1080
+          ],
+          "split": 595.0,
+          "cx": 297.0,
+          "cy": 266.0,
+          "diameter": 368.0,
+          "view": [
+            1.6141304969787598,
+            1.10326087474823,
+            1.6195652484893799,
+            1.16304349899292
+          ],
+          "scene": [
+            6.1966166496276855,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 25160
+        }
+      },
+      "narrow": {
+        "site": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 151.0,
+          "cx": 75.0,
+          "cy": 117.0,
+          "diameter": 137.0,
+          "view": [
+            1.0948904752731323,
+            1.2408759593963623,
+            1.1094890832901,
+            1.3430657386779785
+          ],
+          "scene": [
+            2.6375415325164795,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 13933
+        },
+        "paths": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 151.0,
+          "cx": 75.0,
+          "cy": 117.0,
+          "diameter": 137.0,
+          "view": [
+            1.0948904752731323,
+            1.2408759593963623,
+            1.1094890832901,
+            1.3430657386779785
+          ],
+          "scene": [
+            2.953097105026245,
+            1.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 12900
+        },
+        "plan": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 151.0,
+          "cx": 75.0,
+          "cy": 117.0,
+          "diameter": 137.0,
+          "view": [
+            1.0948904752731323,
+            1.2408759593963623,
+            1.1094890832901,
+            1.3430657386779785
+          ],
+          "scene": [
+            3.2676053047180176,
+            2.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 8183
+        },
+        "stars": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 151.0,
+          "cx": 75.0,
+          "cy": 117.0,
+          "diameter": 137.0,
+          "view": [
+            1.0948904752731323,
+            1.2408759593963623,
+            1.1094890832901,
+            1.3430657386779785
+          ],
+          "scene": [
+            3.574085235595703,
+            3.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 13933
+        },
+        "theory": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 151.0,
+          "cx": 75.0,
+          "cy": 117.0,
+          "diameter": 137.0,
+          "view": [
+            1.0948904752731323,
+            1.2408759593963623,
+            1.1094890832901,
+            1.3430657386779785
+          ],
+          "scene": [
+            3.8924331665039062,
+            4.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 13932
+        },
+        "closed": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 320.0,
+          "cx": 160.0,
+          "cy": 117.0,
+          "diameter": 147.0,
+          "view": [
+            2.176870822906494,
+            1.156462550163269,
+            2.176870822906494,
+            1.2517006397247314
+          ],
+          "scene": [
+            4.296302318572998,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 16006
+        },
+        "half": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 272.0,
+          "cx": 136.0,
+          "cy": 117.0,
+          "diameter": 147.0,
+          "view": [
+            1.8503401279449463,
+            1.156462550163269,
+            1.8503401279449463,
+            1.2517006397247314
+          ],
+          "scene": [
+            4.3842668533325195,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 16011
+        },
+        "open": {
+          "guiScale": 4.0,
+          "viewport": [
+            1280,
+            960
+          ],
+          "split": 151.0,
+          "cx": 75.0,
+          "cy": 117.0,
+          "diameter": 137.0,
+          "view": [
+            1.0948904752731323,
+            1.2408759593963623,
+            1.1094890832901,
+            1.3430657386779785
+          ],
+          "scene": [
+            4.541695594787598,
+            0.0,
+            0.0,
+            6.0
+          ],
+          "modelPixels": 13931
+        }
+      }
+    },
+    "quietChecks": [
+      "no-motion",
+      "strong"
+    ],
+    "complete": true,
+    "readability": {
+      "M": {
+        "count": 3,
+        "worst": "narrow-stars",
+        "minP01": 6.157,
+        "minimum": 6.145,
+        "below45": 0
+      },
+      "amount": {
+        "count": 3,
+        "worst": "narrow-plan",
+        "minP01": 9.207,
+        "minimum": 9.194,
+        "below45": 0
+      },
+      "drag": {
+        "count": 27,
+        "worst": "g4-site",
+        "minP01": 10.343,
+        "minimum": 10.343,
+        "below45": 0
+      },
+      "heading": {
+        "count": 28,
+        "worst": "g4-half",
+        "minP01": 13.233,
+        "minimum": 13.206,
+        "below45": 0
+      },
+      "legend": {
+        "count": 33,
+        "worst": "g4-site",
+        "minP01": 10.343,
+        "minimum": 10.343,
+        "below45": 0
+      },
+      "note": {
+        "count": 16,
+        "worst": "g2-site",
+        "minP01": 9.718,
+        "minimum": 9.217,
+        "below45": 0
+      },
+      "reading": {
+        "count": 16,
+        "worst": "g2-half",
+        "minP01": 8.429,
+        "minimum": 8.412,
+        "below45": 0
+      },
+      "source": {
+        "count": 3,
+        "worst": "narrow-paths",
+        "minP01": 9.138,
+        "minimum": 9.138,
+        "below45": 0
+      },
+      "theory": {
+        "count": 3,
+        "worst": "g2-theory",
+        "minP01": 16.006,
+        "minimum": 15.834,
+        "below45": 0
+      },
+      "type": {
+        "count": 3,
+        "worst": "g2-stars",
+        "minP01": 8.9,
+        "minimum": 8.825,
+        "below45": 0
+      },
+      "zoom": {
+        "count": 33,
+        "worst": "g4-site",
+        "minP01": 16.687,
+        "minimum": 16.687,
+        "below45": 0
+      }
+    }
+  },
+  "fallback": {
+    "exitCode": 0,
+    "sha256": "4aa2ab7642457bf0ccaef89ded5aefddae3a71beaedb553d8f1abb5813fc6d2d",
+    "frames": 45,
+    "programs": [
+      {
+        "stage": "healthy",
+        "reloaded": false,
+        "chart": true,
+        "model": true,
+        "sky": true,
+        "restored": true
+      },
+      {
+        "stage": "compile",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": false,
+        "restored": false
+      },
+      {
+        "stage": "after-compile",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": true,
+        "restored": true
+      },
+      {
+        "stage": "view",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": false,
+        "restored": false
+      },
+      {
+        "stage": "after-view",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": true,
+        "restored": true
+      },
+      {
+        "stage": "link",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": false,
+        "restored": false
+      },
+      {
+        "stage": "after-link",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": true,
+        "restored": true
+      },
+      {
+        "stage": "uniform",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": false,
+        "restored": false
+      },
+      {
+        "stage": "after-uniform",
+        "reloaded": true,
+        "chart": true,
+        "model": true,
+        "sky": true,
+        "restored": true
+      }
+    ],
+    "minimumRedModelRecall": 0.991314,
+    "minimumReadoutRecall": 1.0
+  },
+  "gpu": {
+    "renderer": "NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2",
+    "gl": "3.3.0 NVIDIA 621.24",
+    "sizes": [
+      [
+        1920,
+        1080,
+        4
+      ],
+      [
+        1280,
+        960,
+        4
+      ],
+      [
+        1920,
+        1080,
+        2
+      ],
+      [
+        3440,
+        1440,
+        4
+      ],
+      [
+        1280,
+        1920,
+        4
+      ]
+    ],
+    "positions": 1189,
+    "framePairs": 75,
+    "cornerOrCenterErrorPixels": 0.0004978179931640625,
+    "maxFrameRgbMae": 0.00034,
+    "maxChannelError": 23,
+    "drawTime": {
+      "viewport": [
+        1920,
+        1080
+      ],
+      "attachment": "RGBA8",
+      "samples": 240,
+      "warmup": 80,
+      "unit": "ms, GPU TIME_ELAPSED, full-window single draw",
+      "states": {
+        "expanded": {
+          "site": {
+            "p50": 0.811008,
+            "p95": 1.444966,
+            "max": 1.846272
+          },
+          "paths": {
+            "p50": 0.232448,
+            "p95": 0.833587,
+            "max": 1.057792
+          },
+          "plan": {
+            "p50": 0.187392,
+            "p95": 0.786534,
+            "max": 1.282048
+          },
+          "stars": {
+            "p50": 0.21504,
+            "p95": 0.818278,
+            "max": 1.330176
+          },
+          "theory": {
+            "p50": 0.590848,
+            "p95": 1.320909,
+            "max": 1.80736
+          }
+        },
+        "half": {
+          "site": {
+            "p50": 0.649216,
+            "p95": 1.400166,
+            "max": 1.956864
+          },
+          "paths": {
+            "p50": 0.232448,
+            "p95": 0.83456,
+            "max": 1.334272
+          },
+          "plan": {
+            "p50": 0.187392,
+            "p95": 0.786534,
+            "max": 1.14688
+          },
+          "stars": {
+            "p50": 0.21504,
+            "p95": 0.816179,
+            "max": 1.327104
+          },
+          "theory": {
+            "p50": 0.592896,
+            "p95": 1.353472,
+            "max": 1.707008
+          }
+        },
+        "collapsed": {
+          "site": {
+            "p50": 0.808448,
+            "p95": 1.441997,
+            "max": 1.852416
+          },
+          "paths": {
+            "p50": 0.23296,
+            "p95": 0.841267,
+            "max": 1.472512
+          },
+          "plan": {
+            "p50": 0.187392,
+            "p95": 0.787456,
+            "max": 1.293312
+          },
+          "stars": {
+            "p50": 0.21504,
+            "p95": 0.815258,
+            "max": 1.312768
+          },
+          "theory": {
+            "p50": 0.59392,
+            "p95": 1.3888,
+            "max": 1.788928
+          }
+        }
+      }
+    }
+  },
+  "translationOnlyChange": {
+    "jars": [
+      "4aa2ab7642457bf0ccaef89ded5aefddae3a71beaedb553d8f1abb5813fc6d2d",
+      "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27"
+    ],
+    "key": "gt_shanhai.heliolift.ui.reference",
+    "identicalEntries": 11123,
+    "entryCount": 11124,
+    "delta": [
+      "assets/gt_shanhai/text_binary/lang.bin.xz"
+    ],
+    "identicalInputs": 10162,
+    "inputCount": 10165,
+    "identicalClasses": 6164
+  },
+  "zipSha256": "ffd85a3fbdadec0a446643bc31c479359a8f1f61e8b96b7862bbd401ebf14073",
+  "uiBaselineComparison": {
+    "firstUiJar": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+    "latestJar": "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27",
+    "sameBytes": {
+      "tooltip": {
+        "files": 6,
+        "digestByName": "d8090340a61055c663d69bd48c87bf0b55b46b668a583e3eebdc44d8f84bb0b0"
+      },
+      "jade": {
+        "files": 5,
+        "digestByName": "45b72aafe63aa8092abf5f4e08c778ccc0da4f149a5d41d8575ead5237d7a91a"
+      },
+      "survey": {
+        "files": 9,
+        "digestByName": "edf8baf4085c401975e7252697e50665899919ebce431ecd6e1deb45e79d5c89"
+      },
+      "tiers": {
+        "files": 3,
+        "digestByName": "094bd448a2e3923ae0b50aac1cccfc848633acefe6c3074f7ca92cba0dbcd009"
+      },
+      "site": {
+        "files": 16,
+        "digestByName": "868965148e7a11079e88fb2784dfb8226ebc47e2af204b1a8270105a6032f806"
+      },
+      "render": {
+        "files": 13,
+        "digestByName": "9cdc22fe414913bcdbfbd8e56963eb428f2e2739f5331142ee6e76b2a9b9387f"
+      },
+      "network": {
+        "files": 140,
+        "digestByName": "2481c9a5becc94c1e00b15907572bf02c6a1681939019dd9945e9803c48afd99"
+      },
+      "data": {
+        "files": 698,
+        "digestByName": "7566c640cf7f8f519cb3a70abfe11ec53b4c7853ff8e6a532c3d41951dfa067a"
+      },
+      "blueprints": {
+        "files": 3,
+        "digestByName": "c0db47edab009b2f61f3d6b8fdba6ad3153c7c368052fac6ef13b9762915a83e"
+      },
+      "chart": {
+        "files": 3,
+        "digestByName": "5f651f9c28ec1ee72e537a945cdac8077d76f4ec8ef2507b8df2afe1880308c0"
+      },
+      "world": {
+        "files": 3,
+        "digestByName": "d3e88fcccff4ffc28c0fca554889e714a1a6a121d0a56786b6c80a090b30c311"
+      }
+    },
+    "countsMayOverlap": true
+  },
+  "terminalRecording": {
+    "codec": "libx264",
+    "audioTracks": 0,
+    "width": 1920,
+    "height": 1080,
+    "timeline": {
+      "timeBase": "1/1000",
+      "count": 714,
+      "durationMs": 36010.0,
+      "maxTimingErrorMs": 0,
+      "keyframes": [
+        0,
+        145,
+        289,
+        432,
+        572
+      ]
+    },
+    "frames": 714,
+    "uniqueSources": 714,
+    "uniqueDecoded": 714,
+    "maxRgbMae": 2.105525,
+    "sky": {
+      "pairs": 713,
+      "minimumMeanRgbChange": 0.01908992,
+      "unchangedPairs": 0
+    },
+    "timing": "variable",
+    "timelineSha256": "7add928a5adb469986d93773bac0b0aff1d80706a09c7f9aeab9250e48fbaa66",
+    "jarSha256": "cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27",
+    "skySha256": "2bbaf98ffbf7b3caea5b48639bd8a1ec214d90a554d5452f1e0ba18a7c7cc4ed",
+    "loaded": [
+      "HelioliftArt",
+      "HelioliftCanvas",
+      "HelioliftDesk",
+      "HelioliftMesh",
+      "HelioliftProjection",
+      "HelioliftReadout",
+      "HelioliftSurvey",
+      "HelioliftTerminal"
+    ],
+    "exitCode": 0,
+    "pages": [
+      {
+        "page": "site",
+        "first": 0,
+        "frames": 145,
+        "startMs": 0,
+        "durationMs": 7268,
+        "longestFrameMs": 83,
+        "rate": 19.95
+      },
+      {
+        "page": "paths",
+        "first": 145,
+        "frames": 144,
+        "startMs": 7268,
+        "durationMs": 7188,
+        "longestFrameMs": 59,
+        "rate": 20.033
+      },
+      {
+        "page": "plan",
+        "first": 289,
+        "frames": 143,
+        "startMs": 14456,
+        "durationMs": 7208,
+        "longestFrameMs": 123,
+        "rate": 19.839
+      },
+      {
+        "page": "stars",
+        "first": 432,
+        "frames": 140,
+        "startMs": 21664,
+        "durationMs": 7195,
+        "longestFrameMs": 142,
+        "rate": 19.458
+      },
+      {
+        "page": "theory",
+        "first": 572,
+        "frames": 142,
+        "startMs": 28859,
+        "durationMs": 7151.0,
+        "longestFrameMs": 113,
+        "rate": 19.857
+      }
+    ],
+    "clock": {
+      "periodMs": 18000,
+      "ptsMs": 36010.0,
+      "monotonicMs": 35997.186,
+      "callbackMs": 36009,
+      "maxSkewMs": 35.462,
+      "maxRenderLagMs": 124,
+      "rate": 19.828,
+      "wraps": 2
+    },
+    "reference": {
+      "zh_cn": {
+        "file": "spectrum-zh_cn.png",
+        "sha256": "41d83f69edd551433169f47ab5b5d28df241343ff3fdfaaa87fce3a55f396527",
+        "reference": "《更多巨构》分级模式第 5 阶段。\n本装置不产矿、不耗电。",
+        "narrationMatched": true,
+        "frameSize": [
+          1280,
+          960
+        ],
+        "guiScale": 4,
+        "scrollEnd": 0.0,
+        "linePixels": [
+          4099,
+          2741
+        ]
+      },
+      "en_us": {
+        "file": "spectrum-en_us.png",
+        "sha256": "5215235bf67771b36a70077bcb8c5e162d02777a52e1aa878032879178096677",
+        "reference": "Gigastructures, stage 5 (scaled).\nNo mining or power use here.",
+        "narrationMatched": true,
+        "frameSize": [
+          1280,
+          960
+        ],
+        "guiScale": 4,
+        "scrollEnd": 0.0,
+        "linePixels": [
+          3227,
+          2809
+        ]
+      },
+      "zh_tw": {
+        "file": "spectrum-zh_tw.png",
+        "sha256": "e2aed496e7277d177cb3179b69400e76605f3496a8b7dd956eaeefec6bb283ef",
+        "reference": "《更多巨構》分級模式第 5 階段。\n本裝置不產礦、不耗電。",
+        "narrationMatched": true,
+        "frameSize": [
+          1280,
+          960
+        ],
+        "guiScale": 4,
+        "scrollEnd": 0.0,
+        "linePixels": [
+          4397,
+          3208
+        ]
+      }
+    },
+    "site": {
+      "tier": "O",
+      "matched": 60662,
+      "missing": 0,
+      "unloaded": 0,
+      "unknown": 0,
+      "clear": 8,
+      "camera": [
+        -0.38999998569488525,
+        0.5199999809265137,
+        1.0
+      ]
+    },
+    "capture": {
+      "width": 1920.0,
+      "height": 1080.0,
+      "gui": 4.0,
+      "lang": "zh_cn",
+      "fpsLimit": 20.0,
+      "rendered": 1412.0,
+      "backlog": 0.0
+    },
+    "events": [
+      {
+        "name": "fold",
+        "afterMs": 1993.0,
+        "page": "SITE",
+        "star": "O",
+        "open": false
+      },
+      {
+        "name": "open",
+        "afterMs": 4976.0,
+        "page": "SITE",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "paths",
+        "afterMs": 7239.0,
+        "page": "PATHS",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "next-path",
+        "afterMs": 10442.0,
+        "page": "PATHS",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "plan",
+        "afterMs": 14424.0,
+        "page": "PLAN",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "next-part",
+        "afterMs": 17740.0,
+        "page": "PLAN",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "stars",
+        "afterMs": 21635.0,
+        "page": "STARS",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "G",
+        "afterMs": 22840.0,
+        "page": "STARS",
+        "star": "G",
+        "open": true
+      },
+      {
+        "name": "B",
+        "afterMs": 24640.0,
+        "page": "STARS",
+        "star": "B",
+        "open": true
+      },
+      {
+        "name": "O",
+        "afterMs": 26645.0,
+        "page": "STARS",
+        "star": "O",
+        "open": true
+      },
+      {
+        "name": "theory",
+        "afterMs": 28830.0,
+        "page": "THEORY",
+        "star": "O",
+        "open": true
+      }
+    ],
+    "releaseVideo": "terminal.mp4",
+    "sheet": "terminal-frames.png",
+    "comparison": "All frames sampled on an 8-pixel grid. Twelve retained originals compared at every pixel."
+  },
+  "media": {
+    "before-after.png": {
+      "sha256": "9d244714a099ee80935ac71d5b8ad115917a37d7795bd21b0763f06822f9ef69",
+      "bytes": 1827658,
+      "pixels": [
+        1280,
+        1800
+      ]
+    },
+    "drawer.png": {
+      "sha256": "efb120a06bca5878dbe22b067883c19543063d79b0a6e3dc626e5044fda69e17",
+      "bytes": 1982417,
+      "pixels": [
+        1920,
+        1080
+      ]
+    },
+    "fallback.png": {
+      "sha256": "841f107cd2136955e39d0e56a1627d2f6297225a4bd8c9a54e2dbf67f79e2218",
+      "bytes": 1156653,
+      "pixels": [
+        1920,
+        1080
+      ]
+    },
+    "five-pages.png": {
+      "sha256": "3e1003453d9f835457cfdc6813ba319038593df266ffb4d9006b2fc3cafc944e",
+      "bytes": 1118058,
+      "pixels": [
+        1920,
+        1080
+      ]
+    },
+    "full-width.png": {
+      "sha256": "3049213177b1acfee926073fa5359fb6130524383e635f22b5c10a04731b232c",
+      "bytes": 2030941,
+      "pixels": [
+        1920,
+        1080
+      ]
+    },
+    "in-game.mp4": {
+      "sha256": "5d3c57c3d925205d8df18198db6cf9783c16ce3df3c35c35b809d5913285c1f1",
+      "bytes": 10580502
+    },
+    "index.html": {
+      "sha256": "897192ffba19a20d2cf7f6b1da3fb6e56f38e2773930c4c4b4e6db840548e15f",
+      "bytes": 32333
+    },
+    "narrow.png": {
+      "sha256": "1257113daef97139068041845048abbd8ded9dacff1d0d4a3cc6f61ebdbdda46",
+      "bytes": 875097,
+      "pixels": [
+        1280,
+        960
+      ]
+    },
+    "original-speed.mp4": {
+      "sha256": "ac3e7382a00b2412c46e3a2a7b78d036692b4e7b561a127423b2c1d37f90e157",
+      "bytes": 8873096
+    },
+    "recovered.png": {
+      "sha256": "547a6dd2669cd4140bc68a556d7866b535d7637972d3f2ce112f1055c7263d00",
+      "bytes": 1568004,
+      "pixels": [
+        1920,
+        1080
+      ]
+    },
+    "reduced-contrast.png": {
+      "sha256": "df6feab239a43218c429ab92baede66486c6d0badd24ae101e9d2addc49b1a40",
+      "bytes": 1257940,
+      "pixels": [
+        1920,
+        1080
+      ]
+    },
+    "reference-stars.png": {
+      "sha256": "294ede9b7194c13ef9ad3dfedf3a87918c8701e2f70d4aee5e5144c23577f1ba",
+      "bytes": 487297,
+      "pixels": [
+        960,
+        540
+      ]
+    },
+    "small.png": {
+      "sha256": "7eae4a9511bb8ad430b6cd715c2f8385337b8fc2c6c830824de6cfc7b000f5c8",
+      "bytes": 922902,
+      "pixels": [
+        1280,
+        960
+      ]
+    },
+    "spectrum-en_us.png": {
+      "sha256": "5215235bf67771b36a70077bcb8c5e162d02777a52e1aa878032879178096677",
+      "bytes": 1017065,
+      "pixels": [
+        1280,
+        960
+      ]
+    },
+    "spectrum-zh_cn.png": {
+      "sha256": "41d83f69edd551433169f47ab5b5d28df241343ff3fdfaaa87fce3a55f396527",
+      "bytes": 1035823,
+      "pixels": [
+        1280,
+        960
+      ]
+    },
+    "spectrum-zh_tw.png": {
+      "sha256": "e2aed496e7277d177cb3179b69400e76605f3496a8b7dd956eaeefec6bb283ef",
+      "bytes": 1029770,
+      "pixels": [
+        1280,
+        960
+      ]
+    },
+    "terminal-frames.png": {
+      "sha256": "4950aa9ecdec0c99786855d4e66997d29e565e1ee4ba7bad3e0a24f314eded53",
+      "bytes": 1737294,
+      "pixels": [
+        1460,
+        1105
+      ]
+    },
+    "terminal.mp4": {
+      "sha256": "9fb2635bb6d23d9cf57615683d60fae691ac9fbf683346f8bf87595083a53ba5",
+      "bytes": 10853583
+    },
+    "terminal.png": {
+      "sha256": "9de7a1b6bcd6d9c75e9be6def678505666541ab3fea33dd9d2c3fac457e82be3",
+      "bytes": 1692525,
+      "pixels": [
+        1920,
+        1080
+      ]
+    }
+  }
+}

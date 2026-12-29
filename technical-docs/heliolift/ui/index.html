@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>举星者 · 界面实拍对照</title>
+  <style>
+    :root {color-scheme:dark;--ink:#f2f2ff;--soft:#b0b2ca;--light:#c3bdff;--rule:#363549}
+    * {box-sizing:border-box}
+    [hidden] {display:none!important}
+    body {margin:0;background:#080910;color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+    main {width:94vw;max-width:min(1440px,max(840px,calc((100svh - 280px)*16/9)));margin:clamp(14px,2vh,30px) auto 12px}
+    header,nav,.set,figcaption,footer,.pager,.film {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+    header,figcaption,footer {justify-content:space-between}
+    h1 {margin:0;font-size:clamp(22px,2vw,31px);letter-spacing:.08em;font-weight:600}
+    small {font:500 13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--soft);letter-spacing:.05em}
+    button,a {font:inherit;color:var(--light);cursor:pointer;text-decoration:none}
+    button {padding:0;border:0;background:none}
+    .film {gap:9px;padding:8px 14px;border:1px solid #726fa2;border-radius:6px;background:#211f37;font-weight:600}
+    .film:hover,.pager button:hover {background:#373259}
+    nav {gap:0 24px;margin-top:10px;border-bottom:1px solid var(--rule)}
+    nav button {min-height:42px;border-bottom:2px solid transparent;color:var(--soft)}
+    nav button[aria-pressed=true] {border-color:var(--light);font-weight:600;color:var(--ink)}
+    .set {gap:0 6px;margin:8px 0 12px;font-size:14px}
+    .set::before {content:attr(aria-label);margin-right:10px}
+    .ready .set::before {display:none}
+    .set a {display:inline-flex;align-items:center;min-height:36px;padding:4px 11px;border-radius:5px;color:var(--soft)}
+    .set a[aria-current] {color:var(--ink);background:#24233d;box-shadow:inset 0 0 0 1px #57547b}
+    button:hover,.set a:hover,a:hover {color:white}
+    .set a:hover,#open:hover {text-decoration:underline;text-underline-offset:.3em}
+    button:active,.set a:active,.film:active {background:#373259;color:white}
+    :focus-visible {outline:3px solid #9bcbff;outline-offset:3px}
+    figure {margin:0}
+    #scene {display:grid;place-items:center;aspect-ratio:16/9;position:relative;cursor:zoom-in;background:#10111f;box-shadow:0 0 0 1px #33344c}
+    #scene img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+    #missing {color:var(--soft);padding:16px;text-align:center;overflow-wrap:anywhere}
+    figcaption {margin-top:12px}
+    #caption {flex:1 1 25em;min-width:0}
+    strong {font-size:16px;font-weight:600}
+    #count {margin-left:12px;font:13px Consolas,monospace;color:var(--light);white-space:nowrap}
+    p {margin:2px 0 0;color:var(--soft);font-size:14px}
+    .pager {gap:14px;font-size:14px}
+    .pager button {display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--rule);border-radius:6px}
+    .pager a {display:inline-flex;align-items:center;min-height:44px}
+    footer {margin-top:12px;padding-top:9px;border-top:1px solid var(--rule);font-size:13px;color:var(--soft)}
+    @media (min-width:900px) and (max-height:880px) {
+      main {max-width:max(840px,calc((100svh - 231px)*16/9));margin:10px auto}
+      nav {margin-top:3px}
+      .set {margin:4px 0 8px}
+      figcaption {margin-top:8px}
+      footer {margin-top:7px;padding-top:6px}
+    }
+    @media (max-width:650px) {
+      main {width:92vw}
+      body {font-size:14px}
+      header small {display:block;margin-top:2px}
+      .film {padding:9px 10px;font-size:13px}
+      nav {display:grid;grid-template-columns:repeat(3,1fr);gap:0 7px}
+      nav button,.set a {min-height:44px;white-space:nowrap}
+      .set {gap:0 4px;font-size:13px}
+      .set a {padding:4px 8px}
+      #scene.narrow {aspect-ratio:4/3}
+      figcaption {align-items:stretch}
+      #caption {flex-basis:100%}
+      .pager {width:100%;justify-content:space-between}
+      .pager button {width:64px}
+      footer {margin-top:9px;gap:4px 12px}
+    }
+    @media (max-width:360px) {
+      nav {font-size:13px;gap:0 4px}
+      .set a {padding:4px 6px}
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      button,.film,.set a {transition:background-color .12s,color .12s}
+    }
+    @media (forced-colors:active) {
+      nav button[aria-pressed=true],.set a[aria-current] {border-bottom:3px solid Highlight}
+      :focus-visible {outline-color:Highlight}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>举星者 <small>界面实拍对照</small></h1>
+    <a class="film" href="terminal.mp4"><svg width="13" height="16" viewBox="0 0 13 16" aria-hidden="true"><path fill="currentColor" d="M1 1v14l11-7Z"/></svg>播放终端实录 · 20 秒</a>
+  </header>
+  <nav id="groups" aria-label="选择截图分组" hidden></nav>
+  <div id="catalog">
+    <div class="set" role="group" aria-label="终端">
+      <a href="terminal.png" data-note="左侧展示蓝图模型，右侧列出现场的星心、锚座和光路读数。">O 型现场</a>
+      <a href="standard.png" data-note="常规型的球壳带有暖色辉线。右侧可核对本轮扫描结果。">常规型现场</a>
+      <a href="ab.png" data-note="AB 型的球壳带有蓝白辉线。右侧显示这座结构的坐标。">AB 型现场</a>
+      <a href="blueprint.png" data-note="金色标出所选部件的位置，右侧列出单座蓝图用量。">结构蓝图</a>
+      <a href="spectrum.png" data-note="光谱、月产和能耗取自《更多巨构》，仅供参考。这里的举星者不产矿、不耗电。">光谱参考</a>
+      <a href="principle.png" data-note="从外层等离子体到矿物的科幻设想，附本项目的选址参考。">提取原理</a>
+    </div>
+    <div class="set" role="group" aria-label="物品提示">
+      <a href="tip.png" data-note="在物品栏中指向聚焦孔，查看用途、适用型号和终端入口。">聚焦孔</a>
+      <a href="tip-detail.png" data-note="展开详情，对照不同型号的聚焦孔用量。">用量对照</a>
+      <a href="shield.png" data-note="从聚焦孔移到相邻的热屏蔽。提示框跟随格位移动，切换到对应部件的用途。">热屏蔽</a>
+      <a href="en-tip-narrow.png" data-note="窄窗口下，英文物品提示将三种型号的方块用量分行列出。">英文 · 用量</a>
+      <a href="before-item.png" data-note="更新前，聚焦孔的物品提示列出核对星心位置的命令。">更新前</a>
+    </div>
+    <div class="set" role="group" aria-label="Jade">
+      <a href="jade.png" data-note="对准部件，Jade 显示对应型号、锚座状态和畅通光路数。">现场概览</a>
+      <a href="jade-blocked.png" data-note="光路受阻时，观察面板中的畅通数量和状态提示。">光路受阻</a>
+      <a href="jade-detail.png" data-note="展开 Jade 详情，核对星心和锚座的坐标。">坐标详情</a>
+      <a href="tw-jade-narrow.png" data-note="窄窗口下的繁体中文观测卡片。可同时核对星心、锚座和已测光路。">繁中 · 详情</a>
+      <a href="before-site.png" data-note="更新前，Jade 显示聚焦孔的名称与方块坐标。">更新前</a>
+    </div>
+    <div class="set" role="group" aria-label="现场核对">
+      <a href="blocked.png" data-note="聚焦孔之间有方块挡住光路。右侧的待查位置指向障碍物。">光路受阻</a>
+      <a href="restored.png" data-note="移除障碍物后，同一条光路恢复畅通。">恢复畅通</a>
+      <a href="lens.png" data-note="光路端点缺少聚焦孔，待查位置指向端点。">缺少聚焦孔</a>
+      <a href="support.png" data-note="锚座周围缺少支臂，终端提示先核对锚座。">缺少支臂</a>
+      <a href="partial.png" data-note="部分区块尚未加载，未读到的位置暂不判定。">区块未加载</a>
+      <a href="loose.png" data-note="散件未关联已加载的锚座，打开后显示蓝图预览。">散件预览</a>
+    </div>
+    <div class="set" role="group" aria-label="区块交界">
+      <a href="jade-partial.png" data-note="Jade 显示实测 5/5 畅通。另有 3 条光路经过尚未加载的区块，状态未知。">Jade 读数</a>
+      <a href="edge-site.png" data-note="从同一处打开终端，现场页分别列出已测光路的畅通比例和待核对的条数。">现场读数</a>
+      <a href="edge-paths.png" data-note="选中一条状态未知的光路。待查位置指向尚未加载的格位。">未知光路</a>
+      <a href="high-contrast.png" data-note="在同一位置开启这两项设置后，可对照文字、线条和底色。">高对比度与减少动态</a>
+    </div>
+    <div class="set" role="group" aria-label="缩放与语言">
+      <a href="scale2.png" data-note="调小界面缩放后，查看简体中文的现场读数。">简中 · 现场</a>
+      <a href="cn-narrow.png" data-note="窄窗口下的简体中文光谱表。产出与能耗仅供参考。">简中 · 光谱</a>
+      <a href="tw-narrow.png" data-note="窄窗口下的繁体中文结构蓝图。">繁中 · 蓝图</a>
+      <a href="en-narrow.png" data-note="窄窗口下的英文常规型蓝图。">英文 · 蓝图</a>
+    </div>
+  </div>
+  <figure>
+    <a id="scene" href="terminal.png" target="_blank" rel="noopener" aria-label="打开当前截图原图">
+      <img src="terminal.png" alt="举星者 O 型现场，左侧为蓝图模型，右侧为现场读数。">
+      <span id="missing" role="alert" hidden></span>
+    </a>
+    <figcaption>
+      <div id="caption" role="status" aria-atomic="true">
+        <strong id="title">终端 · O 型现场</strong><span id="count"></span>
+        <p id="note"></p>
+      </div>
+      <div class="pager">
+        <button type="button" id="prev" aria-label="上一张截图" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        <a id="open" href="terminal.png" target="_blank" rel="noopener">查看原图 ↗</a>
+        <button type="button" id="next" aria-label="下一张截图" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      </div>
+    </figcaption>
+  </figure>
+  <footer>
+    <span id="hint" hidden>按 ← → 切换截图，点击画面查看原图。复制地址栏链接可直达当前截图。</span>
+    <span>Minecraft Forge · 1.20.1</span>
+  </footer>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const groups = byId("groups");
+  const sets = Array.from(document.querySelectorAll(".set"));
+  const pictures = Array.from(document.querySelectorAll(".set a"));
+  const scene = byId("scene");
+  const photo = scene.querySelector("img");
+  let current = pictures[0];
+
+  function show(link) {
+    const onPicture = pictures.includes(document.activeElement);
+    current.removeAttribute("aria-current");
+    current = link;
+    current.setAttribute("aria-current", "true");
+    const selection = current.parentElement;
+    sets.forEach((set, i) => {
+      set.hidden = set !== selection;
+      groups.children[i].setAttribute("aria-pressed", String(!set.hidden));
+    });
+    const name = selection.getAttribute("aria-label") + " · " + current.textContent;
+    const path = current.dataset.file;
+    byId("title").textContent = name;
+    byId("count").textContent = (pictures.indexOf(current) + 1) + " / " + pictures.length;
+    byId("note").textContent = current.dataset.note;
+    scene.href = byId("open").href = path;
+    scene.classList.toggle("narrow", path.endsWith("-narrow.png"));
+    scene.setAttribute("aria-label", "打开原图，" + name);
+    byId("missing").hidden = true;
+    photo.hidden = false;
+    photo.alt = name + "。" + current.dataset.note;
+    photo.src = path;
+    if (onPicture) current.focus();
+    if (location.hash !== current.hash) {
+      try {
+        history.replaceState(history.state, "", current.hash);
+      } catch {
+        // Some local file viewers restrict the History API.
+        location.replace(current.hash);
+      }
+    }
+  }
+
+  function fromAddress() {
+    show(pictures.find(link => link.hash === location.hash) || pictures[0]);
+  }
+
+  function move(delta, start = current) {
+    const index = (pictures.indexOf(start) + delta + pictures.length) % pictures.length;
+    show(pictures[index]);
+  }
+
+  photo.addEventListener("error", () => {
+    photo.hidden = true;
+    byId("missing").textContent = "无法读取本地截图 " + current.dataset.file;
+    byId("missing").hidden = false;
+  });
+  sets.forEach(set => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = set.getAttribute("aria-label");
+    button.addEventListener("click", () => show(set.querySelector("a")));
+    groups.append(button);
+  });
+  pictures.forEach(link => {
+    // Without JavaScript the same links still open the original files.
+    link.dataset.file = link.getAttribute("href");
+    link.href = "#" + link.dataset.file.replace(/\.png$/, "");
+    link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      show(link);
+    });
+  });
+  byId("prev").addEventListener("click", () => move(-1));
+  byId("next").addEventListener("click", () => move(1));
+  document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const focused = document.activeElement;
+    const group = Array.from(groups.children).indexOf(focused);
+    if (group >= 0) {
+      const index = (group + direction + sets.length) % sets.length;
+      show(sets[index].querySelector("a"));
+      groups.children[index].focus();
+    } else {
+      move(direction, pictures.includes(focused) ? focused : current);
+    }
+  });
+  window.addEventListener("hashchange", fromAddress);
+  fromAddress();
+  byId("catalog").classList.add("ready");
+  for (const id of ["groups", "prev", "next", "hint"]) byId(id).hidden = false;
+</script>
+</body>
+</html>

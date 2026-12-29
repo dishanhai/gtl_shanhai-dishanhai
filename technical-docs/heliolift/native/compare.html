@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>举星者 · 游戏实景对照</title>
+<style>
+  :root {color-scheme:dark;--ink:#f2f2ff;--soft:#b0b2ca;--light:#c3bdff;--rule:#363549}
+  * {box-sizing:border-box}
+  body {margin:0;background:#080910;color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+  main {width:min(94vw,1440px,max(840px,calc((100svh - 272px)*16/9)));margin:clamp(14px,2vh,32px) auto 12px}
+  header,nav,footer,.caption {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+  header,.caption {justify-content:space-between}
+  h1 {margin:0;font-size:clamp(22px,2vw,31px);letter-spacing:.08em;font-weight:600}
+  small {font:500 13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--soft);letter-spacing:.05em}
+  a {color:var(--light);text-underline-offset:.3em}
+  a:hover {color:white}
+  .film {display:flex;gap:8px;align-items:center;text-decoration:none;padding:8px 14px;border:1px solid #726fa2;border-radius:6px;background:#211f37;font-weight:600}
+  .film:hover {background:#373259}
+  nav {gap:0 23px;margin:12px 0 14px;border-bottom:1px solid var(--rule)}
+  button {font:inherit;cursor:pointer;color:var(--soft);border:none;background:transparent;padding:6px 0 8px;border-bottom:2px solid transparent}
+  button:hover,button[aria-pressed=true] {color:white;border-color:var(--light)}
+  button:active,.film:active {color:#c6bbff;background:#373259}
+  :focus-visible {outline:3px solid #9bcbff;outline-offset:3px}
+  figure {margin:0}
+  #scene {position:relative;aspect-ratio:16/9;background:#10111f;isolation:isolate;overflow:hidden;--split:50%;box-shadow:0 0 0 1px #33344c}
+  #scene img,#slide {position:absolute;inset:0;margin:0;width:100%;height:100%;user-select:none}
+  #left {clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+  #rule {position:absolute;top:0;bottom:0;left:var(--split);border-left:2px solid white;transform:translateX(-1px);box-shadow:0 0 4px #101022}
+  #rule::before {content:"‹  ›";white-space:pre;position:absolute;top:72%;left:-1px;transform:translate(-50%,-50%);width:39px;line-height:37px;text-align:center;background:#171727ee;font-size:22px;border:1px solid white;border-radius:50%}
+  #scene[data-edge] #rule {display:none}
+  #slide {appearance:none;opacity:0;cursor:ew-resize;touch-action:pan-y}
+  #scene:focus-within {outline:3px solid #9bcbff;outline-offset:3px}
+  figcaption {margin-top:12px}
+  .caption {gap:6px;font-size:14px}
+  .caption a {color:#e4e2ff}
+  .caption span {font:13px Consolas,monospace;color:var(--light);font-variant-numeric:tabular-nums}
+  p {margin:8px 0 0}
+  footer {justify-content:space-between;margin-top:12px;color:var(--soft);font-size:13px;border-top:1px solid var(--rule);padding-top:10px}
+  @media(min-width:900px) and (max-height:880px) {
+    main {width:min(94vw,max(840px,calc((100svh - 222px)*16/9)));margin:12px auto}
+    nav {margin:4px 0 10px}
+    figcaption {margin-top:8px}
+    footer {margin-top:6px;padding-top:6px}
+  }
+  @media(max-width:650px) {
+    body {font-size:14px}
+    main {width:92vw}
+    header small {display:block;margin-top:3px}
+    nav {display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px}
+    button {min-height:44px}
+    .film {font-size:13px;padding:8px 10px}
+    #rule::before {width:29px;line-height:27px;font-size:17px}
+    .caption {font-size:13px}
+    .caption a {padding:5px 0}
+  }
+  @media(max-width:360px) {.caption span {display:none}}
+  @media(forced-colors:active) {
+    button[aria-pressed=true] {border-color:Highlight;border-bottom-width:4px}
+    #rule {border-color:Highlight}
+  }
+</style>
+<main>
+  <header>
+    <h1>举星者 <small>O 型 · 游戏实景对照</small></h1>
+    <a class="film" href="world.mp4"><svg width="13" height="16" viewBox="0 0 13 16" aria-hidden="true"><path fill="currentColor" d="M1 1v14l11-7Z"/></svg>播放实录　00:36</a>
+  </header>
+  <nav aria-label="选择机位或测试">
+    <button type="button" aria-pressed="true">夜间全景</button>
+    <button type="button" aria-pressed="false">抽取束</button>
+    <button type="button" aria-pressed="false">正午</button>
+    <button type="button" aria-pressed="false">光路中断</button>
+    <button type="button" aria-pressed="false">前景遮挡</button>
+    <button type="button" aria-pressed="false">聚焦孔</button>
+  </nav>
+  <figure>
+    <div id="scene">
+      <img id="right" alt="视频参考版的 O 型举星者" src="o.png">
+      <img id="left" alt="首次接入时的 O 型举星者" src="../o.png">
+      <div id="rule" aria-hidden="true"></div>
+      <input id="slide" type="range" min="0" max="100" value="50" aria-label="左图占比" aria-describedby="tip note">
+    </div>
+    <figcaption>
+      <div class="caption"><a id="before" href="../o.png">左 · 首次接入 ↗</a><span id="balance" aria-hidden="true">50 / 50</span><a id="after" href="o.png">右 · 视频参考版 ↗</a></div>
+      <p id="note" aria-live="polite"></p>
+    </figcaption>
+  </figure>
+  <footer>
+    <span id="tip">拖动分界线或按左右键。Home 和 End 可看单张，点击左右图名打开原图。</span>
+    <span>Forge 1.20.1　·　1920 × 1080　·　<a href="verification.json">验收记录</a></span>
+  </footer>
+</main>
+<script>
+  const pairs = [
+    ["../o.png","o.png","首次接入","视频参考版","从球心看到球缘，蜂巢交点逐渐变亮。前景环架挡住背后的日冕。"],
+    ["../beam.png","beam.png","首次接入","视频参考版","左侧靠近恒星，白热的束根沿光路收细。右侧捕获阵列的聚焦孔内壁接住红光。"],
+    ["day-before.png","day.png","混色调整前","混色调整后","两幅都是正午。观察顶部光束和球缘，天空较亮时仍能分辨红色束芯与紫色日冕。"],
+    ["blocked.png","restored.png","石块截断","移除石块","只截断画面中间的一条光路。束芯和两端的反光一起熄灭，相邻光束仍在工作。"],
+    ["oculus-wall.png","oculus-open.png","有前景墙","拆墙后","光路本身保持畅通。启用 Oculus 直通光影包后，前景的不透明方块仍能挡住后面的光束。"],
+    ["collar-gap.png","collar-back.png","缺一格","补回方块","拆除中心上方一格，反光随方块消失。中心孔保持完好，抽取束继续工作。"]
+  ];
+  const byId = id => document.getElementById(id);
+  const buttons = document.querySelectorAll("nav button");
+  const slide = byId("slide");
+  function split() {
+    const n = slide.valueAsNumber;
+    byId("scene").style.setProperty("--split", n + "%");
+    byId("scene").toggleAttribute("data-edge", n === 0 || n === 100);
+    byId("balance").textContent = n + " / " + (100 - n);
+    slide.setAttribute("aria-valuetext", "左图 " + n + "%，右图 " + (100 - n) + "%");
+  }
+  function select(i) {
+    const [l,r,a,b,note] = pairs[i];
+    buttons.forEach((btn,k) => btn.setAttribute("aria-pressed", String(k === i)));
+    const title = buttons[i].textContent;
+    byId("left").src = byId("before").href = l;
+    byId("right").src = byId("after").href = r;
+    byId("left").alt = title + "，" + a;
+    byId("right").alt = title + "，" + b;
+    byId("before").textContent = "左 · " + a + " ↗";
+    byId("after").textContent = "右 · " + b + " ↗";
+    byId("note").textContent = note;
+    slide.value = 50;
+    split();
+  }
+  buttons.forEach((button,i) => button.addEventListener("click", () => select(i)));
+  slide.addEventListener("input",split);
+  select(0);
+</script>
+</html>

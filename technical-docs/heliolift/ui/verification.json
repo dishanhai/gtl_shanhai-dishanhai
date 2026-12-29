@@ -1,0 +1,917 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.16",
+  "version": "5.0.1.Alpha.1",
+  "baseCommit": "b907bfa357ccfdfc26fadf413520dc3580cac8da",
+  "jarSha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+  "runs": {
+    "baseline": {
+      "sha256": "b7da6d01edae29371dd1ec6277c5494bad750b5113351548d77fed3d4321f86c",
+      "exitCode": 0,
+      "screenshots": 6,
+      "markers": []
+    },
+    "inspection": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 26,
+      "markers": [
+        "completed frames=26 saved=26 errors=0 ticks=1847"
+      ]
+    },
+    "localization": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 45,
+      "markers": [
+        "completed errors=0 frames=45 saved=45"
+      ]
+    },
+    "diagnostics": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 18,
+      "markers": [
+        "completed frames=18 saved=18 errors=0 ticks=1494"
+      ]
+    },
+    "shared-panel": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 0,
+      "markers": [
+        "completed errors=0 ticks=208 receipt=finish"
+      ]
+    },
+    "pagination": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 18,
+      "markers": [
+        "completed frames=18 saved=18 errors=0"
+      ]
+    },
+    "compatibility": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 7,
+      "markers": [
+        "completed frames=7 saved=7 errors=0"
+      ]
+    },
+    "jade-disabled": {
+      "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+      "exitCode": 0,
+      "screenshots": 7,
+      "markers": [
+        "completed frames=7 saved=7 errors=0"
+      ]
+    }
+  },
+  "images": {
+    "before-site.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "ae43be4ce3824841e7793e7688014b856b4d71752f9e83dea8e9dbecc952dfba",
+      "run": "baseline",
+      "source": "terminal4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "before-item.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "2aa13efdfb720a0da319bc125992ea138da62879b81329a4acd60fa487aa2cb8",
+      "run": "baseline",
+      "source": "tip4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "terminal.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "08a04bfc20c5d4c2af4aa308a69b5831448d23ffb4148393b3e4e3633e191b9c",
+      "run": "inspection",
+      "source": "terminal4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "standard.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "ad6c9938100bf98d5947904c48a8a71613575145a7c8edf8825530757ea54295",
+      "run": "inspection",
+      "source": "standard-terminal4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "ab.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "90aaad1285b57d81df5d6e50a8f98f2def93caca8f5be00f6578472f1ee8927c",
+      "run": "inspection",
+      "source": "ab-terminal4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "blueprint.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "19bb0b736825c1efac2f237572ec232e66c2fcb358253c6c51444a47a2fc0740",
+      "run": "inspection",
+      "source": "blueprint4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "spectrum.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "bc955fb406ec06090badf6277aeed3bb0c23cc3e0f3ff9e618f700dabbf02869",
+      "run": "inspection",
+      "source": "spectrum4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "principle.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "f4a2954ff632c2368cc5b4edd6d72631d38a5a652d61e81779ca5167e858dcac",
+      "run": "inspection",
+      "source": "principle4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "tip.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "97444742658a07efd6716719a40d9c9ebfce32a5d6b8e832d7bde4748d362884",
+      "run": "inspection",
+      "source": "tip4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "shield.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "0075cdefca71f3aa30a079a347e31e428bcdca88df0b28330333cc32a378b271",
+      "run": "inspection",
+      "source": "part4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "jade.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "9598ada12ee6022f4dd8a44126bb5eaf8374150f2a5af40bcd1c71a15fd0d500",
+      "run": "inspection",
+      "source": "jade4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "jade-blocked.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "8c42c802e87003a130968df7a844e3b93e2408be7780f8596f9a3b3686ae5a61",
+      "run": "inspection",
+      "source": "jade-blocked4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "blocked.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "1972cbdd8500e91cda13fee02f89914af7b415e3936b4ae10c7dc502306beb2f",
+      "run": "inspection",
+      "source": "blocked4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "restored.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "15177b8f526ee267ea6f13595a637321266db06ee106dbbe6ecae4e263e601e3",
+      "run": "inspection",
+      "source": "restored4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "loose.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "c38f95457c45b28de7594b414f62368e24fb0829d1e18924054977d9b9c278a8",
+      "run": "inspection",
+      "source": "loose-blueprint4.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "scale2.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "c2bc06c239865352e21b01b51ed8a0cd904b426b285afa7cc4767da635640558",
+      "run": "inspection",
+      "source": "terminal2.png",
+      "guiScale": 2,
+      "language": "zh_cn"
+    },
+    "tip-detail.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "4f22b95747254b1728f29d28a114dd9d3f613f73a1353586916fe9c50e33749c",
+      "run": "localization",
+      "source": "zh_cn-wide-tooltip-detail.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "jade-detail.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "0fc693dcfdb74df9d2784297cd3cb3a7f71b6d84638ba4cdda063aca406cb957",
+      "run": "localization",
+      "source": "zh_cn-wide-jade-detail.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "cn-narrow.png": {
+      "resolution": [
+        1280,
+        960
+      ],
+      "sha256": "0d75f21c61b9cef0e77870840c31750d82485171fa92311cd5877440059ffe4e",
+      "run": "localization",
+      "source": "zh_cn-narrow-spectrum.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "tw-narrow.png": {
+      "resolution": [
+        1280,
+        960
+      ],
+      "sha256": "1dd3beac2c28b5548330f0b179c497397d58ec62926bd512037bc13cbdbef539",
+      "run": "localization",
+      "source": "zh_tw-narrow-plan-o.png",
+      "guiScale": 4,
+      "language": "zh_tw"
+    },
+    "en-narrow.png": {
+      "resolution": [
+        1280,
+        960
+      ],
+      "sha256": "6faa70dc6108e9aa48458856f094f97eb590ccaee4c0aa15ccd0841d5f6af091",
+      "run": "localization",
+      "source": "en_us-narrow-plan-standard.png",
+      "guiScale": 4,
+      "language": "en_us"
+    },
+    "tw-jade-narrow.png": {
+      "resolution": [
+        1280,
+        960
+      ],
+      "sha256": "d2c955fa1e00da6b24ec41187a705c1d1e9a1e2738818b0e76413a6cd001b23c",
+      "run": "localization",
+      "source": "zh_tw-narrow-jade-detail.png",
+      "guiScale": 4,
+      "language": "zh_tw"
+    },
+    "en-tip-narrow.png": {
+      "resolution": [
+        1280,
+        960
+      ],
+      "sha256": "78745a68efbf89b98fcfbeb240f71b5a29691264c7c95fa2cbe8187a7cac6704",
+      "run": "localization",
+      "source": "en_us-narrow-tooltip-detail.png",
+      "guiScale": 4,
+      "language": "en_us"
+    },
+    "lens.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "fa7e61681ab36fb9595b4d53dec646db0b98c2a05fe192b1000df887aa0eeaf4",
+      "run": "diagnostics",
+      "source": "fault-lens-missing.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "support.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "3e621d5ca69c27a738955a89aee7c6523f68afd9c4fac2a9b119ae6deb27a9a7",
+      "run": "diagnostics",
+      "source": "fault-unmounted.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "partial.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "7298db34982b50ddc85d952ae66b0b3b611ab63b1133b68ec11a2ac58452ea6f",
+      "run": "diagnostics",
+      "source": "fault-scan-partial.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "jade-partial.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "5311c9516ee5a60f818aa508de5ce4627d2ef31ac7dffbc6925329a5fa0d98f2",
+      "run": "diagnostics",
+      "source": "fault-edge-jade.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "edge-site.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "0d9baeb6cd70f7e6b2a48ffebd467bd92ef08108392d3317f9b566f3d0f57169",
+      "run": "diagnostics",
+      "source": "fault-edge-site.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "edge-paths.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "7ae6e22a6aa60fb3c2baf5d758860588d62228e934394507a41e4d2c830ac9aa",
+      "run": "diagnostics",
+      "source": "fault-edge-paths.png",
+      "guiScale": 4,
+      "language": "zh_cn"
+    },
+    "high-contrast.png": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "sha256": "a4ee440091fe86ff89cedeb9bbcd7795bb30b1db32a88bca4e3a9cd1dc01fd97",
+      "run": "diagnostics",
+      "source": "fault-edge-hc-a.png",
+      "guiScale": 4,
+      "language": "zh_cn",
+      "capture": "offscreen, current terminal, high contrast, reduced motion"
+    }
+  },
+  "clip": {
+    "file": "terminal.mp4",
+    "frames": 400,
+    "fps": 20,
+    "durationSec": 20,
+    "size": [
+      1920,
+      1080
+    ],
+    "bytes": 17133436,
+    "sha256": "1e570bfd0e12187db7a6b6e5ab89f9c97d1969157be5f906886aa76fdd1a732b",
+    "uniqueSourceFrames": 400,
+    "adjacentDuplicates": 0,
+    "maxConsecutiveRepeats": 0,
+    "sectionsInclusive": {
+      "intro": [
+        0,
+        23
+      ],
+      "drag": [
+        24,
+        53
+      ],
+      "zoom-in": [
+        54,
+        63
+      ],
+      "detail": [
+        64,
+        69
+      ],
+      "zoom-out": [
+        70,
+        79
+      ],
+      "return": [
+        80,
+        113
+      ],
+      "reset": [
+        114,
+        153
+      ],
+      "channel-1": [
+        154,
+        193
+      ],
+      "blocked": [
+        194,
+        235
+      ],
+      "restored": [
+        236,
+        275
+      ],
+      "blueprint-port": [
+        276,
+        315
+      ],
+      "spectrum-B": [
+        316,
+        357
+      ],
+      "principle": [
+        358,
+        399
+      ]
+    },
+    "sampleCount": 40,
+    "maximumMeanRgbError": 2.0943
+  },
+  "indexSha256": "d2246d9c75bdf7132c4e8aadbe2dc91f04b9551c9df6c8cbb05defcd56541d4d",
+  "build": {
+    "sha256": "869cf4b8946c91a43f6c3747bb926564788ca46974614f5ac1e9605eee561a03",
+    "byteCount": 45225388,
+    "kffSha256": "6a66c6a68ec09f8717cdbf06883394f0ee24d7cd826b7134a0f81839e8e720ae",
+    "protocol": "55",
+    "jvm": {
+      "defaultPassed": 4820,
+      "defaultSkipped": 6,
+      "optionalPassed": 8,
+      "optionalRepeats": 2,
+      "mainCasesCovered": 4826,
+      "uniqueClassAndDisplayName": 4797,
+      "gtl40": 13,
+      "helioliftTotal": 88,
+      "helioliftClasses": {
+        "HelioliftDeskTest": 9,
+        "HelioliftMeshTest": 4,
+        "HelioliftSurveyTest": 9,
+        "HelioliftTooltipTest": 12,
+        "HelioliftConnectionsTest": 11,
+        "HelioliftOpticsTest": 16,
+        "HelioliftCommandsTest": 14,
+        "HelioliftLayoutTest": 9,
+        "HelioliftJadeTest": 4
+      }
+    },
+    "nativeRust": [
+      8,
+      11
+    ],
+    "python": 83,
+    "kubeJs": 12,
+    "structures": 30,
+    "fullTest": true,
+    "guidanceErrors": 0,
+    "sourceManifestSha256": "17b5fba7674403a946ab18d6f86d82db9f18355041fb6fe5f30e5ac1e732d9c6",
+    "pinnedFileCount": 10157,
+    "featureInputsChecked": 222,
+    "otherTranslationChanges": []
+  },
+  "checks": {
+    "assembly": {
+      "count": 26,
+      "opticsPixels": {
+        "motion_model_fraction_delta_gt40": 0.28779,
+        "drag_model_fraction_delta_gt40": 0.43269,
+        "reopen_model_fraction_delta_gt40": 0.29157,
+        "block_beam_delta_gt95": 255,
+        "block_model_delta_gt95": 255,
+        "channels4": {
+          "gold_columns_of_49": 41,
+          "channel_bars": "GGGGGGGG"
+        },
+        "blocked4": {
+          "gold_columns_of_49": 0,
+          "channel_bars": "RGGGGGGG"
+        },
+        "restored4": {
+          "gold_columns_of_49": 48,
+          "channel_bars": "GGGGGGGG"
+        }
+      }
+    },
+    "diagnostics": {
+      "edge_jade_rect": [
+        134,
+        0,
+        211,
+        108
+      ],
+      "hc_samples_age_render_tick": [
+        [
+          62,
+          191,
+          1296
+        ],
+        [
+          86,
+          238,
+          1320
+        ]
+      ],
+      "restored_range": 17,
+      "scan_columns": [
+        "matched",
+        "mismatch",
+        "unloaded"
+      ],
+      "scans": {
+        "initial": [
+          60662,
+          0,
+          0
+        ],
+        "lens-missing": [
+          60661,
+          1,
+          0
+        ],
+        "lens-repaired": [
+          60662,
+          0,
+          0
+        ],
+        "unmounted": [
+          60659,
+          3,
+          0
+        ],
+        "mounted": [
+          60662,
+          0,
+          0
+        ],
+        "partial": [
+          59973,
+          0,
+          689
+        ],
+        "range-restored": [
+          60662,
+          0,
+          0
+        ],
+        "edge": [
+          45829,
+          0,
+          14833
+        ],
+        "edge-terminal": [
+          45829,
+          0,
+          14833
+        ],
+        "home": [
+          60662,
+          0,
+          0
+        ]
+      },
+      "edge": {
+        "clear": 5,
+        "unknown": 3,
+        "first": "BlockPos{x=764, y=174, z=862}"
+      },
+      "saved": [
+        "jade-ready",
+        "sneaking",
+        "drag",
+        "cancelled",
+        "lens-missing",
+        "scan-lens-missing",
+        "scan-lens-repaired",
+        "unmounted",
+        "scan-unmounted",
+        "scan-mounted",
+        "scan-partial",
+        "partial-paths",
+        "scan-range-restored",
+        "edge-jade",
+        "edge-site",
+        "edge-hc-a",
+        "edge-hc-b",
+        "edge-paths"
+      ],
+      "edge_jade_pixels": {
+        "accent": 576,
+        "warning": 1831
+      },
+      "hc_motion_pixels_model_badge": {
+        "normal": [
+          107708,
+          1167
+        ],
+        "reduced": [
+          0,
+          0
+        ]
+      },
+      "meters_px": {
+        "drag": 672,
+        "cancelled": 672,
+        "scan-lens-missing": 672,
+        "scan-lens-repaired": 672,
+        "scan-unmounted": 672,
+        "scan-mounted": 672,
+        "scan-partial": 664,
+        "scan-range-restored": 672,
+        "edge-site": 508,
+        "edge-hc-a": 508,
+        "edge-hc-b": 508
+      },
+      "channel_colors": {
+        "lens-missing": "LCCCCCCC",
+        "unmounted": "UUUUUUUU",
+        "partial-paths": "CCCCCCCC",
+        "edge-paths": "CCUUUCCC"
+      },
+      "camera_change": [
+        0.3841,
+        0.0082
+      ],
+      "meter_contrast": {
+        "samples": {
+          "edge-site": {
+            "fill": "#c2b2ff",
+            "track": "#334258",
+            "ratio": 5.388754
+          },
+          "edge-hc-a": {
+            "fill": "#c2b2ff",
+            "track": "#202e42",
+            "ratio": 7.254654
+          },
+          "edge-hc-b": {
+            "fill": "#c2b2ff",
+            "track": "#202e42",
+            "ratio": 7.254654
+          }
+        },
+        "minimum": 5.388754,
+        "fill_x": [
+          1204,
+          1703
+        ],
+        "track_x": [
+          1712,
+          1867
+        ],
+        "y": [
+          612,
+          615
+        ]
+      }
+    },
+    "shared-panel": {
+      "ok": true,
+      "readings": 9
+    },
+    "locales": {
+      "shots": 45,
+      "locales": [
+        "zh_cn",
+        "en_us",
+        "zh_tw"
+      ],
+      "reloaded": [
+        "en_us",
+        "zh_tw",
+        "zh_cn"
+      ],
+      "theory_scroll": {
+        "zh_cn": 26,
+        "en_us": 76,
+        "zh_tw": 26
+      }
+    },
+    "inventory": {
+      "total": 12,
+      "maxOverlapGuiPx2": 0
+    },
+    "pagination": {
+      "frames": 18,
+      "keys": 10,
+      "viewport": [
+        1920,
+        1080,
+        4
+      ],
+      "same_id_switch": {
+        "from_page": 2,
+        "to_page": 1,
+        "frame_gap": 0,
+        "manual_page": 2
+      },
+      "pages": {
+        "ordinary": null,
+        "ordinary-down": null,
+        "a-first": [
+          1,
+          2
+        ],
+        "a-lower": [
+          1,
+          2
+        ],
+        "a-consumed": [
+          1,
+          2
+        ],
+        "a-second": [
+          2,
+          2
+        ],
+        "a-previous": [
+          1,
+          2
+        ],
+        "a-last": [
+          2,
+          2
+        ],
+        "a-upper": [
+          2,
+          2
+        ],
+        "b-switched": [
+          1,
+          3
+        ],
+        "b-second": [
+          2,
+          3
+        ],
+        "c-same-id": [
+          1,
+          3
+        ],
+        "c-second": [
+          2,
+          3
+        ],
+        "ordinary-return": null,
+        "ordinary-up": null,
+        "c-return": [
+          1,
+          3
+        ],
+        "a-return": [
+          1,
+          2
+        ],
+        "a-restored": [
+          1,
+          2
+        ]
+      },
+      "clearOfControlsAndSlots": 18
+    },
+    "compatibility": {
+      "sequence": [
+        "LIGHT",
+        "OFF",
+        "LIGHT"
+      ],
+      "frames": 7,
+      "terminal": true
+    },
+    "jade-disabled": {
+      "sequence": [
+        "LIGHT",
+        "OFF",
+        "LIGHT"
+      ],
+      "providerEnabled": false,
+      "nativeIcon": "gt_shanhai:heliolift_flare",
+      "nativeNames": [
+        1,
+        1,
+        1
+      ],
+      "nativeIconDice": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "nativeTitleDice": [
+        0.9998,
+        0.9998,
+        0.9998
+      ]
+    },
+    "baselineReplay": {
+      "sha256": "b7da6d01edae29371dd1ec6277c5494bad750b5113351548d77fed3d4321f86c",
+      "exitCode": 0,
+      "screenshots": 7,
+      "checks": {
+        "events": [
+          "jade4",
+          "use PASS",
+          "terminal4",
+          "tip4",
+          "part4",
+          "tip2",
+          "jade2",
+          "use2 PASS",
+          "terminal2"
+        ],
+        "use": [
+          "PASS",
+          "PASS"
+        ],
+        "errors": 0,
+        "saved": true
+      },
+      "agreement": {
+        "jade4.png": {
+          "flareIcon": 1.0,
+          "flareTitle": 1.0,
+          "coordinates": 1.0,
+          "harvestTool": 1.0,
+          "survivalHearts": 1.0
+        },
+        "terminal4.png": {
+          "flareIcon": 1.0,
+          "flareTitle": 1.0,
+          "coordinates": 0.9992,
+          "harvestTool": 1.0,
+          "survivalHearts": 1.0
+        },
+        "tip4.png": {
+          "hoveredItem": 1.0,
+          "inventoryTitle": 1.0,
+          "operatorCommand": 1.0
+        },
+        "part4.png": {
+          "hoveredItem": 1.0,
+          "inventoryTitle": 1.0
+        },
+        "tip2.png": {
+          "hoveredItem": 1.0,
+          "inventoryTitle": 1.0,
+          "operatorCommand": 1.0
+        },
+        "jade2.png": {
+          "flareIcon": 1.0,
+          "flareTitle": 1.0,
+          "coordinates": 0.9978,
+          "harvestTool": 1.0,
+          "survivalHearts": 1.0
+        },
+        "terminal2.png": {
+          "flareIcon": 1.0,
+          "flareTitle": 1.0,
+          "coordinates": 1.0,
+          "harvestTool": 1.0,
+          "survivalHearts": 1.0
+        }
+      }
+    }
+  }
+}

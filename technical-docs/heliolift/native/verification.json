@@ -1,0 +1,206 @@
+{
+  "minecraft": "1.20.1",
+  "forge": "47.4.16",
+  "framebuffer": [
+    1920,
+    1080
+  ],
+  "guiScale": 4,
+  "language": "zh_cn",
+  "renderDistanceChunks": 17,
+  "candidate": "b7da6d01edae29371dd1ec6277c5494bad750b5113351548d77fed3d4321f86c",
+  "sourceBase": "b907bfa357ccfdfc26fadf413520dc3580cac8da",
+  "uncommittedChanges": true,
+  "world": "isolated integrated server",
+  "vanillaPipeline": {
+    "shaderPack": null,
+    "jars": {
+      "sh_better_ui-forge-1.20.1-1.0.19.jar": "5a0146ed63460fae41e08aa89d4861ffcb538af14b892e7f845141df368a524a",
+      "gt_shanhai-5.0.1.Alpha.1.jar": "b7da6d01edae29371dd1ec6277c5494bad750b5113351548d77fed3d4321f86c",
+      "sh-common-lib-forge-1.20.1-0.4.2.jar": "b0a4084d80c04f5899025ba3872fd2232717f2db2f4507e0572bdfba219ce15b"
+    },
+    "screenshots": {
+      "standard.png": {
+        "source": "standard-169.png",
+        "sha256": "c563eb2d119cf1d385951d2695bfc888f99dd66f2fe99828400ee41a099b0e29"
+      },
+      "ab.png": {
+        "source": "ab-173.png",
+        "sha256": "6894d9eafa30556e2ce83d867eab8ce1714e060c5b8a7c69b51794fb43d5b6e3"
+      },
+      "o.png": {
+        "source": "o-final-121.png",
+        "sha256": "125cdfa6173fcd6cac18e9e6539a12197065b7929eb2602581cc52d7131fb123"
+      },
+      "oblique.png": {
+        "source": "o-reference-70.png",
+        "sha256": "ece6bdb9015eae5c8a9eb04aa76a62726ce98a31b16899b4dddb348121f5a852"
+      },
+      "close.png": {
+        "source": "orbit-48.png",
+        "sha256": "89bc541d458a4272932e50813dece08f0a8945c6fe5b8e9efb8ec00b89c1a9e9"
+      },
+      "beam.png": {
+        "source": "beam-88.png",
+        "sha256": "c25535d1eb97fc84a6e6b7f580ed81f89fe703d24e86d897186343799b2daadf"
+      },
+      "blocked.png": {
+        "source": "beam-blocked-16.png",
+        "sha256": "fd12f29895d768d9bb6c21faba1a0c54f8863719961bd50941690d88cad11a26"
+      },
+      "restored.png": {
+        "source": "beam-restored-29.png",
+        "sha256": "fc96018677684e870a32c1bec4f68a41a9d5e6cbf8812f02c4581bd2fbb13cfd"
+      }
+    },
+    "worldReadback": {
+      "chunks": 326,
+      "expected": 134933,
+      "matched": 134933,
+      "physical": 134933,
+      "other_non_air": 0,
+      "beams": 22,
+      "air": 358,
+      "blocked": 0,
+      "wrong": 0,
+      "extra": 0,
+      "registered_ids": 18,
+      "block_entities": 3
+    }
+  },
+  "oculusPipeline": {
+    "shaderPack": "HelioliftProbe.zip",
+    "jars": {
+      "sh_better_ui-forge-1.20.1-1.0.19.jar": "5a0146ed63460fae41e08aa89d4861ffcb538af14b892e7f845141df368a524a",
+      "gt_shanhai-5.0.1.Alpha.1.jar": "b7da6d01edae29371dd1ec6277c5494bad750b5113351548d77fed3d4321f86c",
+      "sh-common-lib-forge-1.20.1-0.4.2.jar": "b0a4084d80c04f5899025ba3872fd2232717f2db2f4507e0572bdfba219ce15b"
+    },
+    "screenshots": {
+      "day.png": {
+        "source": "o-day-81.png",
+        "sha256": "e956620966436d98a47d07d7f7e5bd25b64e94b8fbecbb8d29aaa1b291e5382e"
+      },
+      "oculus-wall.png": {
+        "source": "opaque-53.png",
+        "sha256": "8cec970e39c2b7b59f8a298b8fef72d3bf596638e5fd94eaa65b848a4c9c7ba2"
+      },
+      "oculus-open.png": {
+        "source": "exposed-53.png",
+        "sha256": "f64f6e3d423d7574b16c59abb24f0565da9ba636020e545ab06d85d5936821b5"
+      },
+      "collar-gap.png": {
+        "source": "face-gap-53.png",
+        "sha256": "0d611588736d6fd822176c360cf7e8fdf420a7b912085345680c5f9fd32398c0"
+      },
+      "collar-back.png": {
+        "source": "face-back-53.png",
+        "sha256": "b01fcd8f7db9afcb09377739f86ea4e28f48058cc3719b37c7312dded03287d8"
+      },
+      "collar-stop.png": {
+        "source": "face-idle-53.png",
+        "sha256": "bd6464e81cbf250f3dbf69f0ef9910a2d7286e0c4ad2e44fec0e28afaa032554"
+      }
+    },
+    "worldReadback": {
+      "chunks": 326,
+      "expected": 134933,
+      "matched": 134933,
+      "physical": 134933,
+      "other_non_air": 0,
+      "beams": 22,
+      "air": 358,
+      "blocked": 0,
+      "wrong": 0,
+      "extra": 0,
+      "registered_ids": 18,
+      "block_entities": 3
+    }
+  },
+  "controls": {
+    "night": {
+      "shaderPack": null,
+      "jars": {
+        "sh_better_ui-forge-1.20.1-1.0.19.jar": "5a0146ed63460fae41e08aa89d4861ffcb538af14b892e7f845141df368a524a",
+        "gt_shanhai-5.0.1.Alpha.1.jar": "4dafb7eff2e34d2085b7f050531f5a29afd829adcef070f07d73c22c716485a1",
+        "sh-common-lib-forge-1.20.1-0.4.2.jar": "b0a4084d80c04f5899025ba3872fd2232717f2db2f4507e0572bdfba219ce15b"
+      },
+      "screenshots": {
+        "../o.png": {
+          "source": "o-final-121.png",
+          "sha256": "21a0fe48614137f5ec7c3149998fdf6d313d319a8b5a38e44b019c56ac829ef3"
+        },
+        "../beam.png": {
+          "source": "beam-100.png",
+          "sha256": "f23332053237e64f81cb01a6f2b3b58cc99e7cc756a89e46da17339cdfb54fb5"
+        }
+      }
+    },
+    "day": {
+      "shaderPack": "HelioliftProbe.zip",
+      "jars": {
+        "sh_better_ui-forge-1.20.1-1.0.19.jar": "5a0146ed63460fae41e08aa89d4861ffcb538af14b892e7f845141df368a524a",
+        "gt_shanhai-5.0.1.Alpha.1.jar": "d29ad401426067c5f0d3df7d9d950d17a063bfc8443f9cf62210aa17949f58da",
+        "sh-common-lib-forge-1.20.1-0.4.2.jar": "b0a4084d80c04f5899025ba3872fd2232717f2db2f4507e0572bdfba219ce15b"
+      },
+      "screenshots": {
+        "day-before.png": {
+          "source": "o-day-81.png",
+          "sha256": "0881862fe28d82d69461c7f44b3f691622524696ed95c3105b1f470e6ef90f8e"
+        }
+      }
+    }
+  },
+  "world.mp4": {
+    "sha256": "011f1073eef0d32427b874e8e0c14ae2a99bc25c5ea395b846f8311516d53ddf",
+    "frames": 729,
+    "fps": 20,
+    "decoded_distinct": 729,
+    "cuts": [
+      {
+        "shot": "orbit",
+        "firstFrame": 0,
+        "frames": 310
+      },
+      {
+        "shot": "beam",
+        "firstFrame": 310,
+        "frames": 39
+      },
+      {
+        "shot": "beam-blocked",
+        "firstFrame": 349,
+        "frames": 29
+      },
+      {
+        "shot": "beam-restored",
+        "firstFrame": 378,
+        "frames": 50
+      },
+      {
+        "shot": "standard",
+        "firstFrame": 428,
+        "frames": 54
+      },
+      {
+        "shot": "ab",
+        "firstFrame": 482,
+        "frames": 56
+      },
+      {
+        "shot": "o-final",
+        "firstFrame": 538,
+        "frames": 40
+      },
+      {
+        "shot": "o-oblique",
+        "firstFrame": 578,
+        "frames": 120
+      },
+      {
+        "shot": "o-reloaded",
+        "firstFrame": 698,
+        "frames": 31
+      }
+    ]
+  }
+}
