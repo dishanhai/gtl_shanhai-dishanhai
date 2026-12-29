@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>举星者 · Heliolift</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><ellipse cx="12" cy="12" rx="11.5" ry="3.8" transform="rotate(-36 12 12)"/></symbol>
+  <symbol id="load" viewBox="0 0 24 24"><path d="M3 18V5a1 1 0 0 1 1-1h6l2 3h7a1 1 0 0 1 1 1v3M3 19l3-8h16l-3 9H3z"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M8 20H4v-4m12 4h4v-4"/><circle cx="12" cy="12" r="3.8"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z"/></symbol>
+  <symbol id="adjust" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></symbol>
+  <symbol id="exit" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></symbol>
+</svg>
+<main id="stage">
+  <canvas id="view" tabindex="0" aria-label="举星者三维模型，方向键旋转，加减键缩放，Home 复位"></canvas>
+  <div id="hint" role="status">正在载入蓝图与材质…</div>
+  <header>
+    <div class="brand"><svg><use href="#orbit"/></svg><h1>举星者</h1><small>HELIOLIFT</small></div>
+    <div class="tools">
+      <button id="open" aria-label="载入蓝图" title="载入本地 .litematic 蓝图"><svg><use href="#load"/></svg><span>载入蓝图</span></button>
+      <input id="file" type="file" accept=".litematic" hidden>
+      <button id="save" title="保存无界面的 PNG 画面" aria-label="保存画面"><svg><use href="#photo"/></svg></button>
+      <button id="immersive" title="隐藏控件，按 H 或 Esc 返回" aria-label="隐藏控件"><svg><use href="#expand"/></svg></button>
+    </div>
+  </header>
+  <div id="transport">
+    <div id="camera" class="group" role="group" aria-label="镜头">
+      <button data-shot="wide" aria-pressed="true">全景</button>
+      <button data-shot="ring" aria-pressed="false">环带</button>
+      <button data-shot="beam" aria-pressed="false">光束</button>
+      <button data-shot="shield" aria-pressed="false">蜂巢</button>
+    </div>
+    <div class="group">
+      <button id="motion" title="暂停或播放光效和自转（空格）" aria-label="暂停动画"><svg><use href="#pause"/></svg></button>
+      <button id="orbitToggle" aria-pressed="false" title="切换环绕镜头"><svg><use href="#orbit"/></svg>环绕</button>
+      <button id="reset" aria-label="复位镜头" title="复位镜头（Home）"><svg><use href="#fit"/></svg></button>
+    </div>
+  </div>
+  <button id="return" title="显示控件（H）"><svg><use href="#adjust"/></svg>显示控件</button>
+  <div id="drop" hidden>松开即可载入 .litematic</div>
+  <div id="message" hidden role="alert"></div>
+</main>
+<aside aria-label="渲染设置">
+  <div class="cap"><span>恒星等级</span><span id="classLabel">O CLASS</span></div>
+  <div class="tiers group" role="group" aria-label="切换蓝图">
+    <button data-tier="Standard" aria-pressed="false"><i></i>常规</button>
+    <button data-tier="AB" aria-pressed="false"><i></i>AB 型</button>
+    <button data-tier="O" aria-pressed="true"><i></i>O 型</button>
+  </div>
+  <div id="external" hidden><span id="filename"></span><button id="stopWatch" hidden>停止跟随</button></div>
+  <section class="facts">
+    <div><strong id="total">—</strong><span>方块</span></div>
+    <div><strong id="linked">—</strong><span>已连接</span></div>
+    <div><strong id="channels">—</strong><span>光路</span></div>
+  </section>
+  <section class="settings">
+    <div class="cap"><span>着色器</span><label class="switch"><input type="checkbox" id="shader" checked aria-label="启用着色器"><i></i></label></div>
+    <fieldset id="effects">
+      <label>等离子束<input type="range" id="power" min="0" max="180" step="5" value="100"><output for="power"></output></label>
+      <label>蜂巢脉冲<input type="range" id="grid" min="0" max="100" step="5" value="85"><output for="grid"></output></label>
+      <label>磁轨流光<input type="range" id="rails" min="0" max="120" step="5" value="80"><output for="rails"></output></label>
+      <label>辉光<input type="range" id="bloom" min="0" max="160" step="5" value="90"><output for="bloom"></output></label>
+    </fieldset>
+    <label>曝光<input type="range" id="exposure" min="45" max="160" step="5" value="100"><output for="exposure"></output></label>
+    <div class="row"><label for="quality">画质</label><select id="quality"><option value="auto">自动</option><option value="low">流畅</option><option value="fine">精细</option></select>
+      <button id="defaults">恢复默认</button></div>
+  </section>
+  <section id="layers">
+    <div class="cap">O 型分件</div>
+    <div class="group" role="group" aria-label="显示或隐藏分件">
+      <button data-part="0" aria-pressed="true">球壳</button>
+      <button data-part="1" aria-pressed="true">环架</button>
+      <button data-part="2" aria-pressed="true">采集器</button>
+    </div>
+  </section>
+  <footer>
+    <p>拖动旋转，滚轮缩放，右键拖动平移。<br>按 H 隐藏控件，空格暂停。</p>
+    <p id="fileNote">可拖入举星者专用蓝图，文件仅在本机读取。</p>
+  </footer>
+</aside>
+<script id="assets" type="application/json">/*DATA*/</script>
+<script>/*SCRIPTS*/</script>
+</body>
+</html>
