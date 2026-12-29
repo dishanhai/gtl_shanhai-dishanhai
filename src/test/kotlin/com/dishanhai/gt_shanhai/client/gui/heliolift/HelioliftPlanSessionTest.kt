@@ -105,12 +105,37 @@ class HelioliftPlanSessionTest {
         fun press(key: Int) = keyDown(key, 0, 0)
         fun tap(key: Int) { press(key); keyUp(key) }
 
+        fun recipe(index: Int, action: () -> Unit): Boolean {
+            resetInput(keepFocus = true)
+            val name = plain("分选")
+            val cell = Cell(name, ordinal = plain(channelId(index)), action = action)
+            assertEquals("${channelId(index)}   分选", cell.label.string)
+            assertEquals("分选", cell.title.string)
+            return register(HelioliftPlanGrid.Area(0, 0, 120, 18), cell)
+        }
+
         fun controls(confirm: Boolean = true, action: () -> Unit): Boolean {
             resetInput(keepFocus = true)
             register(HelioliftPlanGrid.Area(0, 0, 10, 10), Cell(plain("back")) {})
             return register(HelioliftPlanGrid.Area(10, 0, 10, 10),
                 Cell(plain(if (confirm) "confirm" else "branch"), enabled = !confirm || session.ready,
                     confirmation = confirm, action = action))
+        }
+    }
+
+    @Test fun catalogueGutterAndTitleShareOneTargetButKeepNumberedFocus() {
+        with(MachineWire()) {
+            bind()
+            val panel = Input(session)
+            var visits = 0
+            assertFalse(panel.recipe(0) { visits++ })
+            panel.click(4.0, 9.0, GLFW_MOUSE_BUTTON_LEFT)
+            panel.release(70.0, 9.0, GLFW_MOUSE_BUTTON_LEFT)
+            assertEquals(1, visits)
+            assertTrue(panel.recipe(0) { visits++ })
+            assertFalse(panel.recipe(12) { visits++ })
+            panel.tap(GLFW_KEY_ENTER)
+            assertEquals(1, visits)
         }
     }
 
@@ -244,6 +269,26 @@ class HelioliftPlanSessionTest {
         }
     }
 
+    @Test fun automaticRetryOfTheInitialReadAcceptsOnlyTheNewInvitation() {
+        for ((tick, ms) in listOf(41L to 1L, 0L to 2001L)) with(MachineWire(Tier.O)) {
+            session.check(true)
+            val late = answer
+            ticks = tick
+            now = ms
+            session.check(true)
+            assertEquals(listOf(Action.VIEW, Action.VIEW), sent.map { it.action() })
+            assertEquals(listOf(sent.first().id()), canceled)
+            late(invitation())
+            assertNull(session.offer)
+            val fresh = invitation(station())
+            answer(fresh)
+            assertSame(fresh.offer(), session.offer)
+            assertEquals(State.READY, session.state)
+            assertTrue(session.commission(fresh.offer()!!))
+            assertEquals(fresh.offer()!!.target(), sent.last().target())
+        }
+    }
+
     @Test fun invitationExpiresOnEitherClockOrDetachmentAndRetryCancelsTheOriginalDialog() {
         for (change in 0..8) with(MachineWire(Tier.O)) {
             val offer = invite()
@@ -323,9 +368,13 @@ class HelioliftPlanSessionTest {
             answer(Reply(true, initial(home, 2, true)))
             assertTrue(received.isEmpty())
             assertNull(session.view)
+            assertFalse(session.awaitingReply)
             assertTrue(session.retry())
+            assertTrue(session.awaitingReply)
+            assertFalse(session.retry())
             val key = station()
             answer(Reply(true, initial(key, 3, true)))
+            assertFalse(session.awaitingReply)
             assertEquals(listOf(Action.VIEW, Action.COMMISSION, Action.VIEW, Action.VIEW), sent.map { it.action() })
             assertEquals(listOf(Action.VIEW), received)
             assertEquals(key, session.view!!.machine()!!.target())

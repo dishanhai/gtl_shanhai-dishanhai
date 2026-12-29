@@ -83,14 +83,17 @@ class HelioliftHitTest {
         assertTrue(indexLine < railTop && toolY + toolSize < head, frame)
         if (bridged) {
             assertTrue(toolY - u(1) >= margin && toolY + toolSize + u(1) <= indexLine, frame)
-            assertTrue(toolX + toolWidth < tierStart(0), frame)
+            if (paired) {
+                assertTrue(toolX + toolWidth < skyX && toolY + toolSize < tierY, frame)
+            } else assertTrue(toolX + toolWidth < tierStart(0), frame)
             assertTrue(cameraArea(cx + .5, railTop + .5), frame)
         } else assertTrue(railTop <= toolY, frame)
         for (i in 0..4) for (x in listOf(toolStart(i) + .01, toolStart(i) + toolSize - .01)) {
             assertFalse(cameraArea(x, toolY + .01), frame)
             assertFalse(cameraArea(x, toolY + toolSize - .01), frame)
         }
-        assertTrue(toolX > viewportX && toolX + toolWidth < split, frame)
+        assertTrue(toolX > viewportX, frame)
+        assertTrue(toolX + toolWidth < (if (bridged && paired) skyX else split), frame)
         assertTrue(toolStart(0) > toolX && toolStart(4) + toolSize < toolX + toolWidth, frame)
         assertTrue(toolStart(3) + toolSize < toolStart(4), frame)
         assertTrue(toolStart(0) + toolSize < toolStart(1), frame)

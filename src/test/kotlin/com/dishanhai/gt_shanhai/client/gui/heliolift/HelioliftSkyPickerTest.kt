@@ -99,7 +99,7 @@ class HelioliftSkyPickerTest {
         val picker = HelioliftSkyPicker(HelioliftSkyPreferences())
         picker.open(true)
         for (page in StationPage.entries) {
-            val order = listOf(CLOUDS, ARCS, GRID, BANDS, LIMB)
+            val order = listOf(CLOUDS, ARCS, GRID, BANDS, LIMB, FLUX, SHELL, FOCUS, WIND)
             for (step in listOf(-1, 1)) {
                 for (choice in (if (step < 0) order.reversed() else order) + AUTO) {
                     picker.cycle(page, step)
@@ -112,7 +112,7 @@ class HelioliftSkyPickerTest {
 
     @Test fun allStylesAndActionsFitBetweenTheHeaderAndTheBottomOfEitherInspector() {
         val widths = listOf(320, 351, 352, 435, 436, 480, 559, 560, 700, 923, 924, 960, 1920, 3440, 3840)
-        val heights = listOf(174, 185, 186, 210, 222, 223, 240, 259, 260, 270, 305, 306, 333, 334, 501, 540, 551, 552, 1080, 2160)
+        val heights = listOf(174, 180, 184, 185, 186, 204, 205, 210, 222, 223, 240, 259, 260, 270, 305, 306, 333, 334, 501, 540, 551, 552, 1080, 2160)
         for (w in widths) for (h in heights) {
             val d = HelioliftDesk(w, h)
             val p = SkyPickerLayout(d)

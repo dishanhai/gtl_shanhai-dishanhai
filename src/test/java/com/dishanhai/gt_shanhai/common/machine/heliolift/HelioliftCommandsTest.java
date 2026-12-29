@@ -479,6 +479,54 @@ class HelioliftCommandsTest {
     }
 
     @Test
+    void removingAnAlreadyVerifiedGtHatchWithoutAPartNotificationPreventsSuccess() {
+        for (var layout : List.of(HelioliftLayout.unified(), HelioliftLayout.expanded())) {
+            int hatch = layout.size();
+            assertTrue(layout.hatch(hatch));
+            for (boolean existingAnchor : List.of(true, false)) {
+                var plan = new HelioliftConstruction(layout, CENTER, true);
+                var live = new BitSet();
+                live.set(0, plan.blocks());
+                live.set(layout.anchorIndex(), existingAnchor);
+                HelioliftConstruction.Site site = (pos, index, write) -> cell(live, index, write);
+                for (int tick = 0; tick < 500 && (plan.phase() != Phase.VERIFY || plan.progress() <= hatch); tick++) {
+                    plan.batch(site, 1, () -> false);
+                }
+                assertEquals(Phase.VERIFY, plan.phase());
+                assertTrue(plan.progress() > hatch);
+                live.clear(hatch); // GT removals do not call HelioliftPart.onRemove.
+                run(plan, site);
+                assertEquals(CHANGED, plan.failure());
+                assertEquals(world(layout, hatch), plan.position());
+                assertFalse(plan.complete());
+                assertFalse(live.get(hatch));
+                assertEquals(existingAnchor, live.get(layout.anchorIndex()));
+                assertEquals(0, plan.placed());
+            }
+        }
+    }
+
+    @Test
+    void anchorListenerCannotRemoveAServiceBayHatchAfterTheFinalCheck() {
+        var layout = HelioliftLayout.expanded();
+        int hatch = layout.findBuild(new BlockPos(116, 14, -27));
+        assertTrue(layout.hatch(hatch));
+        var plan = new HelioliftConstruction(layout, CENTER, true);
+        run(plan, (pos, index, write) -> {
+            if (index != layout.anchorIndex()) return PRESENT;
+            if (!write) return AVAILABLE;
+            return plan.recheckClearance((checkPos, checkIndex, writable) -> {
+                assertFalse(writable);
+                return checkIndex == hatch ? AVAILABLE : PRESENT;
+            });
+        });
+        assertEquals(CHANGED, plan.failure());
+        assertEquals(world(layout, hatch), plan.position());
+        assertFalse(plan.complete());
+        assertEquals(0, plan.placed());
+    }
+
+    @Test
     void changingAVerifiedBlockInTheFinalPlacementCallbackKeepsTheOriginalFailure() {
         var layout = HelioliftLayout.of(Tier.STANDARD);
         for (BlockPos changed : List.of(world(layout, 0), world(layout, layout.size()), world(layout, layout.buildSize()))) {

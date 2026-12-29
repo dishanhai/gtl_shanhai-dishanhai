@@ -56,7 +56,8 @@ class HelioliftSkyTest {
         val uniforms = sky.getAsJsonArray("uniforms").map { it.asJsonObject }
         val expected = mapOf("ModelViewMat" to ("matrix4x4" to 16), "ProjMat" to ("matrix4x4" to 16),
             "Scene" to ("float" to 4), "View" to ("float" to 4),
-            "Weights" to ("float" to 4), "Tones" to ("float" to 4), "LimbTone" to ("float" to 1))
+            "Weights" to ("float" to 4), "Tones" to ("float" to 4), "LimbTone" to ("float" to 1),
+            "LiftWeights" to ("float" to 4), "LiftTones" to ("float" to 4))
         assertEquals(expected.size, uniforms.size)
         assertEquals(expected, uniforms.associate {
             it["name"].asString to (it["type"].asString to it["count"].asInt)

@@ -61,7 +61,7 @@ public final class HelioliftLayout {
     private final Tier tier;
     private final boolean universal;
     private final int dockStart;
-    private final int hatchCount;
+    private final List<Integer> hatchIndices;
     private static final int OUTER = 116;
 
     // Only the O star and its original HLL1 signature are shared. GT additions never change the old indices.
@@ -74,7 +74,8 @@ public final class HelioliftLayout {
     public static HelioliftLayout expanded() { return NewStation.DOCKS; }
     public boolean universal() { return universal; }
     public int dockStart() { return dockStart; }
-    public int hatchCount() { return hatchCount; }
+    public int hatchCount() { return hatchIndices.size(); }
+    List<Integer> hatchIndices() { return hatchIndices; }
     public BlockPos dockKey() { return controller.offset(3, -2, 3); }
 
     /** Original hull contacts, relative to the star. Each coupler sits one block outwards. */
@@ -125,6 +126,9 @@ public final class HelioliftLayout {
     public int z(int i) { return zs[i]; }
     public String material(int i) { return names[states[i] >>> 2]; }
     public int panel(int i) { return states[i] & 3; }
+    /** Within one layout, equal keys resolve to the same block state. The polar anchor is a special flare. */
+    public int panelKey(int i) { return i == anchorIndex ? names.length * 4 : states[i]; }
+    int paletteSize() { return names.length * 4 + 1; }
     public List<Beam> beams() { return beams; }
     public BlockPos anchor() { return anchor; }
     /** Flush with the four frame ribs of the eastern equatorial tower. */
@@ -214,9 +218,9 @@ public final class HelioliftLayout {
             states[i] = (byte) (slot << 2);
         }
         annex = Map.copyOf(indices);
-        int sockets = 0;
-        for (int i = size(); i < buildSize(); i++) if (hatch(i)) sockets++;
-        hatchCount = sockets;
+        var sockets = new ArrayList<Integer>();
+        for (int i = size(); i < buildSize(); i++) if (hatch(i)) sockets.add(i);
+        hatchIndices = List.copyOf(sockets);
         var clear = new ArrayList<BlockPos>();
         for (int x = 1; x <= 3; x++) for (int y = -1; y <= 1; y++) for (int z = -2; z <= 2; z++) {
             var pos = controller.offset(x, y, z);

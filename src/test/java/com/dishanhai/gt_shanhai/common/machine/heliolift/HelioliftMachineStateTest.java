@@ -131,7 +131,8 @@ public class HelioliftMachineStateTest {
     private static void badReading(View v, Map<String, Stock> stock, Pulse pulse, long ticks) {
         var m = v.machine();
         var i = m.industrial();
-        var bad = new Industrial(ticks, i.done(), i.lost(), i.credit(), i.coil(), i.sync(), stock, pulse, pulse);
+        var bad = new Industrial(ticks, i.extraWork(), i.done(), i.lost(), i.credit(), i.coil(), i.sync(),
+                i.harvesterLinked(), stock, pulse, pulse);
         reject(v, new HelioliftMachineState(m.target(), m.connection(), m.frame(), m.sampledAt(), m.calibrationTarget(),
                 m.paidConstruction(), m.refund(), m.balances(), m.ports(), bad));
     }
@@ -154,11 +155,12 @@ public class HelioliftMachineStateTest {
                 product.capacity(), output.amount() * 2, 0, 0));
         badReading(v, stock, i.step(), 2);
         badReading(v, i.stock(), i.step(), 3);
-        badReading(v, i.stock(), new Pulse(9, "READY", 2, 2, 0, 255, 0, List.of()), 2);
-        badReading(v, i.stock(), new Pulse(6, "READY", 2, 2, 0, 255, 0, List.of()), 2);
-        badReading(v, i.stock(), new Pulse(8, "READY", 2, 2, 1, 255, 0, List.of()), 2);
-        badReading(v, i.stock(), new Pulse(8, "OWNER", 2, 2, 0, 0, 255, List.of()), 2);
-        badReading(v, i.stock(), new Pulse(8, "READY", 2, 2, 0, 254, 1, List.of()), 2);
+        var pace = HelioliftProgram.Pace.LEGACY;
+        badReading(v, i.stock(), new Pulse(9, "READY", 2, 2, 0, pace, 255, 0, List.of()), 2);
+        badReading(v, i.stock(), new Pulse(6, "READY", 2, 2, 0, pace, 255, 0, List.of()), 2);
+        badReading(v, i.stock(), new Pulse(8, "READY", 2, 2, 1, pace, 255, 0, List.of()), 2);
+        badReading(v, i.stock(), new Pulse(8, "OWNER", 2, 2, 0, pace, 0, 255, List.of()), 2);
+        badReading(v, i.stock(), new Pulse(8, "READY", 2, 2, 0, pace, 254, 1, List.of()), 2);
         assertThrows(UnsupportedOperationException.class, () -> i.stock().clear());
         assertThrows(UnsupportedOperationException.class, () -> i.step().issues().clear());
     }

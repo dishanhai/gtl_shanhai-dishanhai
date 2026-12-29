@@ -5,6 +5,7 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.I
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Pulse;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Stock;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftMachineState.Target;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Pace;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Fault;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Issue;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Port;
@@ -82,8 +83,10 @@ final class HelioliftMachineCodec {
         var industrial = state.industrial();
         data.writeBoolean(industrial != null);
         if (industrial == null) return;
-        data.writeLong(industrial.paidSlots()).writeInt(industrial.done()).writeInt(industrial.lost());
+        data.writeLong(industrial.paidSlots()).writeLong(industrial.extraWork());
+        data.writeInt(industrial.done()).writeInt(industrial.lost());
         data.writeInt(industrial.credit()).writeBoolean(industrial.coil()).writeBoolean(industrial.sync());
+        data.writeBoolean(industrial.harvesterLinked());
         require(industrial.stock().size() <= MAX_STOCK);
         data.writeByte(industrial.stock().size());
         industrial.stock().forEach((key, row) -> {
@@ -120,11 +123,13 @@ final class HelioliftMachineCodec {
 
     private static Industrial readIndustry(FriendlyByteBuf data) {
         long paid = amount(data);
+        long extraWork = amount(data);
         int done = data.readInt();
         int lost = data.readInt();
         int credit = data.readInt();
         boolean coil = count(data, 1) == 1;
         boolean sync = count(data, 1) == 1;
+        boolean harvesterLinked = count(data, 1) == 1;
         var stock = new HashMap<String, Stock>();
         for (int n = count(data, MAX_STOCK); n > 0; n--) {
             String key = text(data, 128);
@@ -132,7 +137,8 @@ final class HelioliftMachineCodec {
                     amount(data), amount(data), amount(data), amount(data));
             require(stock.put(key, row) == null);
         }
-        return new Industrial(paid, done, lost, credit, coil, sync, stock, readPulse(data), readPulse(data));
+        return new Industrial(paid, extraWork, done, lost, credit, coil, sync, harvesterLinked, stock,
+                readPulse(data), readPulse(data));
     }
 
     private static void writePulse(FriendlyByteBuf data, @Nullable Pulse pulse) {
@@ -141,6 +147,7 @@ final class HelioliftMachineCodec {
         data.writeLong(pulse.tick());
         data.writeUtf(pulse.condition(), 16);
         data.writeByte(pulse.parallel()).writeByte(pulse.starts()).writeByte(pulse.finished());
+        if (pulse.pace() != null) data.writeByte(pulse.pace().ordinal());
         data.writeByte(pulse.openMask()).writeByte(pulse.unknownMask()).writeByte(pulse.issues().size());
         for (var issue : pulse.issues()) {
             data.writeByte(issue.beam());
@@ -157,11 +164,12 @@ final class HelioliftMachineCodec {
         int parallel = count(data, 96);
         int starts = count(data, 96);
         int finished = count(data, 96);
+        var pace = parallel == 0 ? null : Pace.values()[count(data, Pace.values().length - 1)];
         int open = data.readUnsignedByte();
         int unknown = data.readUnsignedByte();
         var issues = new ArrayList<Issue>();
         for (int n = count(data, 8); n > 0; n--)
             issues.add(new Issue(count(data, 7), Fault.valueOf(text(data, 16)), data.readBlockPos()));
-        return new Pulse(tick, condition, parallel, starts, finished, open, unknown, issues);
+        return new Pulse(tick, condition, parallel, starts, finished, pace, open, unknown, issues);
     }
 }

@@ -33,7 +33,8 @@ public final class HelioliftPartChange {
 
         // Never let getParts() rebuild its cache from the replacement before checking the old match.
         boolean valid = current != null && !structure.hasError() && machine.hatchPosition(pos)
-                && HelioliftHatches.accepts(state) && current.self().getDefinition().getBlock() == state.getBlock()
+                && HelioliftHatches.accepts(state, machine.unified())
+                && current.self().getDefinition().getBlock() == state.getBlock()
                 && current.self().getHolder() == entity && !current.self().isInValid();
         recheck(structure, retry, current, valid);
         return true;

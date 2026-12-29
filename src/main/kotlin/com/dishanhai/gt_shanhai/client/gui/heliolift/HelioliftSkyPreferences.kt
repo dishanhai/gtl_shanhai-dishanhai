@@ -15,7 +15,8 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** The file uses stable names. Only a resolved illustration supplies an id to the shader. */
 internal enum class SkyStyle(val key: String, val id: Int) {
-    AUTO("auto", -1), CLOUDS("clouds", 0), ARCS("arcs", 1), GRID("grid", 2), BANDS("bands", 3), LIMB("limb", 4);
+    AUTO("auto", -1), CLOUDS("clouds", 0), ARCS("arcs", 1), GRID("grid", 2), BANDS("bands", 3), LIMB("limb", 4),
+    FLUX("flux", 5), SHELL("shell", 6), FOCUS("focus", 7), WIND("wind", 8);
 
     fun resolve(page: StationPage): SkyStyle = if (this == AUTO) entries.first { it.id == page.sky } else this
 }

@@ -174,7 +174,7 @@ class HelioliftPlannerControlsTest {
     }
 
     @Test fun industrialReturnsAndExportsAreSeparateFromLifetimeDelivery() {
-        fun state(items: Stock, fluid: Stock): Industrial = Industrial(0, 0, 0, 0, false, false,
+        fun state(items: Stock, fluid: Stock): Industrial = Industrial(0, 0, 0, 0, 0, false, false, false,
             mapOf("test:item" to items, "test:fluid" to fluid), null, null)
         fun selected(industry: Industrial) = view(machine = HelioliftMachineState(target, 1, 1, 1, 96,
             HelioliftTariff.of(Tier.O).powerBill(96), false, emptyMap(), emptyMap(), industry))

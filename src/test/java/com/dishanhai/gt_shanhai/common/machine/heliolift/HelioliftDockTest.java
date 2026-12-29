@@ -2,8 +2,10 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.HashSet;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,6 +53,45 @@ class HelioliftDockTest {
         assertTrue(site.unified);
         assertThrows(IllegalArgumentException.class, () ->
                 new HelioliftSite(site.dimension, site.center, HelioliftLayout.Tier.AB, true));
+    }
+
+    @Test void panelKeysKeepAnchorAndAllMaterialVariantsSeparate() {
+        for (var tier : HelioliftLayout.Tier.values()) {
+            var shape = HelioliftLayout.of(tier);
+            var variants = new String[shape.paletteSize()];
+            for (int i = 0; i < shape.buildSize(); i++) {
+                int key = shape.panelKey(i);
+                String panel = i == shape.anchorIndex() ? "anchor" : shape.material(i) + shape.panel(i);
+                if (variants[key] == null) variants[key] = panel;
+                assertEquals(variants[key], panel);
+            }
+        }
+    }
+
+    @Test void permissionSamplesBelongToTheCurrentSiteIncludingBayOnlyColumns() {
+        var world = HelioliftRegistryTest.WORLD;
+        var full = HelioliftLayout.expanded();
+        for (var center : new BlockPos[]{new BlockPos(-17, 91, -1), new BlockPos(16, 120, 31)}) {
+            var legacy = new HelioliftSite(world, center, full.tier());
+            var station = new HelioliftSite(world, center, full.tier(), true);
+            var first = new HashMap<Long, BlockPos>();
+            for (int i = 0; i < full.size(); i++) {
+                var pos = center.offset(full.x(i), full.y(i), full.z(i));
+                first.putIfAbsent(ChunkPos.asLong(pos), pos);
+            }
+            for (var beam : full.beams()) for (var offset : beam.path()) {
+                var pos = center.offset(offset);
+                first.putIfAbsent(ChunkPos.asLong(pos), pos);
+            }
+            assertEquals(first, legacy.chunks);
+            for (int i = full.size(); i < full.buildSize(); i++) {
+                var pos = center.offset(full.x(i), full.y(i), full.z(i));
+                first.putIfAbsent(ChunkPos.asLong(pos), pos);
+            }
+            assertTrue(first.size() > legacy.chunks.size());
+            assertEquals(first, station.chunks);
+            assertEquals(legacy.ports, station.ports);
+        }
     }
 
     @Test void oldWallsAcceptHatchesWithoutEditingTheOriginalShell() {

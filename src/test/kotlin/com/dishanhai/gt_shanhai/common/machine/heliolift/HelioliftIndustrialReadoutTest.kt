@@ -61,6 +61,25 @@ class HelioliftIndustrialReadoutTest {
         }
     }
 
+    @Test fun resonanceFollowsActualPaymentsAndOnlyTheHistoryKeepsTheOldPaceAfterUnlinking() {
+        val samples = HelioliftIndustrialSamples.resonance()
+        val paid = rows(samples.paid(), WORK).current()
+        assertEquals(production("port.LINKED"), paid.named("industry.harvester").value)
+        assertTrue(paid.any { it.name == paceText(Pace.BOTH) })
+        assertEquals(plain("3"), rows(samples.paid(), STAR).named("industry.extra").value)
+        assertEquals(4, rows(samples.paid(), JOBS).named("industry.progress").progress)
+        assertTrue(rows(samples.paid(), COST).any { it.name == batchTimes() })
+        val stopped = rows(samples.disconnected(), WORK)
+        assertEquals(production("port.UNLINKED"), stopped.named("industry.harvester").value)
+        assertEquals(plain("0 EU"), stopped.current().named("step.eu").value)
+        assertFalse(stopped.current().any { it.name == paceText(Pace.BOTH) })
+        assertEquals(1, stopped.count { it.name == paceText(Pace.BOTH) })
+        val resumed = rows(samples.resumed(), WORK)
+        assertTrue(resumed.current().any { it.name == paceText(Pace.BASE) })
+        assertFalse(resumed.any { it.name == paceText(Pace.BOTH) })
+        assertEquals(6, rows(samples.resumed(), JOBS).named("industry.progress").progress)
+    }
+
     @Test fun slotTicksArePaidIndividuallyButWaterIsChargedOnlyOnStart() {
         val f = start(Tier.O, "spacetime_torrent", 255, 2)
         val first = measure(f, observation, 1)

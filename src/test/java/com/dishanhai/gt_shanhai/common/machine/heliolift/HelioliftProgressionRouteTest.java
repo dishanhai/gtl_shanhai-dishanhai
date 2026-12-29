@@ -52,7 +52,7 @@ class HelioliftProgressionRouteTest {
 
         // FakeLink normally grants unlisted inputs. Begin with an empty network and a finite budget.
         HelioliftIndustry.MEDIA.keySet().forEach(key -> link.inputs.put(key, 0L));
-        link.balance = BigInteger.valueOf(2_295_123_148_800L);
+        link.balance = BigInteger.valueOf(1_147_561_574_400L);
         link.inputs.put(WATER, 1_245_184_000L);
         link.inputs.put(STABILIZER, 1L);
         link.inputs.put(COIL, 1L);
@@ -105,7 +105,7 @@ class HelioliftProgressionRouteTest {
         assertEquals(1_245_184_000L, link.taken.get(WATER));
         assertTrue(link.inputs.values().stream().allMatch(n -> n == 0));
         assertEquals(BigInteger.ZERO, link.balance);
-        assertEquals(74_711_040L, link.computed);
+        assertEquals(37_355_520L, link.computed);
         assertEquals(ledger.save(), HelioliftLedger.load(ledger.save()).save());
     }
 
@@ -136,18 +136,18 @@ class HelioliftProgressionRouteTest {
         assertEquals(beams, state.active());
         for (var order : plan.orders())
             assertEquals(slot != 0, state.calibrated().contains(order.recipe()), order.recipe());
-        for (int tick = 2; tick < 240; tick++) state.tick(station, station.site.all, link, link);
+        for (int tick = 2; tick < 120; tick++) state.tick(station, station.site.all, link, link);
         assertEquals(before, HelioliftUpgrades.completed(state));
         assertEquals(delivered, link.sent);
-        assertEquals(239 * beams, state.atRisk());
+        assertEquals(238 * beams, state.atRisk());
         state.tick(station, station.site.all, link, link);
         assertEquals(Mode.PAUSED, station.mode());
         assertTrue(state.empty());
         assertEquals(before | newBranches, HelioliftUpgrades.completed(state));
         for (var order : plan.orders()) assertEquals(1L, state.totals.completed.get(order.recipe()));
         assertEquals(quota - beams, star.free());
-        assertEquals(BigInteger.valueOf(503_316_480L * 240 * beams), link.spent.subtract(paid));
-        assertEquals(16_384L * 240 * beams, link.computed - computation);
+        assertEquals(BigInteger.valueOf(503_316_480L * 120 * beams), link.spent.subtract(paid));
+        assertEquals(16_384L * 120 * beams, link.computed - computation);
         state.check(station.account);
     }
 

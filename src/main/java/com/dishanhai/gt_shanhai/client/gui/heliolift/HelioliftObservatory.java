@@ -167,7 +167,7 @@ final class HelioliftObservatory implements AutoCloseable {
         overlay = require(compose, "overlay");
         glUniform1f(input(compose, "worldPass"), world ? 1 : 0);
         try (var input = from.open("observatory.bin.gz")) {
-            assembly.load(input);
+            assembly.load(input, world);
         }
         triangle = glGenVertexArrays();
         turbulence();

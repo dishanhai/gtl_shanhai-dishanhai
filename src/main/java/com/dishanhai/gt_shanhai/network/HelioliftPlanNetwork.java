@@ -32,7 +32,7 @@ public final class HelioliftPlanNetwork {
     static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "heliolift_plan");
     static final ResourceLocation MACHINE = ResourceLocation.fromNamespaceAndPath(GTDishanhaiMod.MOD_ID, "heliolift_machine");
     private static final String VERSION = "1";
-    private static final String MACHINE_VERSION = "3";
+    private static final String MACHINE_VERSION = "4";
     private static final AttributeKey<Gate> GATE = AttributeKey.valueOf("gt_shanhai:heliolift_plan/gate");
     private static volatile boolean registered;
 

@@ -9,6 +9,7 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.Re
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftPlanService.View;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Group;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Order;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Pace;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Plan;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.Policy;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftStatus.Fault;
@@ -48,6 +49,31 @@ class HelioliftIndustrialCodecTest {
         } finally {
             data.release();
         }
+    }
+
+    @Test void resonanceNeedsARealPaymentAndOnlyHistoricReceiptsSurviveUnlinking() {
+        var samples = HelioliftIndustrialSamples.resonance();
+        var paid = roundTrip(samples.paid());
+        assertTrue(paid.harvesterLinked());
+        assertEquals(1, paid.paidSlots());
+        assertEquals(3, paid.extraWork());
+        assertEquals(Pace.BOTH, paid.step().pace());
+        var lost = roundTrip(samples.disconnected());
+        assertFalse(lost.harvesterLinked());
+        assertNull(lost.step().pace());
+        assertEquals(paid.step(), lost.lastPaid());
+        var resumed = roundTrip(samples.resumed());
+        assertEquals(Pace.BASE, resumed.step().pace());
+        assertEquals(2, resumed.paidSlots());
+        assertEquals(4, resumed.extraWork());
+        reject(samples.paid(), new Industrial(1, 3, 0, 0, paid.credit(), false, false, false,
+                paid.stock(), paid.step(), paid.lastPaid()));
+        reject(samples.paid(), new Industrial(1, 4, 0, 0, paid.credit(), false, false, true,
+                paid.stock(), paid.step(), paid.lastPaid()));
+        var legacy = new Pulse(1, "READY", 1, 1, 0, Pace.LEGACY, 255, 0, List.of());
+        reject(samples.paid(), with(paid, paid.stock(), legacy, legacy));
+        assertThrows(IllegalArgumentException.class, () -> new Pulse(2, "READY", 0, 0, 0, Pace.BOTH, 255, 0, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Pulse(1, "READY", 1, 1, 0, null, 255, 0, List.of()));
     }
 
     @Test void currentInspectionAndLastPaidPulseTravelIndependentlyWithAllEightFaults() {
@@ -131,7 +157,7 @@ class HelioliftIndustrialCodecTest {
             assertEquals(96, plan.orders().size());
             assertEquals(Long.MAX_VALUE, plan.orders().getLast().target());
         });
-        assertEquals(Collections.nCopies(96, 239), view.progress());
+        assertEquals(Collections.nCopies(96, view.machine().unified() ? 238 : 239), view.progress());
         assertEquals(96, industrial.step().parallel());
         assertEquals(127, industrial.stock().size());
         assertTrue(industrial.coil() && industrial.sync());
@@ -173,7 +199,8 @@ class HelioliftIndustrialCodecTest {
     }
 
     private static Industrial with(Industrial i, Map<String, Stock> stock, Pulse step, Pulse paid) {
-        return new Industrial(i.paidSlots(), i.done(), i.lost(), i.credit(), i.coil(), i.sync(), stock, step, paid);
+        return new Industrial(i.paidSlots(), i.extraWork(), i.done(), i.lost(), i.credit(), i.coil(), i.sync(),
+                i.harvesterLinked(), stock, step, paid);
     }
 
     @Test void selectedPlanCannotLoseItsIndustrialBodyOrARequiredMaterialOrInventDelivery() {
@@ -197,11 +224,11 @@ class HelioliftIndustrialCodecTest {
         var i = ring.blocked().machine().industrial();
         var p = i.step();
         reject(ring.blocked(), with(i, i.stock(), p, p));
-        var missing = new Pulse(p.tick(), p.condition(), 0, 0, 0, 0, p.unknownMask(), List.of());
+        var missing = new Pulse(p.tick(), p.condition(), 0, 0, 0, null, 0, p.unknownMask(), List.of());
         reject(ring.blocked(), with(i, i.stock(), missing, i.lastPaid()));
-        var overlap = new Pulse(p.tick(), p.condition(), 0, 0, 0, 0x80, p.unknownMask(), p.issues());
+        var overlap = new Pulse(p.tick(), p.condition(), 0, 0, 0, null, 0x80, p.unknownMask(), p.issues());
         reject(ring.blocked(), with(i, i.stock(), overlap, i.lastPaid()));
-        var excessive = new Pulse(p.tick(), p.condition(), 0, 0, 0, 0, p.unknownMask(),
+        var excessive = new Pulse(p.tick(), p.condition(), 0, 0, 0, null, 0, p.unknownMask(),
                 Collections.nCopies(9, p.issues().getFirst()));
         reject(ring.blocked(), with(i, i.stock(), excessive, i.lastPaid()));
     }

@@ -25,6 +25,28 @@ class HelioliftSurveyTest {
         return new Site(CENTER.offset(layout.anchor()), layout);
     }
 
+    @Test
+    void headerNeverCreditsAnUnknownOrBlockedPathAsASuccessfulMatch() {
+        var site = site(Tier.O);
+        var clear = HelioliftSurvey.read(site, true, p -> true, p -> true, p -> true);
+        var blocked = HelioliftSurvey.read(site, true, p -> true, p -> true, p -> false);
+        var unseen = HelioliftSurvey.read(site, true, p -> false, p -> true, p -> true);
+        var scan = new Scan(site);
+        assertEquals(ScanTone.SCANNING, HelioliftReadoutKt.scanNotice(clear, scan).getTone());
+        scan.advance(scan.total(), (pos, i) -> MATCH);
+        assertEquals(ScanTone.MATCHED, HelioliftReadoutKt.scanNotice(clear, scan).getTone());
+        assertEquals(ScanTone.PARTIAL, HelioliftReadoutKt.scanNotice(unseen, scan).getTone());
+        var notice = HelioliftReadoutKt.scanNotice(blocked, scan);
+        assertEquals(ScanTone.FAULT, notice.getTone());
+        assertEquals(HelioliftReadoutKt.pathSummary(blocked, 0), notice.getText());
+        var incomplete = new Scan(site);
+        incomplete.advance(incomplete.total(), (pos, i) -> i == 0 ? UNLOADED : MATCH);
+        assertEquals(ScanTone.PARTIAL, HelioliftReadoutKt.scanNotice(clear, incomplete).getTone());
+        var damaged = new Scan(site);
+        damaged.advance(1, (pos, i) -> MISMATCH);
+        assertEquals(ScanTone.FAULT, HelioliftReadoutKt.scanNotice(clear, damaged).getTone());
+    }
+
     @ParameterizedTest
     @EnumSource(Tier.class)
     void dimensionsAndMaterialLookupsUseThePhysicalBlueprint(Tier tier) {
@@ -167,22 +189,33 @@ class HelioliftSurveyTest {
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
-    void universalSweepRemainsMonotonicAcrossOptionalBayAndController(boolean expanded) {
-        var envelope = HelioliftLayout.expanded();
+    void sweepCrossesTheEquatorOnceEvenWhenTheOuterRingAndBaysRevisitIt(boolean expanded) {
         var core = HelioliftLayout.unified();
-        var scan = new Scan(new Site(CENTER.offset(envelope.anchor()), expanded ? core : envelope));
-        float edge = .59f * envelope.tier().height();
-        int total = envelope.buildSize() + 1;
-        assertEquals(-edge, scan.sweepLayer(1));
-        scan.advance(envelope.dockStart(), (pos, i) -> MATCH);
-        float first = scan.sweepLayer(1);
-        assertEquals((2f * envelope.dockStart() / total - 1f) * edge, first, .0001f);
-        scan.advance(Integer.MAX_VALUE, (pos, i) -> !expanded && i >= envelope.dockStart()
-                && i < envelope.buildSize() ? AIR : MATCH);
-        assertEquals(first, scan.sweepLayer(0), .0001f);
-        assertTrue(scan.sweepLayer(.34f) >= first);
-        assertEquals(edge, scan.sweepLayer(1), .0001f);
+        var full = HelioliftLayout.expanded();
+        var scan = new Scan(new Site(CENTER.offset(core.anchor()), core));
+        int visits = full.buildSize() + 1;
+        float edge = .59f * full.tier().height();
+        float last = -edge;
+        assertEquals(core.buildSize() + 1, scan.total());
+        for (int start = 0; start < visits; start += 2048) {
+            scan.advance(2048, (pos, i) -> !expanded && i >= full.dockStart() && i < full.buildSize() ? AIR : MATCH);
+            assertEquals(last, scan.sweepLayer(0));
+            int end = Math.min(start + 2048, visits);
+            for (int step = 1; step <= 3; step++) {
+                float layer = scan.sweepLayer(step / 3f);
+                assertTrue(layer > last);
+                assertEquals(2 * edge * (end - start) / visits / 3, layer - last, .0001f);
+                last = layer;
+            }
+            // The recorded scan first lit the ring near 32,768, then jumped back from +78 to -3
+            // between 59,392 and 61,440. The annex must never trigger another equatorial pass.
+            if (end == 32_768) assertTrue(last < 0);
+            if (end == 61_440) assertTrue(last > 50);
+        }
         assertTrue(scan.complete());
+        assertEquals(edge, last);
+        assertEquals(expanded ? visits : core.buildSize() + 1, scan.total());
+        assertEquals(scan.total(), scan.checked());
     }
 
     @Test void outerRingAndBothServiceFacesShareOpticsButOnlyDesignatedSocketsAcceptHatches() {

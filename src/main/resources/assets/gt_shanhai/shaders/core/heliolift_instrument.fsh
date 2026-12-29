@@ -3,13 +3,14 @@
 in vec2 point;
 flat in vec2 extent;
 flat in ivec4 data;
+uniform float MeterSegments;
 out vec4 fragColor;
 
 const float PI = 3.14159265;
-const vec3 STEEL = vec3(.61, .60, .69);
-const vec3 PALE = vec3(1., .92, .80);
-const vec3 FILAMENT = vec3(1., .30, .20);
-const vec3 BRASS = vec3(1., .73, .39);
+const vec3 STEEL = vec3(.55, .65, .81);
+const vec3 PALE = vec3(.93, .96, 1.);
+const vec3 VIOLET = vec3(.81, .73, 1.);
+const vec3 ICE = vec3(.69, .81, 1.);
 
 float aa;
 
@@ -32,52 +33,45 @@ float period(float value, float spacing) {
 
 vec4 plate(int kind, bool high, bool selected, bool hot, bool pressed) {
     bool panel = kind < 2;
-    bool large = kind == 0 && min(extent.x, extent.y) >= 11.;
-    vec2 e = extent - abs(point);
-    vec2 p = point + extent;
-    float cut = min(large ? 4.2 : kind == 3 ? 1.75 : 2.25, min(extent.x, extent.y) * .44);
-    float diagonal = (extent.x + extent.y - abs(point.x + point.y) - cut) * .707107;
-    float d = min(diagonal, min(e.x, e.y));
-    float rim = line(d - .39, .6);
-    float grazing = .5 + .5 * cos(.058 * p.x + .014 * p.y);
-    float lit = clamp(.46 - .43 * point.y / extent.y + .18 * grazing, 0., 1.);
-    vec3 metal = mix(vec3(.18, .18, .24), vec3(.67, .65, .72), lit);
-    vec3 rgb;
-    float alpha;
+    float radius = min(panel ? float(data.y) : (kind == 3 ? 2. : 3.), min(extent.x, extent.y));
+    vec2 q = abs(point) - extent + radius;
+    float d = radius - (length(max(q, 0.)) + min(max(q.x, q.y), 0.));
+    float rim = line(d - .41, .62);
+    vec2 uv = .5 + .5 * point / extent;
+    float light = clamp(1. - .7 * uv.y - .3 * uv.x, 0., 1.);
     if (panel) {
-        // The scene glass has already refracted the sky. This layer only adds machined edges.
-        float edge = line(d - 1.07, .42) * .25;
-        rgb = mix(vec3(.05, .035, .065), metal, rim);
-        alpha = max(edge, rim * (large ? .84 : .52));
-        if (large) {
-            float tab = box(vec2(p.x - cut - 5.3, p.y - .62), vec2(5.25, .53));
-            float clips = box(vec2(extent.x * 2. - p.x - cut - 5.5, e.y - .53), vec2(5.35, .32));
-            float grooves = clips * cover(period(p.x + p.y * .62, 2.45) - .66);
-            rgb = mix(rgb, mix(FILAMENT, BRASS, .20 + .75 * grazing), tab);
-            rgb = mix(rgb, STEEL, grooves);
-            alpha = max(alpha, max(tab, grooves * .78));
-        }
-        return vec4(rgb, alpha * cover(-d));
+        // Leave the five-tap scene refraction visible under a single, continuous rim.
+        float frost = (kind == 0 ? .16 : .075) * light;
+        vec3 tint = mix(vec3(.10, .16, .29), vec3(.17, .23, .38), light);
+        float edge = rim * (.21 + .43 * light);
+        return vec4(mix(tint, ICE, rim), max(frost, edge) * cover(-d));
     }
-    float face = clamp(.12 + .78 * (1. - p.y / (extent.y * 2.)), 0., 1.);
-    rgb = mix(vec3(.034,.032,.066), vec3(.114,.11,.166), face);
-    if (hot) rgb += vec3(.085, .072, .09);
-    if (selected) {
-        float light = exp(-.068 * p.x) * .45 + .49 * face;
-        rgb = mix(vec3(.157,.076,.097), vec3(.41,.188,.105), light);
-        if (hot) rgb += vec3(.067,.055,.02);
+    vec3 rgb = mix(vec3(.055, .078, .14), vec3(.11, .15, .24), light);
+    if (selected) rgb = mix(vec3(.10, .16, .28), vec3(.18, .265, .415), light);
+    if (hot) rgb += selected ? vec3(.026, .036, .052) : vec3(.045, .066, .094);
+    if (high) {
+        rgb = selected ? vec3(.06, .12, .22) : vec3(.02);
+        if (hot) rgb += vec3(.10, .12, .16);
     }
-    if (high) rgb = selected ? vec3(.13,.075,.025) : vec3(.02);
-    if (pressed) rgb = vec3(.10,.055,.06);
-    float inner = line(d - 1.20, .39);
-    rgb *= 1. - .48 * inner;
-    vec3 band = high ? PALE : (hot ? vec3(.94,.90,.84) : metal);
-    if (selected || pressed) band = mix(FILAMENT, BRASS, .42 + .50 * lit);
-    float shine = (kind == 3 && !hot && !selected && !high) ? .52 : .90;
-    rgb = mix(rgb, band, rim * shine);
-    float light = box(vec2(p.x - 1.04, point.y), vec2(.80, extent.y * .56));
-    if (selected || pressed) rgb = mix(rgb, pressed ? PALE : BRASS, light);
-    return vec4(rgb, cover(-d) * (high ? 1. : .93));
+    if (pressed) rgb = vec3(.035, .05, .10);
+    vec3 band = high || pressed ? PALE : (selected || hot ? ICE : STEEL);
+    float shine = high || hot || pressed ? .96 : (selected ? .74 : .32) * (.6 + .4 * light);
+    return vec4(mix(rgb, band, rim * shine), cover(-d) * (high ? 1. : .96));
+}
+
+// Clockwise from twelve. The measuring unit is one of 24 complete sectors.
+vec4 meter() {
+    float r = min(extent.x, extent.y) - 1.8;
+    float dist = length(point);
+    if (abs(dist - r) > 2. + aa) discard;
+    float angle = mod(atan(point.x, -point.y) + 2. * PI, 2. * PI);
+    float arc = 2. * PI / MeterSegments;
+    float sector = angle / arc;
+    float gap = period(angle, arc) * r;
+    float bevel = cover(.41 - gap);
+    bool lit = int(sector) < (data.x >> 3);
+    vec3 ink = lit ? vec3(data.yzw) / 255. : vec3(.25, .32, .45);
+    return vec4(ink, bevel * line(dist - r, lit ? 2.05 : 1.38));
 }
 
 // A genuine small attitude sphere. Lines live on the front hemisphere of a rotated graticule.
@@ -96,16 +90,16 @@ vec4 gimbal(vec2 angles, bool high, bool moving) {
     float inside = cover(r - radius);
     float angle = atan(point.y, point.x + .0001);
     float ticks = line(period(angle, PI / 12.) * r, .5) * line(r - radius - 1.83, 1.9);
-    vec3 shade = mix(vec3(.07,.07,.12), vec3(.31,.22,.29), max(0., .45 - .55 * q.y - .35 * q.x));
+    vec3 shade = mix(vec3(.04,.06,.11), vec3(.19,.25,.43), clamp(.45 - .55 * q.y - .35 * q.x, 0., 1.));
     vec3 rgb = mix(shade, STEEL, max(meridians, parallels) * (high ? .92 : .52));
-    rgb = mix(rgb, moving ? PALE : BRASS, horizon);
+    rgb = mix(rgb, moving ? PALE : ICE, horizon);
     float needle = line(period(longitude, 2. * PI) * radius * length(v.xz), .85);
-    rgb = mix(rgb, FILAMENT, needle);
+    rgb = mix(rgb, VIOLET, needle);
     float surround = max(line(r - radius, .61), ticks * .78);
     rgb = mix(rgb, high ? PALE : STEEL, surround);
     float datum = max(box(vec2(abs(point.x) - radius, point.y), vec2(3., .51)),
                       box(vec2(point.x, point.y + radius + 1.), vec2(.54, 1.75)));
-    return vec4(mix(rgb, BRASS, datum), max(max(inside, surround), datum));
+    return vec4(mix(rgb, ICE, datum), max(max(inside, surround), datum));
 }
 
 // Use the unused corners only. Preserve every sample in the lens and suppress arcs on close-ups.
@@ -130,16 +124,20 @@ vec4 finder(vec2 angles, bool high, bool closeUp, bool moving) {
         arc = sector * max(track, max(.65 * ticks, marks));
         index = line(period(a + PI / 4., PI / 2.) * r, 1.04) * line(ref - .38, 4.8);
     }
-    vec3 ink = high ? PALE : vec3(.84,.79,.83);
+    vec3 ink = high ? PALE : STEEL;
     float emphasis = max(index, lock);
     float amount = max(mounts * .74, arc * (moving ? .82 : .47));
-    return vec4(mix(ink, moving ? BRASS : vec3(1.,.51,.32), emphasis),
+    return vec4(mix(ink, moving || high ? PALE : ICE, emphasis),
                 max(amount * (high ? 1.3 : 1.), emphasis * .93));
 }
 
 void main() {
     aa = max(.04, .62 * max(fwidth(point.x), fwidth(point.y)));
-    int kind = data.x & 15;
+    int kind = data.x & 7;
+    if (kind == 7) {
+        fragColor = meter();
+        return;
+    }
     bool high = (data.x & 16) != 0;
     bool selected = (data.x & 32) != 0;
     bool hot = (data.x & 64) != 0;
@@ -147,10 +145,7 @@ void main() {
     if (kind < 4) {
         fragColor = plate(kind, high, selected, hot, pressed);
     } else if (kind == 6) {
-        float x = point.x + extent.x;
-        float accent = cover(x - 8.);
-        float rail = max(accent, step(10., x) * (high ? .78 : .47));
-        fragColor = vec4(mix(STEEL, BRASS, accent), rail * line(point.y, .45 + accent * .4));
+        fragColor = vec4(STEEL, (high ? .96 : .38) * line(point.y, .52));
     } else {
         vec2 angles = vec2(data.y + ((data.w & 15) << 8), data.z + ((data.w >> 4) << 8)) * (PI / 2048.);
         if (kind == 4) fragColor = finder(angles, high, selected, pressed);

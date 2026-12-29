@@ -162,7 +162,7 @@ internal class HelioliftPlanDraft @JvmOverloads constructor(
 }
 
 /** Complete rows only. Scrolled-out controls have no pointer target or keyboard stop. */
-internal class HelioliftPlanGrid(d: HelioliftDesk) {
+internal class HelioliftPlanGrid(d: HelioliftDesk, val connection: Boolean = false) {
     data class Area(val x: Int, val y: Int, val w: Int, val h: Int) {
         val right get() = x + w
         val bottom get() = y + h
@@ -181,13 +181,15 @@ internal class HelioliftPlanGrid(d: HelioliftDesk) {
 
     private val gap = d.u(if (d.short) 2 else 3)
     private val inset = d.pad
-    val width = (d.width - 2 * d.margin).coerceAtMost(d.u(672))
+    val width = (d.width - 2 * d.margin).coerceAtMost(d.u(if (connection) 348 else 672))
     val x = (d.width - width) / 2
-    val y = d.margin
     val pitch = d.u(if (d.short) 16 else if (d.narrow) 18 else 21)
-    val rows = ((d.height - 2 * (y + inset) + gap) / pitch).coerceAtLeast(5)
+    private val available = ((d.height - 2 * (d.margin + inset) + gap) / pitch).coerceAtLeast(5)
+    val rows = if (connection) minOf(7, available) else available
     val height = 2 * inset + rows * pitch - gap
-    val capacity = rows - 3
+    val y = if (connection) (d.height - height) / 2 else d.margin
+    // The access window reserves a separate retry row even when the explanations wrap.
+    val capacity = rows - if (connection) 4 else 3
     fun cell(row: Int, col: Int = 0, columns: Int = 1, span: Int = 1): Area {
         val step = width - 2 * inset + gap
         val left = col * step / columns

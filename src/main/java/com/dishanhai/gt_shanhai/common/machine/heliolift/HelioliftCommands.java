@@ -338,7 +338,7 @@ public final class HelioliftCommands {
                 : HelioliftBlocks.state(plan.layout, index);
         if (controller && current.is(expected.getBlock())) return validController(chunk) ? PRESENT : OCCUPIED;
         if (controller && terminal != null) return CHANGED;
-        if (plan.layout.hatch(index) && HelioliftHatches.accepts(current)) {
+        if (plan.layout.hatch(index) && HelioliftHatches.accepts(current, plan.layout.universal())) {
             var entity = chunk.getBlockEntities().get(pos);
             return entity instanceof IMachineBlockEntity && !entity.isRemoved() && entity.getLevel() == level
                     && entity.getBlockState() == current && chunk.getBlockEntityNbt(pos) == null ? PRESENT : OCCUPIED;

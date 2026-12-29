@@ -15,7 +15,10 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.StorageHelper;
+import appeng.me.storage.MEInventoryHandler;
+import appeng.me.storage.NetworkStorage;
 import appeng.parts.storagebus.StorageBusPart;
+import com.dishanhai.gt_shanhai.api.ae2.AeStorageAmountMath;
 import com.dishanhai.gt_shanhai.api.ae2.INetworkStorageDeltaSink;
 import com.dishanhai.gt_shanhai.api.ae2.IStorageServiceRevisionAccess;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftHatches.Operation;
@@ -38,15 +41,25 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fml.ModList;
+import org.gtlcore.gtlcore.integration.ae2.storagegraph.StorageGraphManager;
+import org.gtlcore.gtlcore.integration.ae2.throughput.ThroughputStorageView;
+import org.gtlcore.gtlcore.mixin.ae2.storage.MEInventoryHandlerDisplayAccessor;
 
 import javax.annotation.Nullable;
 import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** The physical, network and wireless routes stay pinned to their original endpoints for one settlement. */
@@ -64,7 +77,7 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
         this(input, output, wireless, hatches, false);
     }
 
-    static HelioliftIndustrialLink open(ServerLevel level, Station station, ServerPlayer owner) {
+    static HelioliftIndustrialBridge open(ServerLevel level, Station station, ServerPlayer owner) {
         if (level == null || station == null || owner == null || !level.getServer().isSameThread())
             return new HelioliftIndustrialBridge(null, null, null);
         var contacts = new Contacts(level, station, owner, station.connection, level.getServer().getTickCount());
@@ -192,15 +205,16 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
     static final class Inventory {
         private final MEStorage storage;
         private final Supplier<KeyCounter> exactCache;
-        private final Function<BlockPos, KeyCounter> mounted;
+        private final BiFunction<Inventory, BlockPos, KeyCounter> mounted;
         private final Map<BlockPos, KeyCounter> byHatch = new HashMap<>();
         private KeyCounter snapshot;
+        private Subnets subnets;
 
         Inventory(MEStorage storage, Supplier<KeyCounter> exactCache) {
-            this(storage, exactCache, ignored -> new KeyCounter());
+            this(storage, exactCache, (inventory, pos) -> new KeyCounter());
         }
 
-        Inventory(MEStorage storage, Supplier<KeyCounter> exactCache, Function<BlockPos, KeyCounter> mounted) {
+        Inventory(MEStorage storage, Supplier<KeyCounter> exactCache, BiFunction<Inventory, BlockPos, KeyCounter> mounted) {
             this.storage = storage;
             this.exactCache = exactCache;
             this.mounted = mounted;
@@ -215,12 +229,78 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
         }
 
         long mounted(BlockPos pos, AEKey key) {
-            return byHatch.computeIfAbsent(pos, mounted).get(key);
+            var visible = byHatch.computeIfAbsent(pos, p -> mounted.apply(this, p));
+            return subnets != null && subnets.ambiguous.contains(key) ? -1 : visible.get(key);
+        }
+
+        void addMounted(KeyCounter visible, MEStorage handler, boolean direct) {
+            // DelegatingMEInventory's no-argument overload bypasses the bus's display filter.
+            if (direct) {
+                AeStorageAmountMath.getAvailableStacksSaturated(handler, visible, null);
+                return;
+            }
+            if (subnets == null) subnets = new Subnets(storage);
+            subnets.addVisible(visible, handler);
         }
 
         void invalidate() {
             snapshot = null;
+            subnets = null;
             byHatch.clear();
+        }
+    }
+
+    /** An unconfigured ME interface exposes its entire network through the parent storage bus. */
+    private static final class Subnets {
+        private final Map<MEStorage, List<Predicate<AEKey>>> routes = new IdentityHashMap<>();
+        private final Set<MEStorage> path = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<AEKey> ambiguous = new HashSet<>();
+        private int remaining = StorageGraphManager.MAX_NODES;
+
+        Subnets(MEStorage root) {
+            visit(root, key -> true);
+        }
+
+        private void visit(MEStorage storage, Predicate<AEKey> visible) {
+            // Match AE's recursive read guard. A second independent route can have different filters.
+            if (!path.add(storage)) return;
+            if (--remaining < 0 || path.size() > StorageGraphManager.MAX_DEPTH
+                    || storage instanceof INetworkStorageDeltaSink sink && sink.gtShanhai$isInventoryBusy())
+                throw new IllegalStateException("Heliolift ME topology unavailable");
+            if (storage instanceof MEInventoryHandler) {
+                routes.computeIfAbsent(storage, ignored -> new ArrayList<>()).add(visible);
+                if (!(storage instanceof MEInventoryHandlerDisplayAccessor filter))
+                    throw new IllegalStateException("Heliolift ME filter unavailable");
+                if (filter.gtlcore$filtersDisplayContents()) visible = visible.and(filter::gtlcore$canDisplay);
+            }
+            if (storage instanceof ThroughputStorageView view) {
+                for (var child : view.gtlcore$getChildStorages()) visit(child, visible);
+            } else if (storage instanceof NetworkStorage || storage instanceof MEInventoryHandler) {
+                throw new IllegalStateException("Heliolift ME storage view unavailable");
+            }
+            path.remove(storage);
+        }
+
+        void addVisible(KeyCounter visible, MEStorage handler) {
+            var paths = routes.get(handler);
+            if (paths == null) return; // Independent grid. Do not read its contents.
+            var contents = new KeyCounter();
+            handler.getAvailableStacks(contents);
+            for (var entry : contents) {
+                if (entry.getLongValue() <= 0) continue;
+                var key = entry.getKey();
+                boolean seen = false;
+                for (var route : paths) {
+                    if (!route.test(key)) continue;
+                    // AE and GTL's unique storage graph can disagree on the multiplicity of aliases.
+                    if (seen) {
+                        ambiguous.add(key);
+                        break;
+                    }
+                    seen = true;
+                }
+                if (seen) AeStorageAmountMath.addSaturated(visible, key, entry.getLongValue());
+            }
         }
     }
 
@@ -341,8 +421,8 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
                     && GridHelper.getNodeHost(level, outside) == null;
         }
 
-        /** Query only the six adjacent faces and only the inventories actually mounted, with AE filters applied. */
-        private KeyCounter mounted(IGrid grid, BlockPos hatch) {
+        /** Only the storage buses facing this hatch can expose its contents to the output grid. */
+        private KeyCounter mounted(IGrid grid, Inventory output, BlockPos hatch) {
             var visible = new KeyCounter();
             for (var side : Direction.values()) {
                 var pos = hatch.relative(side);
@@ -350,9 +430,10 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
                 if (chunk == null || !(chunk.getBlockEntities().get(pos) instanceof IPartHost host)
                         || !(host.getPart(side.getOpposite()) instanceof StorageBusPart bus)) continue;
                 var node = bus.getGridNode();
-                if (node == null || !node.isActive() || node.getGrid() != grid) continue;
+                if (node == null || !node.isActive()) continue;
+                boolean direct = node.getGrid() == grid;
                 // getInternalHandler() bypasses the storage bus's access mode and partition filter.
-                bus.mountInventories((inventory, priority) -> visible.addAll(inventory.getAvailableStacks()));
+                bus.mountInventories((handler, priority) -> output.addMounted(visible, handler, direct));
             }
             return visible;
         }
@@ -412,7 +493,7 @@ record HelioliftIndustrialBridge(@Nullable Network input, @Nullable Network outp
                 // leave it dirty, in which case Inventory must still take a live snapshot.
                 var snapshot = service.getCachedInventory();
                 return revision.gtShanhai$isInventorySnapshotCurrent() ? snapshot : null;
-            }, pos -> mounted(grid, pos));
+            }, (output, pos) -> mounted(grid, output, pos));
             return new Network(power, storage, source, inventory,
                     () -> node(port) == node && node.getGrid() == grid && service.getInventory() == storage
                             && grid.getEnergyService() == power);

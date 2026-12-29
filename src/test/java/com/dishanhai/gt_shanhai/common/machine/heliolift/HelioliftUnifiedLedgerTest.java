@@ -270,10 +270,10 @@ class HelioliftUnifiedLedgerTest {
         control(ledger, Control.EXPORT, 1);
         assertTrue(HelioliftPlanService.apply(ledger, star, OWNER, star.revision, RUN, -1, null));
         var link = new HelioliftIndustrialFixture.FakeLink();
-        for (int i = 0; i < 241; i++) s.industry.tick(s, s.site.all, link, link);
+        for (int i = 0; i < 121; i++) s.industry.tick(s, s.site.all, link, link);
         assertEquals(8, s.industry.active());
         assertEquals(8, star.done());
-        assertEquals(HelioliftEnergy.UNIFIED_PER_SLOT.multiply(BigInteger.valueOf(8L * 241)), link.spent);
+        assertEquals(HelioliftEnergy.UNIFIED_PER_SLOT.multiply(BigInteger.valueOf(8L * 121)), link.spent);
         reject(ledger.save(), t -> t.getCompound("Station").getCompound("Industry").getCompound("Costs")
                 .remove("UnifiedPaid"));
         var line = HelioliftProductionCommands.industrialDetails(star).getFirst();
@@ -360,7 +360,7 @@ class HelioliftUnifiedLedgerTest {
         var link = new HelioliftIndustrialFixture.FakeLink();
         station.industry.tick(station, station.site.all, link, link);
         assertEquals(HelioliftEnergy.UNIFIED_PER_SLOT, link.spent);
-        for (int tick = 1; tick < 240; tick++) station.industry.tick(station, station.site.all, link, link);
+        for (int tick = 1; tick < 120; tick++) station.industry.tick(station, station.site.all, link, link);
         var child = new Plan("Child", List.of(new Order("ion_sort_a", List.of(new Group(1, 1)),
                 Policy.BATCHES, 0, 1)));
         assertTrue(HelioliftPlanService.apply(ledger, star, OWNER, star.revision, SAVE, 0, child));
@@ -371,8 +371,9 @@ class HelioliftUnifiedLedgerTest {
         control(ledger, Control.UNBIND, 0);
         var mixed = starTag(ledger.save());
         assertFalse(mixed.contains("UnifiedHistory"));
-        assertEquals(242, mixed.getCompound("IndustrialHistory").getLong("Paid"));
-        assertEquals(241, mixed.getCompound("IndustrialHistory").getLong("UnifiedPaid"));
+        assertEquals(122, mixed.getCompound("IndustrialHistory").getLong("Paid"));
+        assertEquals(121, mixed.getCompound("IndustrialHistory").getLong("UnifiedPaid"));
+        assertEquals(121, mixed.getCompound("IndustrialHistory").getLong("ExtraWork"));
         var restored = reload(ledger).get("sol");
         assertEquals(1L, restored.industrialHistory.abandoned.get("ion_sort_a"));
         assertEquals(2, restored.lost());
@@ -428,7 +429,7 @@ class HelioliftUnifiedLedgerTest {
         totals.done = done;
         totals.pay(done * 240, true);
         totals.packs = (done + 59) / 60;
-        totals.check(HelioliftTariff.of(Tier.O), 1, Map.of(), 0, true);
+        totals.check(HelioliftTariff.of(Tier.O), 1, Map.of(), true);
         return totals.save();
     }
 }

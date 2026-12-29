@@ -1,5 +1,7 @@
 package com.dishanhai.gt_shanhai.common.item;
 
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProduction;
 import com.dishanhai.gt_shanhai.common.machine.primordial.guixu.GuixuStarLiftingModule;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterControllerMachine;
 import com.dishanhai.gt_shanhai.common.machine.starlifter.StellarResonanceLinks;
@@ -37,7 +39,8 @@ public final class StellarAbyssResonanceCoreItem extends Item {
         var level = context.getLevel();
         var pos = context.getClickedPos();
         var machine = MetaMachine.getMachine(level, pos);
-        boolean endpoint = machine instanceof StarLifterControllerMachine || machine instanceof GuixuStarLiftingModule;
+        boolean endpoint = machine instanceof StarLifterControllerMachine || machine instanceof GuixuStarLiftingModule
+                || machine instanceof HelioliftControllerMachine lift && lift.unified();
         boolean sneaking = player.isShiftKeyDown();
         if (!endpoint && !(sneaking && hasSource(stack))) return InteractionResult.PASS;
         if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResult.SUCCESS;
@@ -47,6 +50,26 @@ public final class StellarAbyssResonanceCoreItem extends Item {
             return InteractionResult.CONSUME;
         }
 
+        if (machine instanceof HelioliftControllerMachine lift && lift.unified()) {
+            var star = source(stack);
+            if (!sneaking && star == null) {
+                send(player, "no_source", ChatFormatting.RED);
+                return InteractionResult.CONSUME;
+            }
+            switch (HelioliftProduction.linkHarvester(serverPlayer, lift, sneaking ? null : star)) {
+                case LINKED -> {
+                    stack.removeTagKey(SOURCE);
+                    send(player, "lift_linked", ChatFormatting.GREEN);
+                }
+                case UNLINKED -> send(player, "lift_unlinked", ChatFormatting.YELLOW);
+                case ALREADY_LINKED -> send(player, "already_linked", ChatFormatting.YELLOW);
+                case NOT_LINKED -> send(player, "not_linked", ChatFormatting.YELLOW);
+                case OCCUPIED -> send(player, "lift_occupied", ChatFormatting.RED);
+                case UNAVAILABLE -> send(player, "lift_unavailable", ChatFormatting.RED);
+                case DENIED -> send(player, "denied", ChatFormatting.RED);
+            }
+            return InteractionResult.CONSUME;
+        }
         var address = GlobalPos.of(level.dimension(), pos);
         if (endpoint && !StellarResonanceLinks.canConfigure(serverPlayer, address)) {
             send(player, "denied", ChatFormatting.RED);
@@ -93,7 +116,7 @@ public final class StellarAbyssResonanceCoreItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        for (int line = 0; line < 3; line++) {
+        for (int line = 0; line < 5; line++) {
             tooltip.add(Component.translatable(TEXT + "tooltip." + line).withStyle(ChatFormatting.GRAY));
         }
         var address = source(stack);

@@ -33,23 +33,23 @@ internal val StationPage.symbol get() = when (this) {
 
 internal fun channelId(index: Int) = (index + 1).toString().padStart(2, '0')
 
-/** Warm white and amber distinguish selection from a blocked path. Unknown cells stay violet. */
+/** Operators see a blue selection, silver verified paths, violet gaps and warm faults. */
 internal class HelioliftPalette(val contrast: Boolean) {
     val screen = if (contrast) 0xff000000.toInt() else 0xff171826.toInt()
-    val text = if (contrast) -1 else 0xffe2e3ef.toInt()
-    val dim = if (contrast) 0xffececf9.toInt() else 0xffb9bcd0.toInt()
-    val accent = if (contrast) 0xffffebae.toInt() else 0xffffcc84.toInt()
-    val warning = if (contrast) 0xffffc6b2.toInt() else 0xffffa37c.toInt()
-    val pending = if (contrast) 0xfff0eaff.toInt() else 0xffcfb9ff.toInt()
-    val clear = accent
-    val edge = if (contrast) 0xff9797ae.toInt() else 0xff424457.toInt()
-    val rim = if (contrast) 0xffd2d0ed.toInt() else 0x4b999bb8
-    val chassis = if (contrast) 0xff030306.toInt() else 0xff191929.toInt()
-    val face = if (contrast) 0xff10111a.toInt() else 0xff151622.toInt()
-    val hot = if (contrast) 0xff171722.toInt() else 0xff303042.toInt()
-    val recess = if (contrast) 0xff000000.toInt() else 0xff10101d.toInt()
-    val selected = if (contrast) 0xff201b10.toInt() else 0xff492729.toInt()
-    val disabled = if (contrast) 0xffc7c8d7.toInt() else 0xff9696aa.toInt()
+    val text = if (contrast) -1 else 0xffeef3ff.toInt()
+    val dim = if (contrast) 0xffecf2ff.toInt() else 0xffb3bfd8.toInt()
+    val accent = if (contrast) 0xffe0edff.toInt() else 0xffb0ceff.toInt()
+    val warning = if (contrast) 0xffffd1b8.toInt() else 0xffffaf7c.toInt()
+    val pending = if (contrast) 0xffefe6ff.toInt() else 0xffd1bdff.toInt()
+    val clear = if (contrast) -1 else 0xffd2ddf6.toInt()
+    val edge = if (contrast) 0xffa5b0cc.toInt() else 0xff354363.toInt()
+    val rim = if (contrast) 0xffd2defa.toInt() else 0x6591add8
+    val chassis = if (contrast) 0xff030406.toInt() else 0xff121b2e.toInt()
+    val face = if (contrast) 0xff0b101a.toInt() else 0xff161e31.toInt()
+    val hot = if (contrast) 0xff111622.toInt() else 0xff253654.toInt()
+    val recess = if (contrast) 0xff000000.toInt() else 0xff0c1120.toInt()
+    val selected = if (contrast) 0xff0c1524.toInt() else 0xff243a61.toInt()
+    val disabled = if (contrast) 0xffc7d4e8.toInt() else 0xff99a7c1.toInt()
 
     fun path(status: Status) = when (status) {
         Status.CLEAR -> clear
@@ -104,24 +104,29 @@ internal class HelioliftCanvas(
             box(x, y, w, h, radius, if (inset) p.recess else p.screen, if (p.contrast) p.edge else p.rim)
             return
         }
-        val shape = StellarSceneGlass.Geometry(x, y, w, h, d.u(minOf(2, radius)).toFloat())
+        val shape = StellarSceneGlass.Geometry(x, y, w, h, d.u(radius).toFloat())
         glass.panel(g, shape, if (inset) Material.HELIOLIFT_INSET else Material.HELIOLIFT_GLASS, 0f,
-            if (inset) .96f else .91f)
-        val layer = if (inset) HelioliftInstrument.INSET else HelioliftInstrument.FRAME
-        HelioliftInstrument.plate(g, x, y, w, h, d.scale, layer, false, false, false, false)
+            if (inset) .98f else 1f)
+        HelioliftInstrument.frame(g, x, y, w, h, d.scale, inset, radius)
     }
 
     fun face(x: Int, y: Int, w: Int, h: Int, selected: Boolean, hot: Boolean, pressed: Boolean = false,
-             socket: Boolean = false) {
+             socket: Boolean = false, mark: Boolean = selected) {
         val layer = if (socket) HelioliftInstrument.SOCKET else HelioliftInstrument.KEY
         if (!HelioliftInstrument.plate(g, x, y, w, h, d.scale, layer, palette.contrast, selected, hot, pressed)) {
             val fill = when {
                 pressed -> palette.recess
-                selected -> palette.selected
                 hot -> palette.hot
+                selected -> palette.selected
                 else -> palette.face
             }
-            box(x, y, w, h, 2, fill, if (selected || hot) palette.accent else palette.rim)
+            box(x, y, w, h, 2, fill, if (hot) palette.text else if (selected) palette.accent else palette.rim)
+        }
+        // A fixed notch distinguishes selection from pointer hover, even without the shader.
+        if (mark) {
+            val length = minOf(d.u(9), w / 3)
+            val start = x + (w - length) / 2
+            g.fill(start, y, start + length, y + d.u(2), palette.accent)
         }
     }
 
@@ -154,7 +159,7 @@ internal class HelioliftCanvas(
     fun lens(camera: HelioliftCamera, withRack: Boolean, blocks: Boolean) = with(d) {
         val p = palette
         val elevation = camera.elevationDelta(blocks)
-        if (roomy) HelioliftInstrument.camera(g, viewportX, head, split - viewportX, dock - head, scale,
+        if (roomy || bridged) HelioliftInstrument.camera(g, viewportX, head, split - viewportX, dock - head, scale,
             p.contrast, false, camera, elevation)
         if (!hasDial(withRack)) return@with
         pane(margin, dialY, navWidth, dialHeight)
@@ -175,15 +180,18 @@ internal class HelioliftCanvas(
             hover = label("orientation")
     }
 
+    fun capWidth(v: Component) = width(v, d.rowSize, Role.LABEL) + d.u(4)
+
     fun cap(v: Component, icon: String, x: Int, y: Int, w: Int, h: Int) = with(d) {
-        pane(x, y, w, h, 2, true)
         val side = minOf(u(10), h - u(2))
-        glyph(icon, x + w - side - u(3), y + (h - side) / 2, side, palette.dim)
-        val size = if (narrow) 8 else 9
-        text(v, x + u(3), y + (h - u(size)) / 2 + 1, w - side - u(8), size, palette.text)
+        val left = x + u(2)
+        val offer = side + u(3)
+        val inset = if (capWidth(v) + offer <= w &&
+            glyph(icon, left, y + (h - side) / 2, side, palette.accent)) offer else 0
+        text(v, left + inset, y + (h - u(rowSize)) / 2, w - inset - u(4), rowSize, palette.clear, Role.LABEL)
     }
 
-    fun frame(page: StationPage, tier: Tier, anchor: BlockPos?, status: Component?, warning: Boolean,
+    fun frame(page: StationPage, tier: Tier, anchor: BlockPos?, notice: ScanNotice?,
               paths: Component?, zoom: Float?, saved: Component?, actions: Int, editing: Boolean,
               unified: Boolean = false, showEmblem: Boolean = true) = with(d) {
         val p = palette
@@ -196,52 +204,71 @@ internal class HelioliftCanvas(
         val mark = emblemSize
         val tx = margin + pad + mark + u(5)
         val top = emblemY(anchor != null)
-        val end = (if (paired) skyX else if (bridged) toolX else statusX) - u(5)
+        val end = titleEnd
         if (showEmblem) glyph("ring", emblemX, top, mark, p.accent)
         val heading = label("head." + page.key)
-        text(heading, tx, top, end - tx, size, p.text)
+        text(heading, tx, top, end - tx, size, p.text, Role.TITLE)
         val identity = if (unified) label("tier.unified") else HelioliftArt.tier(tier)
         val subtitle = saved ?: if (narrow) identity else label("terminal")
-        val splitAt = tx + width(heading, size) + u(6)
-        if (splitAt + u(6) + width(subtitle, small) <= end) {
+        val splitAt = tx + width(heading, size, Role.TITLE) + u(6)
+        val beside = splitAt + u(6) + width(subtitle, small) <= end
+        if (beside) {
             g.fill(splitAt, top + u(1), splitAt + u(1), top + u(size - 1), p.edge)
             text(subtitle, splitAt + u(6), top + u(2), end - splitAt - u(6), small,
                 if (saved == null) p.dim else p.accent)
         }
-        val line = identity.copy().append("   /   ").append(label("instrument"))
-        if (!narrow) text(if (width(line, small) <= end - tx) line else identity, tx,
-            top + u(size + 1), end - tx, small, p.dim)
+        if (!narrow) {
+            val line = identity.copy().append("   /   ").append(label("instrument"))
+            val confirmation = saved?.takeUnless { beside }
+            val second = confirmation ?: line.takeIf { width(it, small) <= end - tx } ?: identity
+            text(second, tx, top + u(size + 1), end - tx, small, if (confirmation != null) p.accent else p.dim)
+        }
         if (!paired && anchor != null) {
             text(label("anchor").append("   ").append(anchor.toShortString()), tx,
-                indexLine - u(11), end - tx, 8, p.accent)
+                indexLine - u(11), end - tx, 8, p.dim)
         }
 
-        if (status != null && paths != null) {
+        if (notice != null && paths != null) {
+            val (status, tone) = notice
             val h = u(when { short -> 12; narrow -> 13; else -> 16 })
-            val sy = if (paired) indexLine - h - u(3) else indexY
             val sw = statusEnd - statusX
             val valueW = width(paths, small + 1, Role.FIGURE) + u(2)
             val term = label("paths")
             val termW = width(term, small)
             val showTerm = !paired || termW + valueW + u(16) < sw / 2
-            val chip = if (!paired) sw else sw - valueW - u(12) - (if (showTerm) termW + u(7) else 0)
-            val tint = if (warning) p.warning else p.accent
-            pane(statusX, sy, chip, h, 2, true)
-            glyph(if (warning) "diagnostic" else "status_orbit", statusX + u(3), sy + u(1), h - u(2), tint)
             val ss = if (narrow) 8 else 10
-            text(status, statusX + h + u(5), sy + (h - u(ss)) / 2 + 1, chip - h - u(8), ss, tint)
-            val base = if (paired) sy + h / 2 else indexLine - u(9)
-            val ax = if (paired) statusX + chip + u(7) else statusX + u(4)
             val bx = statusEnd - valueW - u(3)
-            if (showTerm) text(term, ax, base - u(small) / 2 + 1, bx - ax - u(2), small, p.dim)
-            text(paths, bx, base - u(small + 1) / 2 + 1, valueW, small + 1, p.dim, Role.FIGURE)
+            val groupX = if (showTerm) bx - termW - u(6) else bx
+            val inline = paired || statusX + h + u(16) + width(status, ss) <= groupX
+            val sy = when {
+                paired -> indexLine - h - u(3)
+                inline -> margin + (headerHeight - h) / 2
+                else -> indexY
+            }
+            val tint = when (tone) {
+                ScanTone.FAULT -> p.warning
+                ScanTone.PARTIAL -> p.pending
+                ScanTone.SCANNING -> p.dim
+                ScanTone.MATCHED -> p.accent
+            }
+            if (paired && narrow && !short) rule(statusX, sy - u(1), sw)
+            glyph(if (tone == ScanTone.FAULT) "diagnostic" else "status_orbit",
+                statusX + u(3), sy + u(2), h - u(4), tint)
+            val textX = statusX + h + u(3)
+            val textEnd = if (inline) groupX - u(6) else statusEnd - u(2)
+            text(status, textX, sy + (h - u(ss)) / 2 + 1, textEnd - textX, ss, tint)
+            val base = if (inline) sy + h / 2 else indexLine - u(9)
+            val ax = if (inline) groupX else textX
+            val valueX = if (inline) bx else minOf(bx, ax + termW + u(6))
+            if (showTerm) text(term, ax, base - u(small) / 2 + 1, valueX - ax - u(3), small, p.dim)
+            text(paths, valueX, base - u(small + 1) / 2 + 1, valueW, small + 1, p.text, Role.FIGURE)
         }
         if (zoom != null) {
-            pane(toolX, toolY - u(1), toolWidth, toolSize + 2 * u(1), 2, true)
+            pane(toolX, toolY - u(1), toolWidth, toolSize + 2 * u(1), 4, true)
             val axis = toolStart(2) - u(3)
             g.fill(axis, toolY + u(3), axis + u(1), toolY + toolSize - u(3), p.edge)
             center(plain((zoom * 100).roundToInt().toString() + "%"), toolStart(3) - percentWidth,
-                toolY, percentWidth, toolSize, if (narrow) 8 else 9, p.dim, Role.FIGURE)
+                toolY, percentWidth, toolSize, if (narrow) 8 else 9, p.text, Role.FIGURE)
             if (mx in toolX until toolX + toolWidth && my in toolY until toolY + toolSize) hover = label("drag")
         } else text(label("diagram"), toolX, toolY + u(3),
             if (bridged) toolWidth else split - toolX - pad, 9, p.warning)
@@ -299,26 +326,28 @@ internal class HelioliftCanvas(
         val p = palette
         val tab = kind == Kind.TAB
         val directory = kind == Kind.DIRECTORY
-        val primary = kind == Kind.PRIMARY || kind == Kind.SAVE
+        val primary = (kind == Kind.PRIMARY || kind == Kind.SAVE) && enabled
         val fixed = kind == Kind.CLOSE || kind == Kind.TOGGLE || kind == Kind.SKY || kind == Kind.LOCATE
         val down = selected && !directory
         when {
             primary -> box(x, y, w, h, 3, when {
-                !enabled -> 0xff878799.toInt()
                 pressed -> p.accent
                 hot -> -1
-                else -> 0xffe2e1eb.toInt()
+                else -> p.clear
             })
-            down || pressed || hot -> face(x, y, w, h, down, hot, pressed)
-            fixed || kind == Kind.STYLE || kind == Kind.TIER || kind == Kind.MOTION || kind == Kind.SECTION ->
-                pane(x, y, w, h, 2, true)
+            !enabled && (kind == Kind.PRIMARY || kind == Kind.SAVE) -> box(x, y, w, h, 3, p.recess, p.rim)
+            down || pressed || hot -> face(x, y, w, h, down, hot, pressed, mark = down && !tab)
+            kind == Kind.TIER && !enabled -> box(x, y, w, h, 3, p.recess, if (p.contrast) p.edge else 0)
+            kind == Kind.STYLE || kind == Kind.TIER || kind == Kind.MOTION || kind == Kind.SECTION ->
+                pane(x, y, w, h, 3, true)
+            kind == Kind.LOCATE -> pane(x, y, w, h, 3)
         }
         val color = when {
             primary -> p.recess
             !enabled -> p.disabled
-            down || pressed -> p.accent
+            down || pressed -> p.text
             hot -> -1
-            directory -> p.dim
+            directory || tab || fixed -> p.dim
             else -> p.text
         }
         val mid = y + h / 2 + if (pressed) 1 else 0
@@ -329,7 +358,8 @@ internal class HelioliftCanvas(
             else -> 10
         }
         val hasText = caption.string.isNotEmpty()
-        val tw = if (hasText) width(caption, size) else 0
+        val role = if (primary || tab && down) Role.ACTION else Role.BODY
+        val tw = if (hasText) width(caption, size, role) else 0
         val side = minOf(h - u(2), u(if (narrow || kind == Kind.STYLE) 11 else 13))
         val space = if (tw > 0) u(3) else 0
         val hasIcon = icon != null && (tw == 0 || side + space + tw + u(4) <= w)
@@ -337,10 +367,11 @@ internal class HelioliftCanvas(
         val start = if ((tab || directory) && labelled) x + u(3) else x + (w - block).coerceAtLeast(0) / 2
         val next = kind == Kind.STEP && icon == "next"
         val markX = if (next) start + block - side else start
-        val drawn = hasIcon && glyph(icon!!, markX, mid - side / 2, side, color)
+        val iconInk = if (enabled && !primary && (down || hot)) p.accent else color
+        val drawn = hasIcon && glyph(icon!!, markX, mid - side / 2, side, iconInk)
         if (hasText) {
             val tx = start + (if (drawn && !next) side + space else 0)
-            text(caption, tx, mid - u(size) / 2 + 1, x + w - tx, size, color)
+            text(caption, tx, mid - u(size) / 2 + 1, x + w - tx, size, color, role)
         } else if (!drawn && fallback != null) center(fallback, x, y, w, h, size, color)
         if (down && tab) {
             val length = .84f + .16f * pulse
@@ -349,7 +380,7 @@ internal class HelioliftCanvas(
                 g.fill(x + w / 2 - half, y + h - u(2), x + w / 2 + half, y + h - u(1), p.accent)
             } else {
                 val half = (h * .38f * length).roundToInt()
-                g.fill(margin, mid - half, margin + u(1), mid + half, p.accent)
+                g.fill(x, mid - half, x + u(1), mid + half, p.accent)
             }
         }
         if (focused) box(x, y, w, h, 3, 0, if (primary) p.recess else -1)
@@ -400,7 +431,7 @@ internal class HelioliftCanvas(
                 box(x - r, y - r, 2 * r, 2 * r, 4, dark, color)
                 glyph(if (fault) "close" else "locate", x - r, y - r, r * 2, color)
             }
-            box(tx, ty, wide, h, 3, 0xf51b1724.toInt(), color)
+            box(tx, ty, wide, h, 3, palette.recess, color)
             center(note, tx + u(2), ty, wide - u(4), h, size, color)
         } finally {
             g.disableScissor()

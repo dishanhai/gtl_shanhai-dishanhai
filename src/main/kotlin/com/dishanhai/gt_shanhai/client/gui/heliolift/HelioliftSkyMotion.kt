@@ -2,7 +2,7 @@ package com.dishanhai.gt_shanhai.client.gui.heliolift
 
 /** One clock per terminal. All visible strokes survive a change of destination, even mid-transition. */
 internal class HelioliftSkyMotion {
-    val weights = FloatArray(5)
+    val weights = FloatArray(SkyStyle.entries.size - 1) // AUTO resolves to one of the illustrated layers.
     val tones = FloatArray(weights.size)
     private val from = FloatArray(weights.size)
     private var fromTone = 0f

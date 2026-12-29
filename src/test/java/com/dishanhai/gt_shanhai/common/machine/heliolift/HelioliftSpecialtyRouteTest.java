@@ -39,7 +39,7 @@ class HelioliftSpecialtyRouteTest {
         }
         HelioliftIndustry.MEDIA.keySet().forEach(id -> link.inputs.put(id, 0L));
         link.inputs.putAll(supplies);
-        link.balance = BigInteger.valueOf(12_441_983_385_600L);
+        link.balance = BigInteger.valueOf(6_220_991_692_800L);
 
         int done = 0;
         for (int slots : List.of(6, 8, 24, 48, 96)) {
@@ -70,7 +70,7 @@ class HelioliftSpecialtyRouteTest {
         assertTrue(link.inputs.values().stream().allMatch(count -> count == 0));
         assertEquals(outputs, link.sent);
         assertEquals(BigInteger.ZERO, link.balance);
-        assertEquals(405_012_480L, link.computed);
+        assertEquals(202_506_240L, link.computed);
     }
 
     private void act(Action action, int slot, Plan plan) {
@@ -98,7 +98,7 @@ class HelioliftSpecialtyRouteTest {
         act(SELECT, 0, null);
         act(EXPORT_ON, -1, null);
         act(RUN, -1, null);
-        for (int tick = 1; tick < 240; tick++) state.tick(station, station.site.all, link, link);
+        for (int tick = 1; tick < 120; tick++) state.tick(station, station.site.all, link, link);
         assertEquals(before, HelioliftUpgrades.completed(state), node.name());
         assertEquals(delivered, link.sent, node.name());
         state.tick(station, station.site.all, link, link);

@@ -31,11 +31,13 @@ internal class HelioliftDispatch private constructor(
     private val reserved = HashMap(state.outputs)
     private val stock = hashMapOf<String, Long>()
     private val registered = hashMapOf<String, Boolean>()
+    private val shortSupply = hashSetOf<String>()
     private val unit = HelioliftEnergy.perSlot(tier, station.site.unified)
     private var paidLimit = 0
     private var computeLimit = 0
     private var slots = 0
     private var fresh = 0
+    private var credit = -1
     private var next = state.cursor
     private var resumed = 0
     private var touched = false
@@ -63,7 +65,6 @@ internal class HelioliftDispatch private constructor(
         paidLimit = link.energy().max(BigInteger.ZERO).divide(unit).min(account.cap.toBigInteger()).toInt()
         if (paidLimit == 0) { blocked("energy"); return }
 
-        // Even blocked jobs reserve their products and target counts. Their physical masks never move.
         val priority = ArrayList<Int>()
         val scheduling = ArrayList<Int>()
         for (offset in jobs.indices) {
@@ -71,26 +72,24 @@ internal class HelioliftDispatch private constructor(
             val job = jobs[index]
             if (state.progress(job.first()) == 0) {
                 if (state.mode() == Mode.RUN) {
-                    if (orders[job.index()].policy() == Policy.PRIORITY) priority.add(index)
-                    else scheduling.add(index)
+                    val queue = if (orders[job.index()].policy() == Policy.PRIORITY) priority else scheduling
+                    if (queue.isEmpty()) queue.ensureCapacity(jobs.size)
+                    queue.add(index)
                 }
                 continue
             }
-            running[job.index()]++
-            HelioliftIndustrialTotals.outputs(reserved, job.recipe(), 1)
             if (fits(job)) take(index)
         }
         resumed = selected.size
-        // Re-rank after each selection. A co-product can reduce a different order's deficit.
-        // A candidate is visited at most once, and stock is read once per distinct key.
-        while (priority.isNotEmpty() && slots < minOf(paidLimit, computeLimit)) {
-            val position = priority.indices.maxBy { i ->
-                val job = jobs[priority[i]]
-                deficit(orders[job.index()], job.recipe())
+        if (priority.isNotEmpty() || scheduling.isNotEmpty()) {
+            // Only a new start needs reservations. Include every running group, even blocked ones.
+            for (job in jobs) {
+                if (state.progress(job.first()) == 0) continue
+                running[job.index()]++
+                HelioliftIndustrialTotals.outputs(reserved, job.recipe(), 1)
             }
-            schedule(priority.removeAt(position))
+            scheduleNew(priority, scheduling)
         }
-        for (index in scheduling) schedule(index)
         if (fresh == 0) partial?.let { acquire(it) }
         if (fresh > 0 && !acquire(bill)) {
             // A partial transfer is station-owned stock. It cannot stall already financed work.
@@ -112,7 +111,8 @@ internal class HelioliftDispatch private constructor(
             state.totals.packs += (bill[STABILIZER] ?: 0L).toInt()
         }
         state.totals.pay(slots, station.site.unified)
-        selected.forEach(state::advance)
+        val pace = if (station.site.unified) compute.pace() else Pace.LEGACY
+        for (job in selected) state.advance(job, pace)
         state.cursor = next
         if (state.active() == 0 && (state.mode() == Mode.DRAIN || !state.canResume(account))) {
             state.pause()
@@ -120,34 +120,79 @@ internal class HelioliftDispatch private constructor(
         }
     }
 
+    private fun scheduleNew(priority: MutableList<Int>, scheduling: List<Int>) {
+        val limit = minOf(paidLimit, computeLimit)
+        while (priority.isNotEmpty() && slots < limit) {
+            var best = -1
+            var largest = 0L
+            var previousOrder = -1
+            for (i in priority.indices) {
+                val job = jobs[priority[i]]
+                val order = job.index()
+                // Equal deficits keep the first group in cursor order. A blocked beam still lets the next try.
+                if (order == previousOrder) continue
+                previousOrder = order
+                if (job.recipe().id() in shortSupply) continue
+                val need = deficit(orders[order], job.recipe())
+                if (need > largest) {
+                    largest = need
+                    best = i
+                }
+            }
+            // Re-rank after a start because its co-products can cover other orders.
+            if (best < 0) break
+            val index = priority.removeAt(best)
+            val job = jobs[index]
+            val recipe = job.recipe()
+            // Let staggered work finish without immediately refilling the gap. Only wait if the
+            // whole group could start this tick with the resumed slots released.
+            val reason = capacityLimit(slots + recipe.beams())
+            if (reason != null && fresh + recipe.beams() <= account.free &&
+                fits(job, occupied = fresh) && space(recipe) && supply(recipe, quoteOnly = true)) {
+                blocked(reason)
+                return
+            }
+            schedule(index)
+        }
+        for (index in scheduling) schedule(index)
+    }
+
     private fun schedule(index: Int) {
         val job = jobs[index]
         val recipe = job.recipe()
         val i = job.index()
         val order = orders[i]
-        if (order.inventory()) {
-            if (deficit(order, recipe) == 0L) return
-        } else if (counts[i] + running[i] >= order.batches(recipe)) return
+        if (order.policy() == Policy.STOCK && deficit(order, recipe) == 0L) return
+        if (!order.inventory() && counts[i] + running[i] >= order.batches(recipe)) return
         if (fresh + recipe.beams() > account.free) { blocked("quota"); return }
-        if (!fits(job) || !space(recipe) || !supply(recipe)) return
+        if (!fits(job) || recipe.id() in shortSupply || !space(recipe)) return
+        // A second group has the same bill and quotes until another group starts.
+        if (!supply(recipe)) {
+            shortSupply.add(recipe.id())
+            return
+        }
+        shortSupply.clear()
         HelioliftIndustrialTotals.outputs(reserved, recipe, 1)
         running[i]++
         take(index)
         fresh += recipe.beams()
     }
 
-    private fun fits(job: Job): Boolean {
+    private fun capacityLimit(after: Int): String? = when {
+        after > account.cap -> "cap"
+        after > computeLimit -> "cwu"
+        after > paidLimit -> "energy"
+        else -> null
+    }
+
+    private fun fits(job: Job, occupied: Int = slots): Boolean {
         val recipe = job.recipe()
-        val after = slots + recipe.beams()
-        return when {
-            job.group().mask() and mask != job.group().mask() -> blocked("beam")
-            after > account.cap -> blocked("cap")
-            after > computeLimit -> blocked("cwu")
-            after > paidLimit -> blocked("energy")
-            !registered.getOrPut(recipe.id()) { recipe.outputs().all { link.registered(it.id(), it.fluid()) } } ->
-                blocked("missing")
-            else -> true
+        if (job.group().mask() and mask != job.group().mask()) return blocked("beam")
+        capacityLimit(occupied + recipe.beams())?.let { return blocked(it) }
+        val present = registered.getOrPut(recipe.id()) {
+            recipe.outputs().all { link.registered(it.id(), it.fluid()) }
         }
+        return present || blocked("missing")
     }
 
     private fun take(index: Int) {
@@ -175,9 +220,10 @@ internal class HelioliftDispatch private constructor(
         return if (need <= 0) 0L else 1L + (need - 1) / product.amount()
     }
 
-    private fun supply(recipe: HelioliftRecipe): Boolean {
+    private fun supply(recipe: HelioliftRecipe, quoteOnly: Boolean = false): Boolean {
         val extra = linkedMapOf(WATER to water(tier) * recipe.beams())
-        val packs = (fresh + recipe.beams() + PACK - 1 - state.credit()) / PACK
+        if (credit < 0) credit = state.credit()
+        val packs = (fresh + recipe.beams() + PACK - 1 - credit) / PACK
         val more = packs - bill.getOrDefault(STABILIZER, 0L)
         if (more > 0) extra[STABILIZER] = more
         val calibrate = recipe.family() != Family.SEPARATION && recipe.id() !in state.totals.calibrations &&
@@ -205,10 +251,11 @@ internal class HelioliftDispatch private constructor(
                     SYNC -> "sync"
                     else -> "sample"
                 })
-                if (offered <= 0) return false
+                if (quoteOnly || offered <= 0) return false
                 short = true
             }
         }
+        if (quoteOnly) return true
         if (short) {
             // Allow a network with a small AE energy buffer to finance even a full ring over several ticks.
             if (fresh == 0 && partial == null) partial = extra

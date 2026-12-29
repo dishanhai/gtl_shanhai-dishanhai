@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 class HelioliftSkyMotionTest {
     private val styles = SkyStyle.entries.filterNot { it == AUTO }
 
-    private fun only(style: SkyStyle) = FloatArray(5) { if (it == style.id) 1f else 0f }
+    private fun only(style: SkyStyle) = FloatArray(styles.size) { if (it == style.id) 1f else 0f }
 
     @Test fun onlyStableSkiesReuseTheGlassAndSettledFramesAreNeverLost() {
         val m = HelioliftSkyMotion()
@@ -41,7 +41,7 @@ class HelioliftSkyMotionTest {
         assertArrayEquals(only(GRID), m.weights)
     }
 
-    @Test fun allTwentyDirectionsStartAtTheOldImageAndSettleInHalfASecond() {
+    @Test fun everyDirectionStartsAtTheOldImageAndSettlesInHalfASecond() {
         for (source in styles) for (dest in styles) {
             if (source == dest) continue
             val m = HelioliftSkyMotion()
@@ -51,7 +51,7 @@ class HelioliftSkyMotionTest {
             assertEquals(dest.id, m.target)
             assertArrayEquals(only(source), m.weights)
             m.sample(450, dest, ReferenceStar.O, false)
-            assertArrayEquals(FloatArray(5) { if (it == source.id || it == dest.id) .5f else 0f }, m.weights)
+            assertArrayEquals(FloatArray(styles.size) { if (it == source.id || it == dest.id) .5f else 0f }, m.weights)
             assertEquals(2f, m.tones[source.id])
             assertEquals(6f, m.tones[dest.id])
             m.sample(700, dest, ReferenceStar.O, false)
@@ -62,14 +62,15 @@ class HelioliftSkyMotionTest {
     @Test fun retargetingBetweenFramesPreservesEveryVisibleStrokeAndItsTone() {
         val m = HelioliftSkyMotion()
         val uninterrupted = HelioliftSkyMotion()
-        val route = listOf(CLOUDS, ARCS, GRID, BANDS, LIMB, CLOUDS)
+        val route = styles + CLOUDS
+        val stars = ReferenceStar.entries
         for ((index, style) in route.withIndex()) {
             val now = index * 80L
-            val star = if (index == route.lastIndex) ReferenceStar.O else ReferenceStar.entries[index]
+            val star = if (index == route.lastIndex) ReferenceStar.O else stars[index % stars.size]
             m.sample(now, style, star, false)
             if (index > 0) {
                 // The old trajectory advances even if the next input arrives before its next render.
-                uninterrupted.sample(now, route[index - 1], ReferenceStar.entries[index - 1], false)
+                uninterrupted.sample(now, route[index - 1], stars[(index - 1) % stars.size], false)
                 assertArrayEquals(uninterrupted.weights, m.weights)
                 assertEquals(1f, m.weights.sum(), 1e-6f)
                 for (i in m.weights.indices) if (m.weights[i] > 0f) assertEquals(uninterrupted.tones[i], m.tones[i])
@@ -79,10 +80,11 @@ class HelioliftSkyMotionTest {
         assertTrue(m.weights.all { it > 0f })
         val previous = m.weights.copyOf()
         val end = only(CLOUDS)
-        m.sample(650, CLOUDS, ReferenceStar.O, false)
+        val lastChange = route.lastIndex * 80L
+        m.sample(lastChange + 250, CLOUDS, ReferenceStar.O, false)
         for (i in previous.indices) assertEquals((previous[i] + end[i]) / 2f, m.weights[i], 1e-6f)
         assertEquals(3f, m.tones[CLOUDS.id])
-        m.sample(900, CLOUDS, ReferenceStar.O, false)
+        m.sample(lastChange + 500, CLOUDS, ReferenceStar.O, false)
         assertArrayEquals(end, m.weights)
         assertEquals(6f, m.tones[CLOUDS.id])
     }

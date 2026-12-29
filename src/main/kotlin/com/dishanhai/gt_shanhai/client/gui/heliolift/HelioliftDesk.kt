@@ -84,7 +84,7 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
         else -> 37
     })
     val indexLine = margin + headerHeight
-    val emblemSize = u(if (narrow) 13 else 16)
+    val emblemSize = u(if (short) 10 else if (narrow) 13 else 16)
     val emblemX = margin + pad + u(1)
     fun emblemY(anchored: Boolean) = margin + if (roomy && !anchored) (headerHeight - u(22)) / 2
         else u(if (short) 2 else 3)
@@ -145,10 +145,17 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
     val toolStep = toolSize + u(1)
     val percentWidth = u(if (narrow) 23 else 27)
     val toolWidth = 2 * u(1) + 4 * toolStep + u(4) + percentWidth + toolSize
-    private val bridgeStart = statusX - gap - toolWidth
-    val bridged = roomy && bridgeStart >= maxOf(viewportX + u(3), margin + u(134))
+    // On a two-line header the status or tier occupies the lower row, leaving the
+    // upper row free for the camera tools. A short header keeps a separate strip.
+    private val bridgeStart = (if (paired) skyX else statusX) - gap - toolWidth
+    val bridged = !narrow && bridgeStart >= maxOf(viewportX + u(3), margin + u(134))
     val toolX = if (bridged) bridgeStart else viewportX + u(3)
-    val toolY = if (bridged) margin + (headerHeight - toolSize) / 2 else railTop + u(3)
+    val toolY = when {
+        !bridged -> railTop + u(3)
+        paired -> indexY
+        else -> margin + (headerHeight - toolSize) / 2
+    }
+    val titleEnd = (if (bridged) toolX else if (paired) skyX else statusX) - u(5)
     fun toolStart(i: Int) = toolX + u(1) + i * toolStep +
         (if (i >= 2) u(4) else 0) + (if (i >= 3) percentWidth else 0)
     // Only the top edge is reserved while the camera controls are visible. The lens never resizes.
@@ -191,9 +198,9 @@ internal class HelioliftDesk @JvmOverloads constructor(val width: Int, val heigh
     val rowSize = if (narrow) 8 else 9
     val rowGap = if (compact) 4 else 6
     val channelGap = u(1)
-    val siteRail = u(if (narrow) 14 else 16)
-    val paneGap = u(4)
-    val meterHeight = u(if (narrow) 31 else 37)
+    val paneGap = u(if (roomy && foot - railTop >= u(240)) 8 else 4)
+    val siteRail = if (narrow) u(14) else u(12) + paneGap
+    val meterHeight = if (narrow) u(31) else u(33) + paneGap
     private val bankHeight = button + pad + paneGap
     val pinMeter = foot - body - siteRail - bankHeight - meterHeight - paneGap >= u(40)
     fun channelTop(page: StationPage) = if (page == StationPage.SITE) body + siteRail else body

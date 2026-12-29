@@ -895,14 +895,11 @@ internal class HelioliftTerminal private constructor(
                 if (isHovered) c.hover = help()
                 return
             }
-            if (kind == Kind.ROW) {
-                if (held?.key === this || isFocused)
-                    c.box(x, y, width, height, 2, if (held?.key === this) 0x38ffcc84 else 0, c.palette.text)
-                return
-            }
-            if (kind == Kind.CHANNEL) {
-                // The readout paints the lamps. Expose the very same rectangles to Tab and narration.
-                if (isFocused && active) c.box(x, y, width, height, 2, 0, c.palette.text)
+            if (kind == Kind.ROW || kind == Kind.CHANNEL) {
+                // The readout paints these controls. Only overlay press and keyboard focus here.
+                val down = held?.key === this || tickAge - pressed < 3
+                if (active && (down || isFocused))
+                    c.box(x, y, width, height, 2, if (down) c.palette.accent.inkAlpha(56) else 0, c.palette.text)
                 return
             }
             val symbol = when {
@@ -1086,15 +1083,19 @@ internal class HelioliftTerminal private constructor(
                 else -> label("next")
             }
             val gap = d.u(3)
-            fun buttonWidth(text: Component, fold: Boolean = false): Int {
+            fun buttonWidth(text: Component, fold: Boolean = false, primary: Boolean = false): Int {
                 if (d.paired && fold) return d.u(21)
-                val measure = letters.width(font, text, d.u(if (d.narrow) 8 else 10), TerminalTypography.Role.BODY)
+                val role = if (primary) TerminalTypography.Role.ACTION else TerminalTypography.Role.BODY
+                val measure = letters.width(font, text, d.u(if (d.narrow) 8 else 10), role)
                 return (measure + d.u(26)).coerceAtMost((width - d.margin * 2) / 3)
             }
             val arrowLimit = if (actual || page == PLAN)
                 (width - 2 * (d.margin + d.gap + d.button + d.pad) - 2 * gap) / 3 else width
-            val primary = minOf(if (page == SITE) maxOf(buttonWidth(first), buttonWidth(production("source.refresh")))
-                else buttonWidth(first), arrowLimit)
+            val primary = minOf(when (page) {
+                SITE -> maxOf(buttonWidth(first, primary = true), buttonWidth(production("source.refresh"), primary = true))
+                THEORY -> buttonWidth(first, primary = true)
+                else -> buttonWidth(first)
+            }, arrowLimit)
             val next = second?.let { minOf(buttonWidth(it, page == SITE), arrowLimit) } ?: 0
             val drawerWidth = minOf(buttonWidth(label("drawer"), true), arrowLimit)
             actions = 2 * d.pad + primary + gap + (if (second == null) 0 else next + gap) + drawerWidth
@@ -1143,21 +1144,6 @@ internal class HelioliftTerminal private constructor(
         page == PLAN -> label(if (site == null) "unlinked" else "viewPlan")
         page == PATHS -> label("pathFocus", channel + 1)
         else -> label("render")
-    }
-
-    private fun scanStatus(): Component? {
-        if (!actual) return null
-        val pass = scan ?: return null
-        val paths = reading ?: return null
-        val fault = paths.firstFault()
-        if (fault >= 0) return paths.pathSummary(fault)
-        return label(when {
-            !paths.mounted() -> "unmounted"
-            pass.mismatched() > 0 -> "different"
-            scanning -> "inProgress"
-            pass.unloaded() > 0 || paths.unknown() > 0 -> "partial"
-            else -> "complete"
-        })
     }
 
     private fun HelioliftSurvey.Reading.siteIssue(): BlockPos? =
@@ -1480,6 +1466,7 @@ internal class HelioliftTerminal private constructor(
         refreshKeys(quiet)
         val c = HelioliftCanvas(g, font, letters, d, mx, my, prefs, feedback.pageAccent(now, quiet), glass)
         val caption = sceneCaption()
+        val notice = if (actual) scan?.let { reading?.scanNotice(it) } else null
         g.pose().pushPose()
         try {
             frame = c
@@ -1488,16 +1475,13 @@ internal class HelioliftTerminal private constructor(
                 c.lens(camera, showRack, blocks)
                 diagnostic(c, projection)
             }
-            val warning = actual && (reading?.mounted() == false || (scan?.mismatched() ?: 0) > 0 ||
-                (reading?.firstFault() ?: -1) >= 0)
-            val status = scanStatus()?.let {
-                if (showing) production("source.shortLocal").append(" · ").append(it) else it
-            }
+            val status = if (showing && notice != null)
+                notice.copy(text = production("source.shortLocal").append(" · ").append(notice.text)) else notice
             val saved = if (tickAge < skySavedUntil) label("sky.saved") else null
             val summary = if (actual) reading?.summary() else null
-            c.frame(page, tier, if (actual) site?.anchor() else null, status, warning,
+            c.frame(page, tier, if (actual) site?.anchor() else null, status,
                 summary, camera.zoom.takeIf { hasModel }, saved, actions, picker.editing,
-                unified = blueprint.universal(), showEmblem = !opening.active)
+                blueprint.universal(), showEmblem = !opening.active)
             if (showRack) c.parts(parts().indexOf(part), parts().size)
             if (hasModel && mx in d.toolStart(3) - d.percentWidth until d.toolStart(3) &&
                 my in d.toolY until d.toolY + d.toolSize) {
@@ -1505,7 +1489,7 @@ internal class HelioliftTerminal private constructor(
                 if (actual && !blocks && !picker.editing && mask != 0) guide.append(" · ").append(label("preview.beam"))
                 c.hover = guide
             }
-            readout(c, caption, status, quiet, saved)
+            readout(c, caption, status?.text, quiet, saved)
             if (beamHover >= 0 && projection != null && c.hover == null)
                 c.hover = label("inspectPath", beamHover + 1).append(" · ").append(reading!!.pathStatus(beamHover))
             super.render(g, mx, my, dt)
@@ -1514,7 +1498,7 @@ internal class HelioliftTerminal private constructor(
             g.pose().popPose()
         }
         if (opening.active) {
-            opening.draw(c, glass, scanStatus())
+            opening.draw(c, glass, notice?.text)
             opening.painted(Util.getMillis())
             return
         }
@@ -1700,7 +1684,7 @@ internal class HelioliftTerminal private constructor(
             GLFW_KEY_LEFT, GLFW_KEY_UP -> picker.cycle(page, -1)
             GLFW_KEY_RIGHT, GLFW_KEY_DOWN -> picker.cycle(page, 1)
             GLFW_KEY_HOME -> picker.preview(page, SkyStyle.AUTO)
-            GLFW_KEY_END -> picker.preview(page, SkyStyle.LIMB)
+            GLFW_KEY_END -> picker.preview(page, SkyStyle.entries.last())
             GLFW_KEY_F, GLFW_KEY_PAGE_UP, GLFW_KEY_PAGE_DOWN -> return true
             GLFW_KEY_S -> {
                 if (mods and GLFW_MOD_CONTROL == 0) return false

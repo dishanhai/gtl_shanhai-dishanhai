@@ -3,9 +3,11 @@
 // A plate behind the model. No survey results, beam ids or production state enter this pass.
 uniform vec4 Scene;  // one turn in radians, resolved style, high contrast, M K G F A B O
 uniform vec4 View;   // model centre to the four terminal edges (left, top, right, bottom) in view radii
-uniform vec4 Weights; // clouds, arcs, grid, bands. The fifth weight is the remainder.
+uniform vec4 Weights; // clouds, arcs, grid, bands. Limb uses the remaining weight across both banks.
 uniform vec4 Tones;   // the previous illustration keeps its own reference while receding
 uniform float LimbTone;
+uniform vec4 LiftWeights; // field lines, honeycomb, focal array, stellar wind
+uniform vec4 LiftTones;
 in vec2 point;
 out vec4 fragColor;
 
@@ -131,17 +133,24 @@ vec3 caustics(vec2 p, float t, float s, float w) {
     return c;
 }
 
-// The nearest cell of a staggered lattice is a hexagon. Its three
-// rhombi are the visible faces of an isometric block, in face-local coordinates.
+// Nearest cell on a staggered lattice, shared by the blueprint and the curved shell.
+const float HEX_HALF = .8660254;
+const vec2 HEX_PITCH = vec2(2.*HEX_HALF, 3.);
+vec2 hexCell(vec2 uv, out vec2 cell) {
+    vec2 a = mod(uv, HEX_PITCH)-.5*HEX_PITCH;
+    vec2 b = mod(uv+.5*HEX_PITCH, HEX_PITCH)-.5*HEX_PITCH;
+    vec2 q = dot(a,a)<dot(b,b) ? a : b;
+    cell = floor((uv-q)*2./HEX_PITCH+.5);
+    return q;
+}
+
+// The three rhombi of a hexagon are the visible faces of an isometric block.
 vec3 drafting(vec2 p, float t, float s, float w) {
-    const float h = .8660254;
-    const vec2 pitch = vec2(2.*h, 3.);
+    const float h = HEX_HALF;
     vec2 uv = p*5.8;
     float pixel = fwidth(uv.x)/h;
-    vec2 a = mod(uv, pitch)-.5*pitch;
-    vec2 b = mod(uv+.5*pitch, pitch)-.5*pitch;
-    vec2 q = dot(a,a)<dot(b,b) ? a : b;
-    vec2 cell = floor((uv-q)*2./pitch+.5);
+    vec2 cell;
+    vec2 q = hexCell(uv,cell);
     float plate = speck(cell+vec2(31.,floor(s*6.+.5)));
     float crest = max(q.x*.5, -q.x*.5)+h*q.y;
     bool top = crest<0.;
@@ -246,6 +255,128 @@ vec3 limb(vec2 p, float t, float s, float w) {
     return c;
 }
 
+// The shell tracery changes from amber through ice to violet with the reference star.
+vec3 shellTint(float s) {
+    vec3 ice = mix(vec3(1.,.58,.25), vec3(.32,.78,1.), smoothstep(.50,.67,s));
+    return mix(ice, vec3(.63,.48,1.), smoothstep(.84,1.,s));
+}
+
+// Project a family of dipole loops on a tilted meridian. A knot follows its own
+// strand from pole to pole, with a fainter partner on the return path.
+vec3 fieldLines(vec2 p, float t, float s, float w) {
+    vec2 q = mat2(.966,.259,-.259,.966)*p;
+    q.y *= .82;
+    float r = max(length(q), .001);
+    float latitude = atan(q.y, abs(q.x)+.0001);
+    float spread = .19 + .81*(q.x*q.x)/(r*r);
+    float l = r/spread + .035*sin(latitude*5.-t) + .018*cos(3.*r+t);
+    float field = (l-.84)*6.3;
+    float pixel = fwidth(field);
+    float strand = floor(field+.5);
+    float offset = field-strand;
+    float speed = sign(q.x)*(1.+mod(strand,2.));
+    float travel = 3.9*latitude + .51*strand - speed*t;
+    float crest = .5+.5*cos(travel);
+    float knot = pow(crest, 10.);
+    float strength = (.21+.66*crest+.42*knot)*(1.-smoothstep(.24,.65,pixel));
+    float thread = stroke(offset,.012,pixel) + .27*stroke(offset-.11,.005,pixel);
+    vec3 hue = mix(vec3(.20,.66,.98), shellTint(s), .5+.5*sin(2.7*l-t));
+    vec3 light = hue*(.24*bell(offset*4.) + .82*thread)*strength;
+    light += IVORY*knot*stroke(offset,.036,pixel)*.55;
+    light += hue*.19*bell((l-1.56)*2.)*(.7+.3*cos(5.*latitude-t));
+    float mask = smoothstep(.60,.98,length(p))*(1.-smoothstep(1.90,2.74,l));
+    return light*mask*reveal(w,.08+.36*abs(latitude)+.23*(l-.84),.38);
+}
+
+// An enlarged section of the enclosure. Stereographic spacing compresses the
+// tiles towards the limb. A grazing reflection travels across fixed joints.
+vec3 honeycomb(vec2 p, float t, float s, float w) {
+    vec2 q = (p-vec2(-.57,.64))/2.08;
+    float radius = length(q);
+    float z = sqrt(max(.0001,1.-dot(q,q)));
+    vec2 uv = mat2(.96,.28,-.28,.96)*q*(22./(1.+z));
+    const float h = HEX_HALF;
+    vec2 cell;
+    vec2 tile = hexCell(uv,cell);
+    float seed = speck(cell);
+    vec2 f = abs(tile);
+    float edge = h-max(f.x,.5*f.x+h*f.y);
+    float joint = min(length(f-vec2(0.,1.)),length(f-vec2(h,.5)));
+    float pixel = max(length(fwidth(uv)),.0001);
+    float rim = 1.-radius;
+    float gleam = .5+.5*cos(dot(q,vec2(5.,-3.))+3.*z-t);
+    float wave = gleam*gleam*gleam;
+    float glint = .5+.5*cos(dot(uv-tile,vec2(.39,-.22))-t+seed*1.3);
+    float seam = stroke(edge,.008,pixel) + .33*stroke(edge-.078,.005,pixel);
+    float studs = stroke(joint,.041,pixel)+.32*bell(joint*7.);
+    vec3 hue = shellTint(s);
+    vec3 c = hue*(.14*glint*seed + (.30+.48*wave)*seam + .14*bell(edge*6.));
+    c += mix(hue, IVORY, .64)*(.24+.78*wave)*studs;
+    c *= (1.-smoothstep(.1,.32,pixel))*smoothstep(.002,.04,rim);
+    c += hue*(.32*exp2(-abs(rim)*17.)+.45*stroke(rim,.001));
+    float rank = .16+.43*rim+.20*seed+.17*min(1.,edge*2.);
+    return c*smoothstep(.54,1.20,length(p))*reveal(w,rank,.36);
+}
+
+// A cutaway of opposed focusing apertures. Broad light leaves the stellar end
+// and narrows at the receiver. These are optical studies, not live channels.
+vec3 focalArray(vec2 p, float t, float s, float w) {
+    vec2 q = mat2(.857,.515,-.515,.857)*p;
+    float x = abs(q.x);
+    float y = q.y;
+    float end = x-1.36;
+    float spread = .026+.48*max(-end,0.);
+    float fiber = y/spread;
+    float pulse = .5+.5*cos(17.*x-4.*t+.6*sin(6.*fiber+t));
+    float grain = hatching(31.*fiber+1.2*sin(7.*x-2.*t));
+    float flow = (.22+.48*pulse+.45*grain)*bell(1.18*fiber);
+    float beam = flow+.49*bell(fiber*6.)+.36*bell((abs(fiber)-.86)*15.);
+    vec3 tint = mix(vec3(1.,.47,.19),vec3(1.,.60,.35),s);
+    vec3 core = mix(tint,IVORY,.55);
+    float stop = 1.-smoothstep(-.009,.018,end);
+    vec3 c = (tint*beam+core*.37*pulse*bell(fiber*4.))*stop;
+    c += core*(1.10*bell(25.*end)*bell(13.*y)+.35*bell(140.*y)*bell(3.8*end));
+    c += tint*.32*bell(5.*y)*bell(2.8*end);
+    vec2 lens = vec2(end*3.6,y);
+    float radius = length(lens);
+    float angle = atan(y,lens.x+.00001);
+    float ring = stroke(radius-.212,.004)+.53*stroke(radius-.249,.002);
+    float fins = smoothstep(.12,.16,radius)*(1.-smoothstep(.189,.21,radius));
+    float iris = .5+.5*cos(16.*angle+radius*7.-t);
+    vec3 metal = mix(shellTint(s),IVORY,.33);
+    c += metal*(ring*(.84+.38*cos(4.*angle-2.*t))+.66*fins*iris);
+    float collector = length(vec2((end+.125)*3.1,y))-.34;
+    c += metal*(.38*stroke(collector,.002)+.10*bell(collector*19.));
+    return c*smoothstep(.54,.94,x)*reveal(w,.16+.84*(x-.66)+.12*abs(y),.39);
+}
+
+// Plasma leaves the corona in uneven spiral sheets. Both the noise advection
+// and the particle tracks close after a full turn, including the angular seam.
+vec3 stellarWind(vec2 p, float t, float s, float w) {
+    float r = length(p);
+    float phase = 4.6*r-2.*t;
+    float a = atan(p.y,p.x+.00001)-.82*r+.075*sin(phase);
+    vec2 direction = vec2(cos(a),sin(a));
+    vec2 drift = vec2(cos(phase),sin(phase));
+    float fold = wash(direction*5.+.28*drift);
+    float plume = .5+.5*cos(3.*a+2.8*fold+.31*sin(phase));
+    float lace = wash(direction*23.+1.7*fold+.44*drift);
+    float fibers = wash(direction*89.+2.1*lace+.72*drift);
+    float sweep = .5+.5*cos(phase+4.2*fold+1.25*lace);
+    float density = plume*plume*(.2+.8*sweep)*(.15+.85*lace)*(.36+.88*fibers);
+    vec3 hue = mix(vec3(.13,.54,.79),shellTint(s),fold);
+    vec3 flow = hue*(1.16*density+.15*plume*lace);
+    flow += mix(hue,IVORY,.56)*(.54*density*density+.23*density*hatching(156.*a+6.*lace));
+    float lane = a*(96./6.28318530718);
+    float seed = speck(vec2(mod(floor(lane),96.),19.));
+    float head = fract(.69*r - t*(1.+step(.6,seed))/6.28318530718 + seed*13.)-.5;
+    float width = max(.038, .47*fwidth(p.x)*15.28/max(r,.1));
+    float dust = bell((fract(lane)-.5)/width)*bell(head*24.);
+    flow += mix(hue,IVORY,.61)*dust*(.23+.64*plume);
+    float mask = smoothstep(.59,.98,r)*(1.-smoothstep(1.56,3.45,r));
+    return flow*mask*reveal(w,.06+.43*(r-.66)+.29*fold,.42);
+}
+
 // The two depths share one closed orbit. Both land on the still composition at phase zero.
 vec3 night(vec2 p, vec2 sheet, float t, float spectrum) {
     vec2 drift = vec2(sin(t), .45*(1.-cos(t)));
@@ -260,7 +391,7 @@ vec3 night(vec2 p, vec2 sheet, float t, float spectrum) {
 }
 
 void main() {
-    float t = Scene.x, s = clamp(Scene.w/6., 0., 1.);
+    float t = Scene.x;
     vec2 p = point;
     float d = length(p);
     vec2 extent = max(.5*(View.xy + View.zw), vec2(.0001));
@@ -268,22 +399,23 @@ void main() {
     vec2 paper = sheet * vec2(1.56,1.12);
     float outer = smoothstep(.68,1.16,d);
     vec4 w = clamp(Weights, 0., 1.);
-    float limbWeight = clamp(1. - dot(w,vec4(1.)),0.,1.);
+    vec4 lift = clamp(LiftWeights, 0., 1.);
+    float limbWeight = clamp(1. - dot(w,vec4(1.)) - dot(lift,vec4(1.)),0.,1.);
     vec3 ink = vec3(0.);
     // All branches are uniform over the viewport. Normally only a single layer
     // is evaluated. An interrupted selection can leave multiple strokes in flight.
     // An immediate reversal may leave the destination at full coverage with
     // its previous spectrum. Keep the starlight and ink in sync until settled.
-    int index = int(clamp(Scene.y,0.,3.));
-    float target = Scene.y < 3.5 ? w[index] : limbWeight;
-    float tone = Scene.y < 3.5 ? Tones[index] : LimbTone;
-    if (target < 1. || tone != Scene.w)
-        s = clamp((dot(Tones,w)+LimbTone*limbWeight)/6.,0.,1.);
+    float s = clamp((dot(Tones,w)+LimbTone*limbWeight+dot(LiftTones,lift))/6.,0.,1.);
     if (w.x > 0.) ink += clouds(paper,t,Tones.x/6.,w.x);
     if (w.y > 0.) ink += caustics(p,t,Tones.y/6.,w.y);
     if (w.z > 0.) ink += drafting(p,t,Tones.z/6.,w.z);
     if (w.w > 0.) ink += dispersion(paper,t,Tones.w/6.,w.w);
     if (limbWeight > .000001) ink += limb(paper,t,LimbTone/6.,limbWeight);
+    if (lift.x > 0.) ink += fieldLines(p,t,LiftTones.x/6.,lift.x);
+    if (lift.y > 0.) ink += honeycomb(p,t,LiftTones.y/6.,lift.y);
+    if (lift.z > 0.) ink += focalArray(p,t,LiftTones.z/6.,lift.z);
+    if (lift.w > 0.) ink += stellarWind(p,t,LiftTones.w/6.,lift.w);
 
     // Keep the gold filaments legible around the silhouette and the nebula faint behind it.
     vec3 sky = night(p, sheet, t, s);

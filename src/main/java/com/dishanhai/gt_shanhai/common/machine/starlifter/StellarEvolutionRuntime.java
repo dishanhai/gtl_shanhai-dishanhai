@@ -1058,6 +1058,7 @@ final class StellarEvolutionRuntime {
             }
             harvestBlock = null;
             site.advanceProgress(stage);
+            machine.recordHarvestStep(level);
             site.engineeringLog.add(StellarTerminalLog.TICKS, ONE);
             if (observing) site.experiments.advance(tick, site.progress, configuration.duration);
             data.setDirty();
@@ -1077,6 +1078,7 @@ final class StellarEvolutionRuntime {
                 intake, research.ledger(), site.priority, site.millenniumBonus(stage));
         publishSettlement(data, site, result.parallel(), request.limit(result.limit()));
         if (result.parallel() > 0) {
+            machine.recordHarvestStep(level);
             site.engineeringLog.add(StellarTerminalLog.CYCLES, ONE);
             site.engineeringLog.add(StellarTerminalLog.HARVEST, result.extracted());
             site.engineeringLog.add(StellarTerminalLog.SPENT, recipe.energy().multiply(BigInteger.valueOf(result.parallel())));

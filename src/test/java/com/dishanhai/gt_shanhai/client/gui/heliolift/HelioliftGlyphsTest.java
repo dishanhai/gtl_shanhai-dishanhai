@@ -224,6 +224,16 @@ class HelioliftGlyphsTest {
     }
 
     @Test
+    void meterNeverRoundsTheLastUnverifiedBlockUp() {
+        assertEquals(0, HelioliftInstrument.filledSegments(0, 0));
+        assertEquals(0, HelioliftInstrument.filledSegments(-1, 60_662));
+        assertEquals(12, HelioliftInstrument.filledSegments(30_331, 60_662));
+        assertEquals(23, HelioliftInstrument.filledSegments(60_661, 60_662));
+        assertEquals(24, HelioliftInstrument.filledSegments(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        assertEquals(24, HelioliftInstrument.filledSegments(60_663, 60_662));
+    }
+
+    @Test
     @EnabledIfSystemProperty(named = "gt_shanhai.test.terminalGL", matches = "true")
     void instrumentsLeaveTheOpticalDiscClearAndShowAllPartsAtLowResolution() throws IOException {
         assertTrue(glfwInit());
@@ -261,6 +271,15 @@ class HelioliftGlyphsTest {
                     raster(20, HelioliftInstrument.SOCKET | 32, 0, 0, 255));
             assertNotEquals(raster(20, HelioliftInstrument.SOCKET, 0, 0, 255),
                     raster(20, HelioliftInstrument.SOCKET | 128, 0, 0, 255));
+            for (int flags : new int[]{16, 16 | 32}) {
+                int base = HelioliftInstrument.SOCKET | flags;
+                var idle = raster(20, base, 0, 0, 255);
+                var hover = raster(20, base | 64, 0, 0, 255);
+                int centre = 4 * (10 * 20 + 10);
+                assertTrue(Byte.toUnsignedInt(hover.get(centre)) > Byte.toUnsignedInt(idle.get(centre)) + 20);
+                assertNotEquals(hover, raster(20, base | 64 | 128, 0, 0, 255));
+            }
+            verifyMeterSectors();
             glDeleteProgram(console);
             int map = instrumentProgram("section");
             assertTrue(HelioliftGlyphs.compatible(map));
@@ -320,6 +339,22 @@ class HelioliftGlyphsTest {
         }
     }
 
+    private static void verifyMeterSectors() {
+        for (int count : new int[]{0, 1, 12, 23, 24}) {
+            int side = 64;
+            var pixels = raster(side, HelioliftInstrument.meterFlags(count, 24), 176, 206, 255);
+            assertEquals(0, pixels.get((32 * side + 32) * 4 + 3), "Centre must stay open for text");
+            for (int i = 0; i < 24; i++) {
+                double angle = (i + .5) * Math.PI / 12;
+                int x = (int) (32 + 30.2 * Math.sin(angle));
+                int y = (int) (32 - 30.2 * Math.cos(angle));
+                int pos = (y * side + x) * 4;
+                assertTrue(Byte.toUnsignedInt(pixels.get(pos + 3)) > 96, "Missing sector " + i);
+                assertEquals(i < count, Byte.toUnsignedInt(pixels.get(pos)) == 176, "Sector " + i + " of " + count);
+            }
+        }
+    }
+
     private static int instrumentProgram(String name) throws IOException {
         var json = JsonParser.parseString(resource("shaders/core/heliolift_" + name + ".json")).getAsJsonObject();
         assertEquals("gt_shanhai:heliolift_instrument", json.get("vertex").getAsString());
@@ -338,6 +373,16 @@ class HelioliftGlyphsTest {
         float[] identity = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
         glUniformMatrix4fv(glGetUniformLocation(program, "ModelViewMat"), false, identity);
         glUniformMatrix4fv(glGetUniformLocation(program, "ProjMat"), false, identity);
+        if (name.equals("instrument")) {
+            var uniform = json.getAsJsonArray("uniforms").get(2).getAsJsonObject();
+            assertEquals("MeterSegments", uniform.get("name").getAsString());
+            assertEquals("float", uniform.get("type").getAsString());
+            assertEquals(1, uniform.get("count").getAsInt());
+            assertEquals(HelioliftInstrument.SEGMENTS, uniform.getAsJsonArray("values").get(0).getAsInt());
+            int location = glGetUniformLocation(program, "MeterSegments");
+            assertTrue(location >= 0);
+            glUniform1f(location, HelioliftInstrument.SEGMENTS);
+        }
         return program;
     }
 

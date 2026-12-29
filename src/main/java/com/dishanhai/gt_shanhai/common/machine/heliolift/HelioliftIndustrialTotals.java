@@ -4,8 +4,10 @@ import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftRecipe.Family;
 import net.minecraft.nbt.CompoundTag;
 
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftProgram.*;
 import static com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftTariff.*;
@@ -16,7 +18,9 @@ final class HelioliftIndustrialTotals {
     final Map<String, Long> abandoned = new LinkedHashMap<>();
     final Map<String, Long> calibrations = new LinkedHashMap<>();
     int done, lost, coils, rings, packs;
-    long lostTicks, ticks;
+    long lostWork, ticks;
+    // Progress earned in addition to paid slot-ticks. Old and legacy receipts have none.
+    long extraWork;
     // An O star can archive both legacy and unified stations under the same physical tariff.
     private long unifiedTicks;
 
@@ -43,9 +47,10 @@ final class HelioliftIndustrialTotals {
         merge(calibrations, other.calibrations);
         done += other.done;
         lost += other.lost;
-        lostTicks += other.lostTicks;
+        lostWork += other.lostWork;
         ticks += other.ticks;
         unifiedTicks += other.unifiedTicks;
+        extraWork += other.extraWork;
         coils += other.coils;
         rings += other.rings;
         packs += other.packs;
@@ -75,8 +80,15 @@ final class HelioliftIndustrialTotals {
         return amounts;
     }
 
+    /** Each active slot rounds up independently. Retired slots retain only their combined progress. */
+    static long minimumPaid(int done, int lost, long lostWork, IntStream progress) {
+        int maximum = Pace.BOTH.work();
+        long retired = Math.max(lost, Math.ceilDiv(lostWork, maximum));
+        return (long) done * Pace.BOTH.ticksPerBatch() + retired + progress.map(n -> Math.ceilDiv(n, maximum)).sum();
+    }
+
     /** A live station is one installation. Closed installations retain their own rounding and samples. */
-    void check(HelioliftTariff price, long stations, Map<String, Long> active, int atRisk, boolean closed) {
+    void check(HelioliftTariff price, long stations, Map<String, Long> active, boolean closed, int... progress) {
         long finished = 0, retired = 0, working = 0, installed = 0, full = 0;
         int quota = price.getQuota();
         for (var r : HelioliftRecipe.all()) {
@@ -100,9 +112,11 @@ final class HelioliftIndustrialTotals {
         }
         require(done == finished && lost == retired && finished + retired + working <= quota);
         require(coils >= 0 && coils <= Math.min(stations, installed) && rings >= 0 && rings <= Math.min(coils, full));
-        require(lostTicks >= lost && lostTicks <= (DURATION - 1L) * lost);
-        require(ticks == (long) done * DURATION + lostTicks + atRisk);
+        require(lostWork >= lost && lostWork <= (DURATION - 1L) * lost);
+        long work = (long) done * DURATION + lostWork + Arrays.stream(progress).sum();
+        require(ticks >= minimumPaid(done, lost, lostWork, Arrays.stream(progress)) && ticks <= work);
         require(unifiedTicks >= 0 && unifiedTicks <= ticks);
+        require(extraWork == work - ticks && extraWork <= (Pace.BOTH.work() - 1L) * unifiedTicks);
         require(unifiedTicks == 0 || price.getTier() == HelioliftLayout.Tier.O);
         require(closed && stations > 1 || compatible(true) || compatible(false));
         long starts = finished + retired + working;
@@ -121,9 +135,10 @@ final class HelioliftIndustrialTotals {
         tag.putInt("Coils", coils);
         tag.putInt("Rings", rings);
         tag.putInt("Packs", packs);
-        tag.putLong("LostTicks", lostTicks);
+        tag.putLong("LostTicks", lostWork);
         tag.putLong("Paid", ticks);
         if (unifiedTicks > 0) tag.putLong("UnifiedPaid", unifiedTicks);
+        if (extraWork > 0) tag.putLong("ExtraWork", extraWork);
         return tag;
     }
 
@@ -136,9 +151,10 @@ final class HelioliftIndustrialTotals {
         coils = tag.getInt("Coils");
         rings = tag.getInt("Rings");
         packs = tag.getInt("Packs");
-        lostTicks = tag.getLong("LostTicks");
+        lostWork = tag.getLong("LostTicks");
         ticks = tag.getLong("Paid");
         unifiedTicks = tag.getLong("UnifiedPaid");
+        extraWork = tag.getLong("ExtraWork");
     }
 
     static void require(boolean valid) {

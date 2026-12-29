@@ -10,7 +10,8 @@ import java.nio.file.Path
 class HelioliftSkyPreferencesTest {
     @Test fun eachPageAcceptsAllStylesAndAutoResolvesToItsOriginalScene() {
         val defaults = HelioliftSkyPreferences()
-        assertEquals(mapOf("auto" to -1, "clouds" to 0, "arcs" to 1, "grid" to 2, "bands" to 3, "limb" to 4),
+        assertEquals(mapOf("auto" to -1, "clouds" to 0, "arcs" to 1, "grid" to 2, "bands" to 3, "limb" to 4,
+            "flux" to 5, "shell" to 6, "focus" to 7, "wind" to 8),
             SkyStyle.entries.associate { it.key to it.id })
         assertFalse(defaults.reducedMotion)
         for (page in StationPage.entries) {
@@ -44,7 +45,12 @@ class HelioliftSkyPreferencesTest {
         assertEquals(mapOf("site" to "limb", "paths" to "grid", "plan" to "bands", "stars" to "arcs", "theory" to "clouds"),
             root.getAsJsonObject("pages").entrySet().associate { it.key to it.value.asString })
 
-        val next = draft.withStyle(StationPage.PLAN, SkyStyle.AUTO).copy(reducedMotion = false)
+        val next = draft.withStyle(StationPage.PLAN, SkyStyle.AUTO)
+            .withStyle(StationPage.SITE, SkyStyle.FLUX)
+            .withStyle(StationPage.PATHS, SkyStyle.FOCUS)
+            .withStyle(StationPage.STARS, SkyStyle.SHELL)
+            .withStyle(StationPage.THEORY, SkyStyle.WIND)
+            .copy(reducedMotion = false)
         assertEquals(draft, HelioliftSkyPreferences.load(path))
         assertTrue(next.save(path))
         assertEquals(next, HelioliftSkyPreferences.load(path))

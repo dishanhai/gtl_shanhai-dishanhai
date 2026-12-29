@@ -80,7 +80,7 @@ public final class HelioliftMaskTransition {
         for (var pending : STATIONS.values()) pending.visibleListChanged();
     }
 
-    static boolean terrainSuspended(ClientLevel level) {
+    public static boolean terrainSuspended(ClientLevel level) {
         boolean active = owner == level ? embeddium : ModList.get().isLoaded("embeddium");
         return active && Embeddium.manager() == null;
     }

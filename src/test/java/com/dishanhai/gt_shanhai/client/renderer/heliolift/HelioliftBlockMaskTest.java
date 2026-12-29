@@ -1,6 +1,7 @@
 // Author: dishanhai
 package com.dishanhai.gt_shanhai.client.renderer.heliolift;
 
+import com.dishanhai.gt_shanhai.api.structure.GTStructureBinary;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
@@ -16,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
@@ -123,6 +127,57 @@ class HelioliftBlockMaskTest {
     }
 
     @Test
+    void capturedBaseAndExpandedViewsKeepDistinctPanelVariantsAcrossDockChanges() {
+        var level = new World();
+        var index = new HelioliftBlockMask.Index();
+        var full = HelioliftLayout.expanded();
+        var base = HelioliftLayout.unified();
+        var anchor = new BlockPos(-31, -16, -15);
+        var center = anchor.subtract(full.anchor());
+        var states = Blocks.NOTE_BLOCK.getStateDefinition().getPossibleStates();
+        var variants = new HashMap<String, BlockState>();
+        var palette = new HelioliftBlockMask.Palette(HOST.getBlock(), Set.of(HATCH.getBlock()), i -> {
+            String key = i == full.anchorIndex() ? "anchor" : full.material(i) + full.panel(i);
+            return variants.computeIfAbsent(key, ignored -> states.get(variants.size()));
+        });
+        index.set(level, anchor, base, palette);
+        var before = index.snapshot(level);
+        index.set(level, anchor, full, palette);
+        var expanded = index.snapshot(level);
+        index.set(level, anchor, base, palette);
+        var after = index.snapshot(level);
+        for (int i = 0; i < full.buildSize(); i++) {
+            var pos = center.offset(full.x(i), full.y(i), full.z(i));
+            var state = palette.panel().apply(i);
+            assertTrue(expanded.hidden(pos, state));
+            assertFalse(expanded.hidden(pos, states.getLast()));
+            assertEquals(i < base.buildSize(), before.hidden(pos, state));
+            assertEquals(i < base.buildSize(), after.hidden(pos, state));
+        }
+    }
+
+    @Test
+    void replacingALegacyHullAtTheSameAnchorLeavesSharedPanelsAlone() {
+        var level = new World();
+        var index = new HelioliftBlockMask.Index();
+        var anchor = new BlockPos(-1, 32, -16);
+        var old = HelioliftLayout.of(HelioliftLayout.Tier.O);
+        var full = HelioliftLayout.expanded();
+        var center = anchor.subtract(old.anchor());
+        index.set(level, anchor, old, PALETTE);
+        var added = new LongOpenHashSet();
+        var changed = index.set(level, anchor, full, PALETTE, added);
+        var extra = new LongOpenHashSet();
+        for (int i = old.buildSize(); i < full.buildSize(); i++)
+            extra.add(SectionPos.asLong(center.offset(full.x(i), full.y(i), full.z(i))));
+        assertEquals(extra, added);
+        assertFalse(changed.contains(SectionPos.asLong(anchor)));
+        added.clear();
+        assertEquals(changed, index.set(level, anchor, old, PALETTE, added));
+        assertTrue(added.isEmpty());
+    }
+
+    @Test
     void capturedJobKeepsItsViewWhenTheWorldIsReplaced() {
         var old = new World();
         var next = new World();
@@ -143,6 +198,55 @@ class HelioliftBlockMaskTest {
             assertSame(WRONG_PANEL, captured.mesh(WRONG_PANEL, 15, -16, -15));
             assertSame(PANEL, index.snapshot(old).mesh(PANEL, 15, -16, -15));
         }).join();
+    }
+
+    @Test
+    void foundryMasksOnlyItsSolidCellsAndSurvivesIndependentLiftReloads() throws Exception {
+        var source = Path.of("src/main/resources/assets/gt_shanhai/multiblock/stellar_foundry.json");
+        var grid = GTStructureBinary.parse(Files.readAllBytes(source));
+        var origin = new BlockPos(44, 3, 31);
+        var layout = new HelioliftBlockMask.Grid(grid, origin, symbol -> switch (symbol) {
+            case 'X' -> Set.of(HOST.getBlock());
+            case 'H' -> Set.of(HATCH.getBlock(), Blocks.IRON_BLOCK);
+            default -> Set.of(PANEL.getBlock());
+        });
+        var level = new World();
+        var index = new HelioliftBlockMask.Index();
+        var anchor = new BlockPos(-17, -9, 31);
+        var lift = anchor.offset(500, 0, 0);
+        for (var rotation : net.minecraft.world.level.block.Rotation.values()) {
+            var facing = rotation.rotate(Direction.NORTH);
+            var dirty = index.setGrid(level, anchor, facing, layout);
+            var view = index.snapshot(level);
+            int count = 0;
+            for (int z = 0; z < grid.depth(); z++) {
+                for (int y = 0; y < grid.height(); y++) {
+                    var row = grid.row(z, y);
+                    for (int x = 0; x < grid.width(); x++) {
+                        char symbol = row.charAt(x);
+                        if (symbol == ' ' || symbol == '.') continue;
+                        var pos = anchor.offset(new BlockPos(x, y, z).subtract(origin).rotate(rotation));
+                        var expected = symbol == 'X' ? HOST : symbol == 'H' ? HATCH : PANEL;
+                        assertTrue(dirty.contains(SectionPos.asLong(pos)));
+                        assertTrue(view.mesh(expected, pos.getX(), pos.getY(), pos.getZ()).isAir());
+                        assertFalse(view.hidden(pos, Blocks.DIRT.defaultBlockState()));
+                        if (symbol == 'H') assertTrue(view.hidden(pos, Blocks.IRON_BLOCK.defaultBlockState()));
+                        count++;
+                    }
+                }
+            }
+            assertEquals(13262, count);
+            assertFalse(view.hidden(anchor.relative(facing), PANEL));
+            assertFalse(view.hidden(anchor.above(45).relative(facing.getOpposite(), 13), PANEL));
+            index.set(level, lift, HelioliftLayout.of(HelioliftLayout.Tier.STANDARD), PALETTE);
+            assertTrue(index.snapshot(level).hidden(lift, PANEL));
+            index.clear(level);
+            assertFalse(index.snapshot(level).hidden(lift, PANEL));
+            assertTrue(index.snapshot(level).hidden(anchor, HOST));
+            assertEquals(dirty, index.removeGrid(level, anchor));
+            assertFalse(index.snapshot(level).hidden(anchor, HOST));
+            assertTrue(view.hidden(anchor, HOST));
+        }
     }
 
     @Test

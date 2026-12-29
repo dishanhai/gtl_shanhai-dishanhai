@@ -3,9 +3,11 @@ package com.dishanhai.gt_shanhai.common.machine.heliolift;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftAccount.Mode;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftExchange.Flow;
 import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLedger.Station;
+import com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumComputation;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.api.machine.multiblock.part.TieredIOPartMachine;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableFluidTank;
 import com.gregtechceu.gtceu.api.machine.trait.NotifiableItemStackHandler;
@@ -49,6 +51,7 @@ public final class HelioliftHatches {
     // Delay GT registry lookups until the pattern or the live inspection needs them.
     private static final class Catalog {
         static final Map<Block, MachineDefinition> BLOCKS = new LinkedHashMap<>();
+        static final List<Block> STORAGE;
         static {
             for (var tiers : List.of(GTMachines.ITEM_IMPORT_BUS, GTMachines.ITEM_EXPORT_BUS,
                     GTMachines.FLUID_IMPORT_HATCH, GTMachines.FLUID_IMPORT_HATCH_4X, GTMachines.FLUID_IMPORT_HATCH_9X,
@@ -56,12 +59,23 @@ public final class HelioliftHatches {
                     GTMachines.ENERGY_INPUT_HATCH, GTMachines.ENERGY_INPUT_HATCH_4A, GTMachines.ENERGY_INPUT_HATCH_16A)) {
                 for (var definition : tiers) if (definition != null) BLOCKS.put(definition.getBlock(), definition);
             }
+            STORAGE = List.copyOf(BLOCKS.keySet());
+            for (var receiver : MillenniumComputation.RECEIVER_DEFINITIONS) BLOCKS.put(receiver.getBlock(), receiver);
         }
     }
 
-    public static Block[] blocks() { return Catalog.BLOCKS.keySet().toArray(Block[]::new); }
+    public static Block[] blocks() { return Catalog.STORAGE.toArray(Block[]::new); }
 
-    public static boolean accepts(BlockState state) { return Catalog.BLOCKS.containsKey(state.getBlock()); }
+    public static Block[] blocks(boolean unified) {
+        return unified ? Catalog.BLOCKS.keySet().toArray(Block[]::new) : blocks();
+    }
+
+    public static boolean accepts(BlockState state) { return accepts(state, false); }
+
+    public static boolean accepts(BlockState state, boolean unified) {
+        var block = state.getBlock();
+        return Catalog.BLOCKS.containsKey(block) && (unified || !MillenniumComputation.RECEIVERS.contains(block));
+    }
 
     enum Operation {
         AVAILABLE(IO.IN, true), TAKE(IO.IN, false), SPACE(IO.OUT, true), PUT(IO.OUT, false), STOCK(IO.OUT, true);
@@ -78,6 +92,8 @@ public final class HelioliftHatches {
     /** A negative quote means no observable path. A mutation always returns a bounded actual quantity. */
     interface Storage {
         long move(Operation operation, String id, boolean fluid, long limit);
+
+        default List<IMultiPart> receivers() { return List.of(); }
 
         /** Include the grid once, subtracting the share already visible through storage buses. */
         default long combinedStock(String id, boolean fluid, long grid, ToLongFunction<BlockPos> mounted) {
@@ -152,12 +168,16 @@ public final class HelioliftHatches {
         var parts = machine.getParts();
         if (parts.size() != positions.size()) return null;
         var attached = new ArrayList<TieredIOPartMachine>(parts.size());
+        var receivers = new ArrayList<IMultiPart>();
         for (var part : parts) {
-            if (!(part instanceof TieredIOPartMachine hatch) || hatch instanceof IGridConnectedMachine
-                    || !positions.remove(hatch.getPos())) return null;
-            attached.add(hatch);
+            if (!positions.remove(part.self().getPos())) return null;
+            if (site.unified && MillenniumComputation.RECEIVER_DEFINITIONS.contains(part.self().getDefinition())) {
+                receivers.add(part);
+            } else if (part instanceof TieredIOPartMachine hatch && !(hatch instanceof IGridConnectedMachine)) {
+                attached.add(hatch);
+            } else return null;
         }
-        return new Attached(attached, contact::current, contact::connected);
+        return new Attached(attached, contact::current, contact::connected, receivers);
     }
 
     private record Contact(ServerLevel level, Station station, ServerPlayer owner, HelioliftControllerMachine machine,
@@ -179,10 +199,11 @@ public final class HelioliftHatches {
                     && HelioliftInspection.access(owner, level, site.anchor) && HelioliftInspection.anchor(level, site);
         }
 
-        boolean connected(TieredIOPartMachine part) {
+        boolean connected(IMultiPart attachment) {
+            var part = attachment.self();
             var pos = part.getPos();
             if (part.isInValid() || part.getLevel() != level
-                    || !part.hasController(station.site.controller) || !machine.hatchPosition(pos)
+                    || !attachment.hasController(station.site.controller) || !machine.hatchPosition(pos)
                     || !HelioliftInspection.access(owner, level, pos)
                     || !HelioliftIndustrialBridge.mayInteract(owner, level, pos)) return false;
             var chunk = HelioliftInspection.chunk(level, pos);
@@ -196,7 +217,16 @@ public final class HelioliftHatches {
     }
 
     record Attached(List<TieredIOPartMachine> parts, BooleanSupplier current,
-                    Predicate<TieredIOPartMachine> connected) implements Storage {
+                    Predicate<IMultiPart> connected, List<IMultiPart> computation) implements Storage {
+        Attached(List<TieredIOPartMachine> parts, BooleanSupplier current, Predicate<IMultiPart> connected) {
+            this(parts, current, connected, List.of());
+        }
+
+        @Override public List<IMultiPart> receivers() {
+            if (computation.isEmpty() || !current.getAsBoolean()) return List.of();
+            return computation.stream().filter(connected).toList();
+        }
+
         @Override public long move(Operation op, String id, boolean fluid, long limit) {
             return move(op, id, fluid, limit, 0, null);
         }

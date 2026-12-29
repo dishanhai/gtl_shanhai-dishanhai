@@ -38,8 +38,8 @@ final class HelioliftDockMesh implements AutoCloseable {
         ports = List.copyOf(sockets);
     }
 
-    private static int service(BlockState state) {
-        if (!HelioliftHatches.accepts(state)) return 0;
+    private int service(BlockState state) {
+        if (!HelioliftHatches.accepts(state, layout.universal())) return 0;
         var block = state.getBlock();
         if (PartAbility.IMPORT_ITEMS.isApplicable(block)) return 1;
         if (PartAbility.EXPORT_ITEMS.isApplicable(block)) return 2;
