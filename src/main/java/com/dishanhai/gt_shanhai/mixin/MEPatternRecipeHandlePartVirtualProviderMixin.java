@@ -1,100 +1,74 @@
 package com.dishanhai.gt_shanhai.mixin;
 
-import com.dishanhai.gt_shanhai.common.item.PatternRecipeExecutionGuard;
 import com.dishanhai.gt_shanhai.common.item.PatternNotConsumableFilter;
+import com.dishanhai.gt_shanhai.common.item.PatternRecipeExecutionGuard;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferMachineAccess;
 import com.dishanhai.gt_shanhai.common.machine.part.StellarSuperPatternBufferPartMachine;
 import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
+import com.gregtechceu.gtceu.api.machine.trait.MachineTrait;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.List;
 
+import org.gtlcore.gtlcore.api.capability.IMERecipeHandler;
+import org.gtlcore.gtlcore.api.machine.trait.MEPatternRecipeHandlePart;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "org.gtlcore.gtlcore.api.machine.trait.MEPatternRecipeHandlePart", remap = false)
-public class MEPatternRecipeHandlePartVirtualProviderMixin {
+@Mixin(value = MEPatternRecipeHandlePart.class, remap = false)
+public abstract class MEPatternRecipeHandlePartVirtualProviderMixin {
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("gt_shanhai:virtual_pattern");
-
-    @Inject(method = "handleRecipe", at = @At("HEAD"), remap = false)
-    private void gtShanhai$beginPatternRecipe(GTRecipe recipe,
-            Reference2ObjectMap<RecipeCapability<?>, List<Object>> contents, boolean simulate, boolean setSlotCache,
-            CallbackInfoReturnable<Integer> cir) {
-        PatternNotConsumableFilter.setActiveRecipe(recipe);
-    }
+    @Shadow
+    public abstract IMERecipeHandler<?, ?>[] getMERecipeHandlers();
 
     @Inject(method = "handleRecipe", at = @At("RETURN"), remap = false)
     private void gtShanhai$stripVirtualTargetsAfterPatternRecipe(GTRecipe recipe,
             Reference2ObjectMap<RecipeCapability<?>, List<Object>> contents, boolean simulate, boolean setSlotCache,
             CallbackInfoReturnable<Integer> cir) {
+        if (!simulate) gtShanhai$finishPatternPayment(recipe, cir.getReturnValueI());
+    }
+
+    // Core 1.2.3.4 的 InputMatch 通过 consumeSlot 实扣已选槽位，旧版只有 handleRecipe。
+    @Inject(method = "consumeSlot", at = @At("RETURN"), require = 0, remap = false)
+    private void gtShanhai$stripVirtualTargetsAfterSlotConsumption(GTRecipe recipe,
+            Reference2ObjectMap<RecipeCapability<?>, List<Object>> contents, int slot,
+            CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValueZ()) gtShanhai$finishPatternPayment(recipe, slot);
+    }
+
+    @Unique
+    private void gtShanhai$finishPatternPayment(GTRecipe recipe, int slot) {
+        if (slot < 0 || PatternRecipeExecutionGuard.isAuxiliaryIORecipe(recipe)) return;
+        VirtualPatternBufferMachineAccess access = gtShanhai$getPatternBufferAccess();
+        if (access == null) return;
+
+        // 催化剂保留谓词只在整笔扣料成功后读取配方，模拟或扣料中途抛错不会遗留上下文。
+        PatternNotConsumableFilter.setActiveRecipe(recipe);
         try {
-            if (simulate || cir.getReturnValueI() < 0 || PatternRecipeExecutionGuard.isAuxiliaryIORecipe(recipe)) {
-                return;
-            }
-            VirtualPatternBufferMachineAccess access = gtShanhai$getPatternBufferAccess();
-            if (access != null) {
-                access.gtShanhai$stripVirtualTargetsInSlot(cir.getReturnValueI());
-            }
+            access.gtShanhai$stripVirtualTargetsInSlot(slot);
         } finally {
             PatternNotConsumableFilter.clearActiveRecipe();
         }
     }
 
+    @Unique
     private VirtualPatternBufferMachineAccess gtShanhai$getPatternBufferAccess() {
-        try {
-            Object meTrait = gtShanhai$getInheritedField(this, "meTrait");
-            if (meTrait == null) {
-                return null;
-            }
-            Method method = gtShanhai$findMethod(meTrait.getClass(), "getMachine");
-            Object machine = method.invoke(meTrait);
-            if (!(machine instanceof StellarSuperPatternBufferPartMachine)) {
-                return null;
-            }
-            if (machine instanceof VirtualPatternBufferMachineAccess access) {
+        // 物品与流体处理器共享同一个槽号，任一处理器都能定位宿主，只结算一次。
+        for (var handler : getMERecipeHandlers()) {
+            if (!(handler instanceof MachineTrait trait)) continue;
+            Object machine = trait.getMachine();
+            if (machine instanceof MEPatternBufferProxyAccessor proxy) machine = proxy.gtShanhai$getBoundBuffer();
+            if (machine instanceof StellarSuperPatternBufferPartMachine
+                    && machine instanceof VirtualPatternBufferMachineAccess access) {
                 return access;
             }
-        } catch (ReflectiveOperationException e) {
-            // GTLCore 内部字段/方法名变化导致反射失配：配方执行后虚拟目标(催化剂)不会被剥离，
-            // 静默失败会让问题很难定位，这里至少留一条 debug 日志。
-            LOG.debug("[VirtualPatternProvider] 反射获取样板总成失败", e);
         }
         return null;
-    }
-
-    private Object gtShanhai$getInheritedField(Object target, String name) throws ReflectiveOperationException {
-        Class<?> current = target.getClass();
-        while (current != null) {
-            try {
-                Field field = current.getDeclaredField(name);
-                field.setAccessible(true);
-                return field.get(target);
-            } catch (NoSuchFieldException ignored) {
-                current = current.getSuperclass();
-            }
-        }
-        return null;
-    }
-
-    private Method gtShanhai$findMethod(Class<?> type, String name, Class<?>... parameterTypes)
-            throws NoSuchMethodException {
-        Class<?> current = type;
-        while (current != null) {
-            try {
-                Method method = current.getDeclaredMethod(name, parameterTypes);
-                method.setAccessible(true);
-                return method;
-            } catch (NoSuchMethodException ignored) {
-                current = current.getSuperclass();
-            }
-        }
-        throw new NoSuchMethodException(name);
     }
 }

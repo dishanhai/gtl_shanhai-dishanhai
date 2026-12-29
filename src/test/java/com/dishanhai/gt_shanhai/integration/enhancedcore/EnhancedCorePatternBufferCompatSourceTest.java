@@ -43,7 +43,8 @@ class EnhancedCorePatternBufferCompatSourceTest {
                 < compat.indexOf("gt_shanhai:recipe_type_pattern_buffer_proxy\""));
         assertTrue(mixin.contains("@Pseudo"));
         assertTrue(mixin.contains("IntegratedFactoryStructure"));
-        assertTrue(mixin.contains("ordinal = 0"));
+        assertTrue(mixin.contains("@Slice(to = @At("));
+        assertTrue(mixin.contains("FactoryBlockPattern;where("));
         assertTrue(config.contains("\"required\": false"));
         assertTrue(config.contains("EnhancedCoreIntegratedFactoryStructureMixin"));
         assertTrue(modsToml.contains("config=\"gt_shanhai.enhancedcore.mixin.json\""));

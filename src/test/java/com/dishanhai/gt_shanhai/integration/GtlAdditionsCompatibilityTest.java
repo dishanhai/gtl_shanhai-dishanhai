@@ -33,11 +33,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Checks actual compiled references and injection sites without initializing Minecraft. */
 class GtlAdditionsCompatibilityTest {
     private static final String PREFIX = "com/gtladd/gtladditions/";
-    private static final String JAR = "libs/gtladditions-3.6.9Custom-fix1.jar";
+    private static final String GTL40 = System.getProperty("gtsh.gtl40Mods");
+    private static final String JAR = GTL40 == null ? "libs/gtladditions-3.6.9Custom-fix1.jar"
+            : Path.of(GTL40, System.getProperty("gtsh.gtl40Add")).toString();
+
+    private static boolean checkOwner(String owner) {
+        return owner.startsWith(PREFIX) || GTL40 != null
+                && (owner.startsWith("org/gtlcore/gtlcore/") || owner.startsWith("org/cgse/"));
+    }
 
     @Test
-    void consumedInputPrecheckOnlySimulatesTheCompleteRecipe() throws IOException {
+    void inputPrecheckNeverConsumesTheRecipe() throws IOException {
         try (ZipFile jar = new ZipFile(JAR)) {
+            if (GTL40 != null) {
+                // Core 1.2.3.4 owns the probe now. The ADD hooks only choose patterns / skip repeats.
+                assertTrue(jar.getEntry(PREFIX + "mixin/gtlcore/recipe/RecipeRunnerHelperMixin.class") == null);
+                for (String name : List.of("gtladditions$prioritizeSuperPatterns", "gtladditions$alreadyTried")) {
+                    var hook = method(jar, "mixin/gtlcore/recipe/RecipeRunnerMixin", name);
+                    assertTrue(java.util.Arrays.stream(hook.instructions.toArray()).noneMatch(
+                            i -> i instanceof MethodInsnNode k && List.of("consume", "handleRecipeInput").contains(k.name)));
+                }
+                return;
+            }
             MethodNode check = method(jar, "mixin/gtlcore/recipe/RecipeRunnerHelperMixin",
                     "gtladditions$matchCompleteRecipeInput");
             var calls = java.util.Arrays.stream(check.instructions.toArray())
@@ -101,11 +118,18 @@ class GtlAdditionsCompatibilityTest {
     }
 
 
+    private static Path classRoot(String name) throws Exception {
+        var type = Class.forName("com.dishanhai.gt_shanhai." + name, false, GtlAdditionsCompatibilityTest.class.getClassLoader());
+        var root = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
+        assertTrue(Files.isDirectory(root), "Expected compiled main classes at " + root);
+        return root;
+    }
+
     @Test
     void requiredMixinTargetClassesExistInTheTargetJar() throws Exception {
         Set<String> missing = new TreeSet<>();
         try (ZipFile jar = new ZipFile(JAR);
-             var files = Files.walk(Path.of("build/classes/java/main/com/dishanhai/gt_shanhai/mixin"))) {
+             var files = Files.walk(classRoot("mixin.GtlCoreVirtualInputMatchMixin").resolve("com/dishanhai/gt_shanhai/mixin"))) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
                 ClassNode node = new ClassNode();
                 new ClassReader(Files.readAllBytes(file)).accept(node, ClassReader.SKIP_CODE);
@@ -120,7 +144,10 @@ class GtlAdditionsCompatibilityTest {
                         for (Object target : (List<?>) annotation.values.get(i + 1)) {
                             String owner = target instanceof Type type ? type.getInternalName()
                                     : target.toString().replace('.', '/');
-                            if (owner.startsWith(PREFIX) && jar.getEntry(owner + ".class") == null) {
+                            if (!checkOwner(owner)) continue;
+                            boolean absent = owner.startsWith(PREFIX) ? jar.getEntry(owner + ".class") == null
+                                    : getClass().getClassLoader().getResource(owner + ".class") == null;
+                            if (absent) {
                                 missing.add(node.name + " -> " + owner);
                             }
                         }
@@ -136,8 +163,7 @@ class GtlAdditionsCompatibilityTest {
         Set<String> failures = new TreeSet<>();
         try (ZipFile jar = new ZipFile(JAR)) {
             Map<String, ApiClass> classes = new HashMap<>();
-            for (Path root : new Path[]{Path.of("build/classes/java/main"), Path.of("build/classes/kotlin/main")}) {
-                if (!Files.isDirectory(root)) continue;
+            for (Path root : List.of(classRoot("mixin.GtlCoreVirtualInputMatchMixin"), classRoot("KotlinSupport"))) {
                 try (var files = Files.walk(root)) {
                     for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
                         String caller = root.relativize(file).toString();
@@ -158,7 +184,7 @@ class GtlAdditionsCompatibilityTest {
                                     }
 
                                     private void check(String owner, String member, boolean method) {
-                                        if (!owner.startsWith(PREFIX)) return;
+                                        if (!checkOwner(owner)) return;
                                         try {
                                             if (!hasMember(jar, classes, owner, member, method, new HashSet<>())) {
                                                 failures.add(caller + " -> " + owner + "." + member);

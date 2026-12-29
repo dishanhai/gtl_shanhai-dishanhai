@@ -91,6 +91,10 @@ public class DShanhaiRecipeModifierAPITest {
     private static final class TestPatternCacheOwner {
         @SuppressWarnings("unused")
         private final boolean[] cacheRecipe = new boolean[] { true };
+        private final it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap<String> recipeMultipleCacheMap =
+                new it.unimi.dsi.fastutil.ints.Int2ReferenceOpenHashMap<>();
+        @SuppressWarnings("unused")
+        private final Object[] internalInventory = {};
 
         private int refreshCalls;
 

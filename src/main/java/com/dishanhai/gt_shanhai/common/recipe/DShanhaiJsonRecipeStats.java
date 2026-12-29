@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
 import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
@@ -120,6 +121,8 @@ public final class DShanhaiJsonRecipeStats {
                 add(counts, type, 0);
             } else if (isDisabled(json, config)) {
                 add(counts, type, 2);
+            } else if (isMergedStripper(server, recipeId, rawType, json)) {
+                add(counts, type, 0);
             } else {
                 String hint = explainUnload(server, recipeId.toString(), rawType, json);
                 GTDishanhaiMod.LOGGER.warn("[DRE] JSON 配方载入失败: {} [{}] {}", recipeId, rawType, hint);
@@ -323,6 +326,47 @@ public final class DShanhaiJsonRecipeStats {
             }
         }
         return explainLoadFailure(selfId, json, rawType, exact);
+    }
+
+    // EnhancedCore removes the selector circuits and merges both routes under the crystal id.
+    // Keep the disabled check ahead of this fallback and retain diagnostics for any lost output.
+    private static boolean isMergedStripper(MinecraftServer server, ResourceLocation id, String rawType, JsonObject json) {
+        if (!"gtceu:star_core_stripper".equals(rawType)
+                || !"gt_shanhai:star_core_stripper/fluid_production/star_core_stripper_fluid_2".equals(id.toString())
+                || !ModList.get().isLoaded("gtl_enhancedcore")) return false;
+        ResourceLocation crystal = new ResourceLocation("gt_shanhai", "star_core_stripper/crystal/star_core_stripper_crystal");
+        try {
+            if (!(server.getRecipeManager().byKey(crystal).orElse(null) instanceof GTRecipe merged)
+                    || merged.recipeType == null || !rawType.equals(merged.recipeType.registryName.toString())) return false;
+            List<String> inputs = new ArrayList<>();
+            List<String> fluids = new ArrayList<>();
+            addGtSide(inputs, "in", merged.inputs, false);
+            addGtContents(fluids, "out", merged.outputs.get(FluidRecipeCapability.CAP), false);
+            return coversMergedStripper(json, inputs, fluids, merged.duration, RecipeHelper.getInputEUt(merged));
+        } catch (RuntimeException e) {
+            GTDishanhaiMod.LOGGER.debug("Unable to verify merged star core recipe {}", id, e);
+            return false;
+        }
+    }
+
+    static boolean coversMergedStripper(JsonObject source, List<String> inputs, List<String> fluids,
+                                        int duration, long euPerTick) {
+        if (source.has("tickOutputs") || source.get("duration").getAsInt() != duration) return false;
+        JsonObject tick = source.getAsJsonObject("tickInputs");
+        if (tick.size() != 1 || tick.getAsJsonArray("eu").size() != 1
+                || tick.getAsJsonArray("eu").get(0).getAsJsonObject().get("content").getAsLong() != euPerTick) return false;
+        List<String> required = new ArrayList<>();
+        addJsonSide(required, "in", source.get("inputs"), false);
+        if (!required.remove("in circuit 5#c0")
+                || !required.equals(List.of("in 1x dishanhai:time_reversal_protocol#c0"))
+                || !required.equals(inputs)) return false;
+        JsonObject outputs = source.getAsJsonObject("outputs");
+        if (outputs.size() != 1 || !outputs.has("fluid") || !outputs.get("fluid").isJsonArray()) return false;
+        List<String> expected = new ArrayList<>();
+        addJsonSide(expected, "out", outputs, false);
+        if (expected.isEmpty() || expected.size() != outputs.getAsJsonArray("fluid").size()) return false;
+        List<String> available = new ArrayList<>(fluids);
+        return expected.stream().allMatch(available::remove);
     }
 
     private static GTRecipeType recipeType(String rawType) {

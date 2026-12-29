@@ -5,6 +5,9 @@ import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiController;
+import com.gregtechceu.gtceu.api.machine.multiblock.WorkableMultiblockMachine;
+import com.gregtechceu.gtceu.api.machine.multiblock.part.MultiblockPartMachine;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
 import com.gregtechceu.gtceu.api.recipe.content.Content;
@@ -12,6 +15,8 @@ import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.dishanhai.gt_shanhai.common.recipe.RecipeOriginalSnapshotStore;
+import com.dishanhai.gt_shanhai.common.machine.part.RecipeTypePatternBufferPartMachine;
+import com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase;
 import com.dishanhai.gt_shanhai.common.recipe.RecipeRebuildService;
 import com.dishanhai.gt_shanhai.common.recipe.EmbeddedRecipeResources;
 import com.dishanhai.gt_shanhai.common.recipe.editor.ShanhaiRecipeBase;
@@ -21,11 +26,16 @@ import com.dishanhai.gt_shanhai.mixin.SlotCacheManagerAccessor;
 import com.google.gson.JsonParser;
 import com.lowdragmc.lowdraglib.side.fluid.FluidStack;
 
+import it.unimi.dsi.fastutil.ints.Int2ReferenceMap;
 import org.gtlcore.gtlcore.api.machine.trait.IRecipeCapabilityMachine;
 import org.gtlcore.gtlcore.api.machine.trait.MEPatternRecipeHandlePart;
+import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEPatternBufferPartMachine;
+import org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEPatternBufferProxyPartMachine;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.server.ServerLifecycleHooks;
@@ -1805,7 +1815,9 @@ public class DShanhaiRecipeModifierAPI {
 
     public static boolean invalidatePatternCacheOwner(Object owner, String reason) {
         if (owner == null) return false;
-        boolean changed = clearPatternCacheOwner(owner);
+        Set<IMultiController> controllers = Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean changed = clearPatternCacheOwner(owner, controllers);
+        controllers.forEach(DShanhaiRecipeModifierAPI::refreshPatternController);
         if (changed) {
             LOG.info("[ModAPI] 已失效样板总成缓存: 单个 owner ({}, rev={})", reason, getPatternCacheRevision());
         }
@@ -1813,11 +1825,13 @@ public class DShanhaiRecipeModifierAPI {
     }
 
     private static void preparePatternCacheOwnerOnRegister(Object owner, String reason) {
-        if (!hasRecipeModificationRules()) return;
-        boolean changed = clearPatternCacheOwnerState(owner);
+        // Core 已按样板解码电路，虚拟电路也可能来自在途订单的 NBT。注册时不能重放换样板逻辑。
+        // 区块离线时也可能发生无脚本的数据包刷新或同 ID 配方覆盖，旧索引没有持久化版本。
+        boolean stale = getPatternCacheRevision() != 0 || hasRecipeModificationRules();
+        boolean changed = stale && clearPatternCacheOwnerState(owner);
         syncPatternCacheOwnerRevision(owner);
         if (changed) {
-            LOG.info("[ModAPI] 已清理新加载样板总成持久缓存 ({})", reason);
+            LOG.debug("[ModAPI] 已失效新加载样板总成的配方匹配缓存 ({})", reason);
         }
     }
 
@@ -1841,52 +1855,54 @@ public class DShanhaiRecipeModifierAPI {
         DShanhaiRuntimeRecipeCache.clear();
         long revision = PATTERN_CACHE_REVISION.incrementAndGet();
         int count = 0;
+        Set<IMultiController> controllers = Collections.newSetFromMap(new IdentityHashMap<>());
         PATTERN_CACHE_OWNERS.removeIf(ref -> ref.get() == null);
         for (WeakReference<Object> ref : PATTERN_CACHE_OWNERS) {
             Object owner = ref.get();
             if (owner == null) continue;
-            if (clearPatternCacheOwner(owner)) count++;
+            if (clearPatternCacheOwner(owner, controllers)) count++;
         }
+        controllers.forEach(DShanhaiRecipeModifierAPI::refreshPatternController);
         if (count > 0) LOG.info("[ModAPI] 已失效样板总成缓存: {} 个 ({}, rev={})", count, reason, revision);
         else LOG.debug("[ModAPI] 配方缓存版本已更新: rev={} ({})", revision, reason);
     }
 
-    private static boolean clearPatternCacheOwner(Object owner) {
+    private static boolean clearPatternCacheOwner(Object owner, Set<IMultiController> controllers) {
+        if (owner instanceof MEPatternBufferPartMachine buffer && buffer.isInValid()) return false;
         boolean changed = clearPatternCacheOwnerState(owner);
         try {
             Method method = findMethod(owner.getClass(), "refreshAllByProduct");
             method.invoke(owner);
-        } catch (Exception ignored) {}
+        } catch (ReflectiveOperationException ex) {
+            LOG.warn("[ModAPI] 无法刷新样板总成 {}", owner.getClass().getName(), ex);
+        }
         syncPatternCacheOwnerRevision(owner);
-        refreshPatternControllers(owner);
+        if (owner instanceof MEPatternBufferPartMachine buffer) collectPatternControllers(buffer, controllers);
         return changed;
     }
 
     private static boolean clearPatternCacheOwnerState(Object owner) {
         boolean changed = false;
         try {
-            Field cacheRecipe = findField(owner.getClass(), "cacheRecipe");
-            boolean[] values = (boolean[]) cacheRecipe.get(owner);
-            if (values != null) {
-                Arrays.fill(values, false);
-                changed = true;
+            boolean[] cached = (boolean[]) findField(owner.getClass(), "cacheRecipe").get(owner);
+            var recipes = (Int2ReferenceMap<?>) findField(owner.getClass(), "recipeMultipleCacheMap").get(owner);
+            // 包含未达到缓存上限的槽。逐槽通知会解析远端区块，甚至移除未就绪的绑定。
+            changed = !recipes.isEmpty();
+            recipes.clear();
+            for (int slot = 0; slot < cached.length; slot++) {
+                changed |= cached[slot];
+                cached[slot] = false;
             }
-        } catch (Exception ignored) {}
+        } catch (ReflectiveOperationException | ClassCastException ex) {
+            LOG.warn("[ModAPI] 无法失效样板总成的配方索引 {}", owner.getClass().getName(), ex);
+        }
         try {
-            Object map = findField(owner.getClass(), "recipeMultipleCacheMap").get(owner);
-            if (map != null) {
-                findMethod(map.getClass(), "clear").invoke(map);
-                changed = true;
+            if (getInternalInventory(owner) instanceof Object[] slots) {
+                for (Object slot : slots) changed |= clearSlotMatches(slot);
             }
-        } catch (Exception ignored) {}
-        try {
-            Object inventory = getInternalInventory(owner);
-            if (inventory instanceof Object[]) {
-                Object[] slots = (Object[]) inventory;
-                for (Object slot : slots) clearSlotCache(slot);
-                changed = true;
-            }
-        } catch (Exception ignored) {}
+        } catch (ReflectiveOperationException ex) {
+            LOG.warn("[ModAPI] 无法失效样板总成的物品和流体匹配缓存 {}", owner.getClass().getName(), ex);
+        }
         return changed;
     }
 
@@ -1898,46 +1914,89 @@ public class DShanhaiRecipeModifierAPI {
         } catch (Exception ignored) {}
     }
 
-    private static void refreshPatternControllers(Object owner) {
-        try {
-            Object controllers = findMethod(owner.getClass(), "getControllers").invoke(owner);
-            if (!(controllers instanceof Iterable<?>)) return;
-            for (Object controller : (Iterable<?>) controllers) {
-                if (controller instanceof com.dishanhai.gt_shanhai.common.machine.primordial.PrimordialOmegaEngineModuleBase) {
-                    continue;
-                }
-                if (controller instanceof IRecipeCapabilityMachine machine) {
-                    machine.upDate();
-                    List<MEPatternRecipeHandlePart> parts = machine.getMEPatternRecipeHandleParts();
-                    if (parts != null) {
-                        for (MEPatternRecipeHandlePart part : parts) {
-                            if (part != null) part.restoreMachineCache(machine::tryAddAndActiveRhp);
-                        }
-                    }
-                }
-                if (controller instanceof IRecipeLogicMachine logicMachine && logicMachine.getRecipeLogic() != null) {
-                    logicMachine.getRecipeLogic().markLastRecipeDirty();
-                    logicMachine.getRecipeLogic().updateTickSubscription();
-                }
+    private static void collectPatternControllers(MEPatternBufferPartMachine owner, Set<IMultiController> controllers) {
+        if (owner.isInValid() || !(owner.getLevel() instanceof ServerLevel level)
+                || !level.hasChunkAt(owner.getPos()) || MetaMachine.getMachine(level, owner.getPos()) != owner) return;
+        collectLoadedControllers(owner, level, controllers);
+        for (BlockPos pos : owner.getBoundProxyPositions()) {
+            if (level.hasChunkAt(pos) && MetaMachine.getMachine(level, pos) instanceof MEPatternBufferProxyPartMachine proxy
+                    && owner.getPos().equals(proxy.getBufferPos())) {
+                collectLoadedControllers(proxy, level, controllers);
             }
-        } catch (Exception ignored) {}
+        }
     }
 
-    private static void clearSlotCache(Object slot) {
-        if (slot == null) return;
+    // getControllers() 和 getProxies() 会尝试解析尚未加载的区块。仅访问当前已成型结构。
+    private static void collectLoadedControllers(MultiblockPartMachine part, ServerLevel level,
+                                                 Set<IMultiController> controllers) {
+        if (!part.isFormed()) return;
         try {
-            Object cacheManager = findMethod(slot.getClass(), "getCacheManager").invoke(slot);
-            if (cacheManager == null) return;
-            try {
-                findMethod(cacheManager.getClass(), "clearAllCaches").invoke(cacheManager);
-            } catch (Exception ignored) {}
-            try {
-                if (cacheManager instanceof SlotCacheManagerAccessor accessor) {
-                    accessor.gtShanhai$setCircuitCacheRaw(-1);
-                    accessor.gtShanhai$setCircuitStackRaw(ItemStack.EMPTY);
+            var positions = (Set<?>) findField(MultiblockPartMachine.class, "controllerPositions").get(part);
+            for (Object entry : positions) {
+                if (entry instanceof BlockPos pos && level.hasChunkAt(pos)
+                        && MetaMachine.getMachine(level, pos) instanceof IMultiController controller) {
+                    controllers.add(controller);
                 }
-            } catch (Exception ignored) {}
-        } catch (Exception ignored) {}
+            }
+        } catch (ReflectiveOperationException | ClassCastException ex) {
+            LOG.warn("[ModAPI] 无法读取样板总成的控制器位置 {}", part.getPos(), ex);
+        }
+    }
+
+    /** 读档时只重建已有处理器的槽位索引。Core 的 upDate 还会追加物品及流体监听。 */
+    public static void restoreLoadedPatternControllers(RecipeTypePatternBufferPartMachine owner) {
+        Set<IMultiController> controllers = Collections.newSetFromMap(new IdentityHashMap<>());
+        collectPatternControllers(owner, controllers);
+        for (IMultiController controller : controllers) {
+            if (!controller.isFormed() || controller instanceof PrimordialOmegaEngineModuleBase) continue;
+            if (controller instanceof IRecipeCapabilityMachine machine) restorePatternHandles(machine);
+            wakePatternController(controller);
+        }
+    }
+
+    private static void refreshPatternController(IMultiController controller) {
+        if (!controller.isFormed() || controller instanceof PrimordialOmegaEngineModuleBase) return;
+        if (controller instanceof IRecipeCapabilityMachine machine) {
+            // 复用 Core 已经订阅的处理器。只失效配方到处理器的索引，再从尚有效的槽位恢复。
+            try {
+                var handles = (Map<?, ?>) findField(WorkableMultiblockMachine.class, "recipeHandleMap").get(machine);
+                handles.clear();
+                restorePatternHandles(machine);
+            } catch (ReflectiveOperationException | ClassCastException | IllegalArgumentException ex) {
+                // 非标准控制器可能自行实现 IRecipeCapabilityMachine。
+                LOG.debug("[ModAPI] 使用控制器自身的样板刷新入口 {}", controller.getClass().getName(), ex);
+                machine.upDate();
+            }
+        }
+        wakePatternController(controller);
+    }
+
+    private static void restorePatternHandles(IRecipeCapabilityMachine machine) {
+        List<MEPatternRecipeHandlePart> parts = machine.getMEPatternRecipeHandleParts();
+        if (parts == null) return;
+        for (MEPatternRecipeHandlePart part : parts) {
+            if (part != null) part.restoreMachineCache(machine::tryAddAndActiveRhp);
+        }
+    }
+
+    private static void wakePatternController(IMultiController controller) {
+        if (controller instanceof IRecipeLogicMachine machine && machine.getRecipeLogic() != null) {
+            machine.getRecipeLogic().markLastRecipeDirty();
+            machine.getRecipeLogic().updateTickSubscription();
+        }
+    }
+
+    private static boolean clearSlotMatches(Object slot) throws ReflectiveOperationException {
+        if (slot == null) return false;
+        Object manager = findMethod(slot.getClass(), "getCacheManager").invoke(slot);
+        if (!(manager instanceof SlotCacheManagerAccessor cache)) return false;
+        // clearAllCaches 还会删除匹配必需的电路号和物品栈。它们由样板变更或虚拟订单收尾负责。
+        var items = cache.gtShanhai$getItemBestMatchCache();
+        var fluids = cache.gtShanhai$getFluidBestMatchCache();
+        if (items.isEmpty() && fluids.isEmpty()) return false;
+        items.clear();
+        fluids.clear();
+        return true;
     }
 
     private static Object getInternalInventory(Object owner) throws ReflectiveOperationException {

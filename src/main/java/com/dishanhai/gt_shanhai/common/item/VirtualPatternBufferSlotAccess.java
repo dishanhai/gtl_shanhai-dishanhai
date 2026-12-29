@@ -19,6 +19,7 @@ public interface VirtualPatternBufferSlotAccess {
 
     void gtShanhai$syncVirtualTargetsToCatalyst();
 
+    /** 退料和耗尽共用，清理在场镜像及订单电路，保留已安装样板的固定电路。 */
     void gtShanhai$stripVirtualTargetsFromCatalyst();
 
     void gtShanhai$stripVirtualTargets();

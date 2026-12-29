@@ -24,9 +24,11 @@ public abstract class GtlCoreGraphStellarOrderMixin {
     @Shadow
     private org.gtlcore.gtlcore.integration.ae2.graph.GraphCpuHost host;
 
-    @WrapOperation(method = "lambda$push$2(J)Ljava/lang/Boolean;", at = @At(value = "INVOKE",
+    // Core 1.2.3.4-fix1 moved the single provider dispatch from push$2 to push$3.
+    @WrapOperation(method = {"lambda$push$2(J)Ljava/lang/Boolean;", "lambda$push$3(J)Ljava/lang/Boolean;"},
+            at = @At(value = "INVOKE",
             target = "Lappeng/api/networking/crafting/ICraftingProvider;pushPattern(Lappeng/api/crafting/IPatternDetails;[Lappeng/api/stacks/KeyCounter;)Z"),
-            require = 1, remap = false)
+            require = 1, allow = 1, remap = false)
     private boolean gtShanhai$pushPatternWithGraphOrder(ICraftingProvider provider, IPatternDetails details,
                                                          KeyCounter[] inputs, Operation<Boolean> original) {
         Integer playerId = null;
@@ -42,7 +44,7 @@ public abstract class GtlCoreGraphStellarOrderMixin {
         StellarPatternCraftingContext.pushOrder(new StellarPatternCraftingContext.Order(
                 link, null, () -> 0L, playerId, cpu));
         try {
-return original.call(provider, details, inputs);
+            return original.call(provider, details, inputs);
         } finally {
             StellarPatternCraftingContext.pop();
         }

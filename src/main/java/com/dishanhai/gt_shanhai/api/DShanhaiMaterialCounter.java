@@ -35,9 +35,9 @@ public class DShanhaiMaterialCounter {
     public static List<MaterialEntry> countMaterials(MultiblockMachineDefinition def) {
         Map<String, Integer> counter = new LinkedHashMap<>();
         Map<String, String> names = new HashMap<>();
-        Set<String> seenPos = new HashSet<>(); // 跨变体位置去重
-
         List<MultiblockShapeInfo> shapes = def.getMatchingShapes();
+        // 单张蓝图的坐标天然唯一，巨构的空位也无需建立索引。
+        Set<String> seenPos = shapes.size() > 1 ? new HashSet<>() : null;
         for (MultiblockShapeInfo shape : shapes) {
             BlockInfo[][][] blocks = shape.getBlocks();
             for (int z = 0; z < blocks.length; z++) {
@@ -45,8 +45,7 @@ public class DShanhaiMaterialCounter {
                 for (int y = 0; y < layer.length; y++) {
                     BlockInfo[] row = layer[y];
                     for (int x = 0; x < row.length; x++) {
-                        String posKey = z + "," + y + "," + x;
-                        if (!seenPos.add(posKey)) continue; // 已在上一个变体中计数
+                        if (seenPos != null && !seenPos.add(z + "," + y + "," + x)) continue;
 
                         BlockInfo info = row[x];
                         if (info == null || info == BlockInfo.EMPTY) continue;
@@ -62,7 +61,7 @@ public class DShanhaiMaterialCounter {
                         String key = id.toString();
                         if ("minecraft:air".equals(key)) continue;
                         counter.merge(key, 1, Integer::sum);
-                        names.putIfAbsent(key, stack.getHoverName().getString());
+                        if (!names.containsKey(key)) names.put(key, stack.getHoverName().getString());
                     }
                 }
             }

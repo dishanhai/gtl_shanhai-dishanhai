@@ -42,10 +42,11 @@ class GtlCoreInputContractTest {
 
     @Test void virtualPaymentHooksFollowValidationAndNeverConsumeAnythingThemselves() throws IOException {
         var c = read(MATCH);
-        if (c == null) { // The older supported Core has only the helper path.
+        if (c == null && System.getProperty("gtsh.gtl40Mods") == null) { // Legacy Core only has the helper path.
             assertNotNull(read("org/gtlcore/gtlcore/api/recipe/RecipeRunnerHelper"));
             return;
         }
+        assertNotNull(c, MATCH);
         var m = c.methods.stream().filter(x -> x.name.equals("consume")).findFirst().orElseThrow();
         List<String> order = new ArrayList<>();
         for (var i : m.instructions) {

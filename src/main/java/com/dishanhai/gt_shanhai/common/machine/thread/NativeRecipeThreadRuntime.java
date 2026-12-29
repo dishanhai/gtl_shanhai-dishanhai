@@ -12,6 +12,7 @@ import com.dishanhai.gt_shanhai.common.util.HubMachineHelper;
 import com.dishanhai.gt_shanhai.mixin.PrimordialRecipeThreadStateAccessor;
 import com.dishanhai.gt_shanhai.mixin.RecipeThreadStateAccessor;
 import com.gregtechceu.gtceu.api.capability.IParallelHatch;
+import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.RecipeCapability;
 import com.gregtechceu.gtceu.api.machine.feature.IOverclockMachine;
 import com.gregtechceu.gtceu.api.machine.feature.IRecipeLogicMachine;
@@ -40,6 +41,7 @@ import org.gtlcore.gtlcore.api.recipe.RecipeExtensionCopier;
 import org.gtlcore.gtlcore.api.recipe.RecipeResult;
 import org.gtlcore.gtlcore.api.recipe.RecipeRunnerHelper;
 import org.gtlcore.gtlcore.api.recipe.IGTRecipe;
+import org.gtlcore.gtlcore.api.recipe.ingredient.LongIngredient;
 import org.gtlcore.gtlcore.common.machine.trait.MultipleRecipesLogic;
 
 import java.math.BigInteger;
@@ -55,15 +57,26 @@ import java.util.Set;
  */
 public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     /** A finish callback can replace the paid recipe with just its undelivered remainder. */
-    public interface RetryableDelivery {}
+    public interface RetryableDelivery {
+        default GTRecipe previewDelivery(GTRecipe paid) { return paid; }
+    }
+
+    /** Hosts with native research share the controller's lanes, not a generic hatch rating. */
+    public interface ParallelBudget {
+        long parallelBudget();
+        long paidLanes(GTRecipe recipe);
+        boolean singleBatch();
+    }
 
     private static final String SAVE_KEY = "sh_native_recipe_threads";
     private static final ThreadLocal<NativeRecipeThreadRuntime> CONTEXT = new ThreadLocal<>();
     protected final RecipeLogic logic;
     private PrimordialThreadScheduler<Frame> scheduler = new PrimordialThreadScheduler<>();
+    private CompoundTag blockedThreads;
     private boolean initialized, ticking, admitting, finishing, drain, invalidating, paidHubScaled;
     private Frame replayingPaid;
     private long allowance, admittedParallel, currentShare, lastTick = Long.MIN_VALUE, continuous;
+    private long scheduledParallel = -1, scheduledThreads;
     private long completedThreadBatches;
     private RecipeThreadPriority<GTRecipe> priority;
     private RecipeThreadPriority<GTRecipe> virtualPriority;
@@ -91,7 +104,8 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         return controller.getParts().stream().anyMatch(IRecipeThreadSource.class::isInstance);
     }
 
-    public boolean isManaged() { return invalidating || ticking || !scheduler.lanes().isEmpty() || hasSource(); }
+    public boolean recoveryBlocked() { return blockedThreads != null; }
+    public boolean isManaged() { return recoveryBlocked() || invalidating || ticking || !scheduler.lanes().isEmpty() || hasSource(); }
     public boolean isTicking() { return ticking; }
     public boolean isFinishing() { return finishing; }
     public boolean isAdmitting() { return admitting; }
@@ -156,6 +170,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     protected long parallelCapacity() {
+        if (logic.machine instanceof ParallelBudget host) return host.parallelBudget();
         if (logic.machine instanceof ConversationMachine conversation) return Math.max(0L, conversation.getParallel());
         if (logic instanceof GTLAddMultipleRecipesLogic multiple) {
             return RecipeThreadBudget.multiply(multiple.getParallel().getMaxParallel(), multiple.getMultipleThreads());
@@ -182,7 +197,30 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         return total;
     }
 
-    protected long capacity() { return Math.min(parallelCapacity(), RecipeThreadSources.capacity(logic.machine, 1L)); }
+    protected long capacity() {
+        return threadLimit(parallelCapacity());
+    }
+
+    private long threadLimit(long parallel) {
+        if (logic.machine instanceof ParallelBudget host && host.singleBatch()) return 1L;
+        return Math.min(parallel, RecipeThreadSources.capacity(logic.machine, 1L));
+    }
+
+    public long reservedParallel() { return scheduler.reserved(); }
+
+    public long reservedParallel(java.util.function.Predicate<GTRecipe> include) {
+        long total = 0;
+        for (var lane : scheduler.lanes()) {
+            if (include.test(lane.task().recipe)) {
+                total += Math.min(Long.MAX_VALUE - total, lane.reserved());
+            }
+        }
+        return total;
+    }
+
+    private long reservation(GTRecipe recipe, long share) {
+        return logic.machine instanceof ParallelBudget host ? host.paidLanes(recipe) : share;
+    }
     protected long timer() { return logic.getMachine().getOffsetTimer(); }
     protected boolean available() {
         return logic.machine.isRecipeLogicAvailable()
@@ -199,8 +237,8 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         sharedFuel = logic.getFuelTime(); sharedMaxFuel = logic.getFuelMaxTime();
         continuous = logic.getTotalContinuousRunningTime();
         if (logic.getLastRecipe() != null && logic.getDuration() > 0) {
-            currentShare = Math.max(1L, parallelCapacity());
-            scheduler.restore(0L, Math.max(1L, parallelCapacity()), capture(false));
+            currentShare = reservation(logic.getLastRecipe(), Math.max(1L, parallelCapacity()));
+            scheduler.restore(0L, currentShare, capture(false));
         }
     }
 
@@ -214,6 +252,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
 
     /** Returns true when the native tick has been handled, including a paused machine. */
     public boolean tick() {
+        if (recoveryBlocked()) return true;
         if (ticking) return false;
         boolean source = hasSource();
         if (!source && scheduler.lanes().isEmpty()) {
@@ -223,6 +262,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         initialize();
         if (lastTick == timer()) return true;
         lastTick = timer();
+        scheduledParallel = -1;
         if (!scheduler.isEnabled() || logic.isSuspend() || !available()) return true;
         RecipeLogic.Status previous = logic.getStatus();
         drain = nativeDrain();
@@ -232,7 +272,20 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         var previousContext = CONTEXT.get();
         CONTEXT.set(this);
         try {
-            scheduler.tick(timer(), parallelCapacity(), capacity(), new PrimordialThreadScheduler.Runner<>() {
+            long parallel = parallelCapacity();
+            boolean shared = logic.machine instanceof ParallelBudget;
+            long threads = shared ? threadLimit(parallel) : capacity();
+            if (shared) {
+                scheduledParallel = parallel;
+                scheduledThreads = threads;
+            }
+            scheduler.tick(timer(), parallel, threads, shared,
+                    new PrimordialThreadScheduler.Runner<>() {
+                @Override public long reservation(Frame frame, long share) {
+                    frame.reservation = NativeRecipeThreadRuntime.this.reservation(frame.recipe, share);
+                    return frame.reservation;
+                }
+
                 @Override public boolean advance(Frame frame) {
                     apply(frame);
                     if (frame.pending) {
@@ -255,14 +308,23 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                     }
                     if (logic.getProgress() > before) continuous++;
                     if (logic.getProgress() >= logic.getDuration()) {
-                        if (!canFinish(frame.recipe)) {
+                        // ADD 3.6.12 has already debited its ME slots. This dedicated cell is not IO.OUT.
+                        boolean cell = usesConversionCell(frame.recipe);
+                        if (!cell && !canFinish(frame.recipe)) {
                             logic.setWaiting(Component.translatable("gt_shanhai.primordial.threads.waiting_output"));
                         } else {
+                            if (cell) captureInto(frame); // native drain clears lastRecipe and progress
                             finishing = true;
                             // Native GTL finish checks this before attempting a paid builder lookup.
                             setNativeDrain(true);
                             try { logic.onRecipeFinish(); }
                             finally { finishing = false; setNativeDrain(drain); }
+                            if (cell && retainCellRemainder(frame.recipe)) {
+                                apply(frame);
+                                logic.setWaiting(Component.translatable("gt_shanhai.primordial.threads.waiting_output"));
+                                captureInto(frame);
+                                return false;
+                            }
                             if (logic.machine instanceof RetryableDelivery && logic.isWaiting()
                                     && logic.getDuration() > 0 && logic.getLastRecipe() != null) {
                                 // The output simulation succeeded, but the actual receiver accepted less.
@@ -283,7 +345,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
                     apply(emptyFrame());
                     sources.clear(); paidRecipe = null; paidHubScaled = false;
                     currentShare = allowance = share; admittedParallel = 0L; admitting = true;
-                    priority = capacity() > 1L ? new RecipeThreadPriority<>(
+                    priority = threads > 1L ? new RecipeThreadPriority<>(
                             NativeRecipeThreadRuntime.this::estimateRecipeTicks, recipe -> recipe.duration) : null;
                     try {
                         do {
@@ -316,7 +378,44 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         return true;
     }
 
-    protected boolean canFinish(GTRecipe recipe) { return RecipeRunnerHelper.matchRecipeOutput(logic.machine, recipe); }
+    protected boolean canFinish(GTRecipe recipe) {
+        var preview = logic.machine instanceof RetryableDelivery host ? host.previewDelivery(recipe) : recipe;
+        return RecipeRunnerHelper.matchRecipeOutput(logic.machine, preview);
+    }
+
+    protected boolean usesConversionCell(GTRecipe recipe) {
+        // Older ADD uses an output-free placeholder and charges only in afterWorking().
+        return logic.machine instanceof ConversationMachine && !recipe.getOutputContents(ItemRecipeCapability.CAP).isEmpty();
+    }
+
+    /** A completed lane waiting on its cell has already run the machine and part finish callbacks. */
+    public static boolean isCellDeliveryRetry(Object machine) {
+        var runtime = CONTEXT.get();
+        if (runtime == null || !runtime.finishing || runtime.logic.machine != machine) return false;
+        var logic = runtime.logic;
+        return logic.isWaiting() && logic.getDuration() > 0 && logic.getProgress() >= logic.getDuration()
+                && logic.getLastRecipe() != null && runtime.usesConversionCell(logic.getLastRecipe());
+    }
+
+    /** Each prepared conversion owns its LongIngredient rows. Record actual receipts, never the simulation. */
+    public static void recordCellInsertion(Object machine, LongIngredient row, long accepted) {
+        var runtime = CONTEXT.get();
+        if (runtime == null || !runtime.finishing || runtime.logic.machine != machine || accepted <= 0) return;
+        row.setActualAmount(Math.max(0L, row.getActualAmount() - accepted));
+    }
+
+    private static boolean retainCellRemainder(GTRecipe paid) {
+        var rows = paid.getOutputContents(ItemRecipeCapability.CAP);
+        var pending = rows.stream().filter(row -> !(row.content instanceof LongIngredient item)
+                || item.getActualAmount() > 0).toList();
+        if (pending.isEmpty()) return false;
+        if (pending.size() != rows.size()) {
+            // ADD creates a private, mutable output map per paid batch. Its lists may be immutable.
+            // Replace only the list, retaining the original long counts and all runtime recipe extensions.
+            paid.outputs.put(ItemRecipeCapability.CAP, pending);
+        }
+        return true;
+    }
 
     /** Native codec boundary, kept separate from batch ordering and progress persistence. */
     protected GTRecipePayload recipePayload() { return new GTRecipePayload(); }
@@ -408,6 +507,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public boolean preserveInvalidation() {
+        if (recoveryBlocked()) return true;
         if (!isManaged() || invalidating || ticking) return false;
         initialize();
         var previous = logic.getStatus();
@@ -419,7 +519,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public void setEnabled(boolean enabled) {
-        if (!isManaged() || ticking) return;
+        if (recoveryBlocked() || !isManaged() || ticking) return;
         initialize(); drain = false; setNativeDrain(false);
         scheduler.setEnabled(enabled); scheduler.requestSearch();
     }
@@ -480,6 +580,7 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public boolean canStart(GTRecipe recipe) {
+        if (recoveryBlocked()) return false;
         if (!admitting || skipPaidInput()) return true;
         if (logic.machine instanceof IMultiController controller) {
             // setupRecipe has already scaled outputs before the first real IO.IN.
@@ -573,6 +674,15 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         }
     }
 
+    private record Limits(long parallel, long threads) {}
+
+    private Limits displayLimits() {
+        // The remaining CWU after a paid tick must not make a free slot look occupied to the pattern bus.
+        if (scheduledParallel >= 0 && lastTick == timer()) return new Limits(scheduledParallel, scheduledThreads);
+        long parallel = parallelCapacity();
+        return new Limits(parallel, logic.machine instanceof ParallelBudget ? threadLimit(parallel) : capacity());
+    }
+
     @Override public RecipeThreadSnapshot getRecipeThreadSnapshot() {
         if (!isManaged()) return null;
         boolean enabled = scheduler.isEnabled() && !logic.isSuspend();
@@ -583,9 +693,10 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
             if (available && !frame.pending && frame.status == RecipeLogic.Status.WORKING
                     && frame.progress < frame.duration) running++;
         }
-        return new RecipeThreadSnapshot(capacity(), scheduler.lanes().size(), running, enabled, nativeDrain(),
-                parallelCapacity(), scheduler.reserved(), continuous, completedThreadBatches,
-                scheduler.admissionShare(parallelCapacity(), capacity()) <= 0L);
+        var limits = displayLimits();
+        return new RecipeThreadSnapshot(limits.threads, scheduler.lanes().size(), running, enabled, nativeDrain(),
+                limits.parallel, scheduler.reserved(), continuous, completedThreadBatches,
+                scheduler.admissionShare(limits.parallel, limits.threads, logic.machine instanceof ParallelBudget) <= 0L);
     }
 
     @Override public CompoundTag getRecipeThreadDisplay(int first, int maximum) {
@@ -596,7 +707,8 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         int offset = Math.max(0, Math.min(first, Math.max(0, lanes.size() - 1)));
         int limit = Math.max(0, Math.min(8, maximum));
         data.putBoolean("enabled", enabled); data.putInt("active", lanes.size());
-        data.putLong("capacity", capacity()); data.putLong("parallelCapacity", parallelCapacity());
+        var limits = displayLimits();
+        data.putLong("capacity", limits.threads); data.putLong("parallelCapacity", limits.parallel);
         data.putLong("reserved", scheduler.reserved()); data.putBoolean("draining", nativeDrain());
         data.putInt("offset", offset);
         int running = 0, waiting = 0;
@@ -640,6 +752,10 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public void save(CompoundTag tag) {
+        if (recoveryBlocked()) {
+            tag.merge(blockedThreads);
+            return;
+        }
         if (!isManaged()) return;
         initialize();
         ListTag list = new ListTag();
@@ -653,8 +769,14 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
     }
 
     public void load(CompoundTag tag) {
-        if (!tag.contains(SAVE_KEY, Tag.TAG_LIST)) return;
-        var rows = tag.getList(SAVE_KEY, Tag.TAG_COMPOUND);
+        if (!tag.contains(SAVE_KEY)) return;
+        scheduledParallel = -1;
+        blockedThreads = null;
+        boolean checked = logic.machine instanceof ParallelBudget;
+        if (!(tag.get(SAVE_KEY) instanceof ListTag rows) || !rows.isEmpty() && rows.getElementType() != Tag.TAG_COMPOUND) {
+            if (checked) blockRestore(tag, new IllegalArgumentException("Invalid paid thread list"));
+            return;
+        }
         // Old releases also wrote an empty list after unmounting the last hatch.
         // Do not take over or overwrite the native recipe based on that empty payload.
         if (rows.isEmpty()) {
@@ -665,9 +787,27 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
             return;
         }
         var restored = new PrimordialThreadScheduler<Frame>();
-        for (Tag element : rows) {
-            CompoundTag data = (CompoundTag) element;
-            restored.restore(data.getLong("index"), data.getLong("reserved"), Frame.load(data, recipePayload()));
+        try {
+            for (Tag element : rows) {
+                CompoundTag data = (CompoundTag) element;
+                if (checked && (!data.contains("index", Tag.TAG_LONG) || !data.contains("reserved", Tag.TAG_LONG)
+                        || data.getLong("reserved") < 1 || !data.contains("recipe")
+                        || !data.contains("duration", Tag.TAG_INT) || data.getInt("duration") <= 0
+                        || !data.contains("progress", Tag.TAG_INT) || data.getInt("progress") < 0
+                        || data.getInt("progress") > data.getInt("duration"))) {
+                    throw new IllegalArgumentException("Incomplete paid thread");
+                }
+                var frame = Frame.load(data, recipePayload());
+                if (checked) {
+                    frame.reservation = reservation(frame.recipe, frame.reservation);
+                    if (frame.reservation <= 0) throw new IllegalArgumentException("Invalid paid parallel snapshot");
+                }
+                restored.restore(data.getLong("index"), checked ? frame.reservation : data.getLong("reserved"), frame);
+            }
+        } catch (RuntimeException invalid) {
+            if (!checked) throw invalid;
+            blockRestore(tag, invalid);
+            return;
         }
         scheduler = restored; initialized = true; lastTick = Long.MIN_VALUE;
         chanceCapabilities.addAll(logic.getChanceCaches().keySet());
@@ -676,6 +816,21 @@ public class NativeRecipeThreadRuntime implements IRecipeThreadDisplay {
         continuous = tag.getLong("sh_native_threads_continuous");
         sharedFuel = tag.getInt("sh_native_threads_fuel"); sharedMaxFuel = tag.getInt("sh_native_threads_max_fuel");
         project(logic.getStatus());
+    }
+
+    /** Keep the entire paid set together. A partial restore would allow its native projection to run again. */
+    private void blockRestore(CompoundTag source, RuntimeException invalid) {
+        blockedThreads = new CompoundTag();
+        for (String key : source.getAllKeys()) {
+            if (key.equals(SAVE_KEY) || key.startsWith("sh_native_threads_")) {
+                blockedThreads.put(key, source.get(key).copy());
+            }
+        }
+        scheduler = new PrimordialThreadScheduler<>();
+        scheduler.setEnabled(false);
+        initialized = false;
+        org.slf4j.LoggerFactory.getLogger(NativeRecipeThreadRuntime.class)
+                .error("Paid recipe threads could not be restored. Original records retained and admission blocked.", invalid);
     }
 
     static final class Frame {

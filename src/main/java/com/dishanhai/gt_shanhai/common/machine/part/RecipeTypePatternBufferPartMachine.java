@@ -3141,15 +3141,34 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         wildcardBatchRebuildPending = false;
     }
 
-    @Override
-    public ItemStack getCircuitForRecipe(int slot) {
+    /** 订单临时电路释放后恢复槽位自身的配置，不把共享电路或订单材料写成样板配置。 */
+    public int gtShanhai$getInstalledPatternCircuit(int slot) {
+        if (slot < 0) return -1;
+        if (slot < maxPatternCount) {
+            if (!((Object) this instanceof MEPatternBufferSlot2PatternAccessor access)
+                    || !access.gtShanhai$getSlot2PatternMap().containsKey(slot)) return -1;
+            int[] circuits = access.gtShanhai$getPatternCircuitConfigs();
+            return slot < circuits.length ? circuits[slot] : -1;
+        }
+        CloudSlot cloud = cloudSlotAt(slot);
+        if (cloud != null) return cloud.configuredCircuit;
+        return wildcardCircuit(slot);
+    }
+
+    private int wildcardCircuit(int slot) {
         int local = wildcardLocalIndex(slot);
         if (local >= 0 && local < wildcardPatternStacks.size()) {
             ItemStack pattern = wildcardPatternStacks.get(local);
             int circuit = pattern.hasTag() ? normalizeMotherCircuit(pattern.getTag().getInt(EXPANDED_CIRCUIT_TAG)) : 0;
-            if (circuit != 0) return IntCircuitBehaviour.stack(circuit);
+            if (circuit != 0) return circuit;
         }
-        return super.getCircuitForRecipe(slot);
+        return -1;
+    }
+
+    @Override
+    public ItemStack getCircuitForRecipe(int slot) {
+        int circuit = wildcardCircuit(slot);
+        return circuit >= 0 ? IntCircuitBehaviour.stack(circuit) : super.getCircuitForRecipe(slot);
     }
 
     private static boolean acceptsWildcardMother(ItemStack stack) {
@@ -3534,6 +3553,7 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         final int slot;
         final ItemStack baseStack;
         final CompoundTag configuration;
+        int configuredCircuit = -1;
         ItemStack stack;
         IPatternDetails pattern;
         GTRecipe recipe;
@@ -3975,8 +3995,9 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
         route.putString("source", slot.source);
         routed.getOrCreateTag().put("gtShanhaiCloudRoute", route);
         var internal = getInternalSlot(slot.slot);
+        slot.configuredCircuit = -1;
         IPatternDetails decoded = realPatternHelper.processPatternWithCircuit(routed,
-                circuit -> internal.getCacheManager().setCircuitCache(circuit), getLevel(), keepByProduct);
+                circuit -> slot.configuredCircuit = circuit, getLevel(), keepByProduct);
         if (decoded != null) {
             // GTLCore 剝離電路／副產物會重新編碼；復用山海既有保留額外 NBT 的工具。
             ItemStack processed = decoded.getDefinition().toStack();
@@ -3984,7 +4005,10 @@ public class RecipeTypePatternBufferPartMachine extends StellarSuperPatternBuffe
             com.dishanhai.gt_shanhai.common.ae2.PatternByproductOrder.copyDefinitionTags(original, processed);
             decoded = appeng.api.crafting.PatternDetailsHelper.decodePattern(processed, getLevel());
         }
-        if (slot.configuration.contains("circuit")) internal.getCacheManager().setCircuitCache(slot.configuration.getInt("circuit"));
+        if (slot.configuration.contains("circuit")) slot.configuredCircuit = slot.configuration.getInt("circuit");
+        if (slot.configuredCircuit >= 0 && slot.configuredCircuit <= IntCircuitBehaviour.CIRCUIT_MAX) {
+            internal.getCacheManager().setCircuitCache(slot.configuredCircuit);
+        }
         var catalysts = slot.configuration.getList("stellarCloudCatalysts", Tag.TAG_COMPOUND);
         for (int i = 0; i < catalysts.size(); i++) {
             var row = catalysts.getCompound(i);

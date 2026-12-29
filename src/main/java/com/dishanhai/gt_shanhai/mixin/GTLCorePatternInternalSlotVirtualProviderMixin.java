@@ -7,6 +7,7 @@ import appeng.api.stacks.AEItemKey;
 import com.dishanhai.gt_shanhai.common.item.PatternNotConsumableFilter;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferSlotAccess;
 import com.dishanhai.gt_shanhai.common.item.VirtualPatternBufferSlotState;
+import com.dishanhai.gt_shanhai.common.machine.part.RecipeTypePatternBufferPartMachine;
 import com.dishanhai.gt_shanhai.common.machine.part.StellarSuperPatternBufferPartMachine;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
@@ -43,6 +44,8 @@ public class GTLCorePatternInternalSlotVirtualProviderMixin implements VirtualPa
     @Shadow
     @Final
     org.gtlcore.gtlcore.common.machine.multiblock.part.ae.MEPatternBufferPartMachineBase this$0;
+
+    @Shadow @Final private int slotIndex;
 
     @Unique
     private boolean gtShanhai$isStellarSlot() {
@@ -119,6 +122,7 @@ public class GTLCorePatternInternalSlotVirtualProviderMixin implements VirtualPa
         if (!gtShanhai$isStellarSlot()) return;
         VirtualPatternBufferSlotState.removeVirtualTargets(itemInventory, gtShanhai$getItemCatalystInventory());
         VirtualPatternBufferSlotState.removeVirtualTargets(fluidInventory, gtShanhai$getFluidCatalystInventory());
+        gtShanhai$clearVirtualCircuitCache();
     }
 
     @Override
@@ -174,7 +178,6 @@ public class GTLCorePatternInternalSlotVirtualProviderMixin implements VirtualPa
     private void gtShanhai$clearCatalystsIfDepleted() {
         if (gtShanhai$inventoryHasNoRealStock(itemInventory) && gtShanhai$inventoryHasNoRealStock(fluidInventory)) {
             gtShanhai$stripVirtualTargetsFromCatalyst();
-            gtShanhai$clearVirtualCircuitCache();
             VirtualPatternBufferSlotState.stripVirtualTargets(itemInventory);
             VirtualPatternBufferSlotState.stripVirtualTargets(fluidInventory);
         }
@@ -186,9 +189,12 @@ public class GTLCorePatternInternalSlotVirtualProviderMixin implements VirtualPa
         if (config < 0
                 && !gtShanhai$hasVirtualCircuitTarget()) return;
         SlotCacheManager cacheManager = getCacheManager();
-        if (cacheManager instanceof SlotCacheManagerAccessor accessor) {
-            accessor.gtShanhai$setCircuitCacheRaw(-1);
-            accessor.gtShanhai$setCircuitStackRaw(ItemStack.EMPTY);
+        int installed = this$0 instanceof RecipeTypePatternBufferPartMachine stellar
+                ? stellar.gtShanhai$getInstalledPatternCircuit(slotIndex) : -1;
+        if (installed >= 0 && installed <= IntCircuitBehaviour.CIRCUIT_MAX) {
+            cacheManager.setCircuitCache(installed);
+        } else {
+            cacheManager.clearCircuitCache();
         }
         VirtualPatternBufferSlotState.clearVirtualCircuit(itemInventory);
     }

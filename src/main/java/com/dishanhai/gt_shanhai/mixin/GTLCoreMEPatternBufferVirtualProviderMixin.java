@@ -352,24 +352,8 @@ public abstract class GTLCoreMEPatternBufferVirtualProviderMixin implements Virt
             Object2LongOpenHashMap<AEFluidKey> fluidInventory) {
         if (gtShanhai$findSlotByInventories(itemInventory, fluidInventory)
                 instanceof VirtualPatternBufferSlotAccess access) {
-            VirtualPatternBufferSlotState.removeVirtualTargets(itemInventory, access.gtShanhai$itemCatalystInventory());
-            VirtualPatternBufferSlotState.removeVirtualTargets(fluidInventory, access.gtShanhai$fluidCatalystInventory());
-            gtShanhai$clearVirtualCircuitCache(access, itemInventory);
+            access.gtShanhai$stripVirtualTargetsFromCatalyst();
         }
-    }
-
-    private void gtShanhai$clearVirtualCircuitCache(VirtualPatternBufferSlotAccess access,
-            Object2LongOpenHashMap<AEItemKey> itemInventory) {
-        int config = VirtualPatternBufferSlotState.getVirtualCircuit(itemInventory);
-        if (config < 0) {
-            return;
-        }
-        SlotCacheManager cacheManager = access.gtShanhai$cacheManager();
-        if (cacheManager instanceof SlotCacheManagerAccessor accessor) {
-            accessor.gtShanhai$setCircuitCacheRaw(-1);
-            accessor.gtShanhai$setCircuitStackRaw(ItemStack.EMPTY);
-        }
-        VirtualPatternBufferSlotState.clearVirtualCircuit(itemInventory);
     }
 
     private Object gtShanhai$findSlotByInventories(Object2LongOpenHashMap<AEItemKey> itemInventory,

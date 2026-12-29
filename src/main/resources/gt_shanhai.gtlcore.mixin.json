@@ -30,6 +30,7 @@
     "MEPatternBufferItemRecipeTypeFilterMixin",
     "MEPatternBufferFluidRecipeTypeFilterMixin",
     "MEPatternBufferSlot2PatternAccessor",
+    "MEPatternBufferProxyAccessor",
     "PatternIdentityGuardMixin$ItemHandler",
     "PatternIdentityGuardMixin$FluidHandler",
     "MEPatternBufferCacheInvalidationMixin",

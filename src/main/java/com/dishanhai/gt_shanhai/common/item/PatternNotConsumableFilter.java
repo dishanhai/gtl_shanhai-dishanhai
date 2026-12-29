@@ -24,8 +24,8 @@ public final class PatternNotConsumableFilter {
     }
 
     /**
-     * 由整筆 {@code MEPatternRecipeHandlePart.handleRecipe} 的入口設定，
-     * 正常出口清除，供成功結算時判斷哪些虛擬催化劑必須保留。
+     * {@code handleRecipe} 或 {@code consumeSlot} 实扣成功后，仅在清理虚拟目标期间设置，
+     * 供保留谓词识别当前配方的催化剂。清理结束或抛错时均释放。
      */
     private static final ThreadLocal<GTRecipe> ACTIVE_RECIPE = new ThreadLocal<>();
 

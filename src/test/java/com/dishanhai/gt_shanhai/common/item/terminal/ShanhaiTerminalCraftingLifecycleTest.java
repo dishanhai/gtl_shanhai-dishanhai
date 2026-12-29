@@ -2,14 +2,26 @@ package com.dishanhai.gt_shanhai.common.item.terminal;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
+import appeng.api.stacks.AEItemKey;
+import com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalMaterialService.RequestTarget;
+import com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftLayout;
+import com.dishanhai.gt_shanhai.testutil.VanillaTestBootstrap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import static com.dishanhai.gt_shanhai.common.item.terminal.ShanhaiTerminalCraftingManager.remainingShortages;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShanhaiTerminalCraftingLifecycleTest {
@@ -58,6 +70,47 @@ class ShanhaiTerminalCraftingLifecycleTest {
         assertTrue(entries("ORDER_SESSIONS").isEmpty());
         assertTrue(entries("SUBMITTED_AMOUNTS").isEmpty());
         assertTrue(entries("BLOCKED_AMOUNTS").isEmpty());
+    }
+
+    @Test
+    void aBayOrderAtTheSameControllerCountsOnlyOutstandingNetworkDeliveries() throws Exception {
+        VanillaTestBootstrap.initialize();
+        var full = HelioliftLayout.expanded();
+        var target = GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO);
+        var plan = new ShanhaiStructurePlan(target, "gt_shanhai:heliolift_controller", false, 1, List.of());
+        var terminal = UUID.randomUUID();
+        var panel = AEItemKey.of(Items.IRON_BLOCK);
+        long missing = full.buildSize() - full.dockStart() - 1L; // airlock already installed
+        assertEquals(3882, missing);
+        var demand = List.of(new RequestTarget(panel, missing, "panel"));
+        entries("SUBMITTED_AMOUNTS").put(terminal, Map.of(target, Map.of(panel, 10_000L)));
+
+        assertEquals(demand, remainingShortages(terminal, plan, demand, keys -> {
+            assertEquals(Set.of(panel), keys);
+            return Map.of();
+        }));
+        assertTrue(remainingShortages(terminal, plan, demand, keys -> Map.of(panel, BigInteger.valueOf(missing))).isEmpty());
+        // Already delivered panels are deducted by the material service. Recheck at confirmation.
+        var afterDelivery = List.of(new RequestTarget(panel, missing - 100, "panel"));
+        assertEquals(List.of(new RequestTarget(panel, missing - 150, "panel")),
+                remainingShortages(terminal, plan, afterDelivery, keys -> Map.of(panel, BigInteger.valueOf(50))));
+        assertEquals(afterDelivery, remainingShortages(terminal, plan, afterDelivery, keys -> Map.of()));
+        assertTrue(remainingShortages(terminal, plan, demand, keys -> Map.of(panel, BigInteger.ONE.shiftLeft(64))).isEmpty());
+
+        var other = new ShanhaiStructurePlan(target, "gtceu:other", false, 1, List.of());
+        assertTrue(remainingShortages(terminal, other, demand, keys -> fail("ordinary terminal queried AE jobs")).isEmpty());
+    }
+
+    @Test
+    void helioliftOrderReceiptsUseTheConstructionSpecificInstructions() {
+        var success = ShanhaiTerminalCraftingManager.helioliftReceipt(9);
+        var message = assertInstanceOf(TranslatableContents.class, success.getContents());
+        assertEquals("gt_shanhai.heliolift.terminal.order_submitted", message.getKey());
+        assertArrayEquals(new Object[]{9}, message.getArgs());
+        var failure = ShanhaiTerminalCraftingManager.helioliftReceipt(0);
+        var refused = assertInstanceOf(TranslatableContents.class, failure.getContents());
+        assertEquals("gt_shanhai.heliolift.terminal.order_failed", refused.getKey());
+        assertEquals(0, refused.getArgs().length);
     }
 
     @SuppressWarnings("unchecked")
