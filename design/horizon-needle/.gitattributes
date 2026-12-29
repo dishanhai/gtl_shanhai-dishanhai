@@ -1,0 +1,10 @@
+*.html text eol=lf
+*.csv text eol=lf
+*.py text eol=lf
+*.cjs text eol=lf
+*.js text eol=lf
+*.glsl text eol=lf
+*.blend binary
+*.glb binary
+*.schem binary
+*.litematic binary

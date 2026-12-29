@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>视界探针 · 结构预览</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --gold:#ffca82; --faint:#a4b8c9; --edge:#34475a; --panel:#101d2b;
+    --pad:clamp(12px, 3vw, 44px);
+    font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;
+    color:#f1f6fc; font-variant-numeric:tabular-nums;
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none!important }
+  body {
+    margin:0; height:100vh; height:100dvh;
+    display:grid; grid-template-rows:auto auto minmax(174px,1fr) auto auto;
+    background:radial-gradient(ellipse at 42% 45%, #162b40, #091421 58%, #060c15);
+  }
+  header,nav,footer,.group,.dock,.slice,.status,.title,button,.dialog-top {
+    display:flex; align-items:center; gap:12px; min-width:0;
+  }
+  header,nav,footer,.status,.dialog-top { justify-content:space-between }
+  header,nav,footer,.status { padding-inline:var(--pad) }
+  header {
+    display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    padding-block:17px; border-bottom:1px solid #ffffff15;
+  }
+  .actions { justify-self:end }
+  #modes {
+    gap:2px; padding:3px; border:1px solid #405366;
+    background:#081320; border-radius:10px;
+  }
+  #modes button { flex:1 0 auto; min-width:95px; padding:7px 15px; font-weight:500; color:#c9d8e5 }
+  #modes button[aria-pressed=true] { color:#251907; background:var(--gold); border-color:#ffdaac; font-weight:600 }
+  #modes svg { stroke-width:1.75 }
+  .title { gap:14px }
+  h1,h2,p { margin:0 }
+  h1 { font-size:clamp(21px,2.15vw,30px); font-weight:600; letter-spacing:.08em }
+  .symbol { color:var(--gold); width:54px; height:42px }
+  .meta,.hint,.status,small { color:var(--faint); font-size:13px }
+  .meta { border-left:1px solid var(--edge); padding-left:16px; line-height:1.6 }
+  nav { padding-block:14px 4px }
+  .group { gap:3px }
+  button {
+    cursor:pointer; color:#d2dfeb; font:inherit; font-size:14px; white-space:nowrap;
+    border:1px solid transparent; border-radius:6px; padding:7px 13px;
+    background:none; justify-content:center; gap:7px;
+  }
+  button.outline,.dock { background:#101e2dda; border:1px solid var(--edge) }
+  button:hover { background:#25384b; color:white }
+  button:active { background:#3b5167; transform:translateY(1px) }
+  button[aria-pressed=true] { background:#463624; border-color:#ad8149; color:var(--gold); font-weight:600 }
+  button:disabled { opacity:.48; cursor:default }
+  :focus-visible { outline:2px solid #ffdaab; outline-offset:3px }
+  button svg { width:18px; height:18px; flex-shrink:0 }
+  svg { fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.6 }
+  .zoom { width:38px; height:38px; font-size:20px }
+  #magnification { min-width:5ch; text-align:center; font:14px Consolas,monospace }
+  main { position:relative; min-height:0 }
+  canvas {
+    width:100%; height:100%; display:block; outline-offset:-4px!important;
+    cursor:grab; touch-action:none; user-select:none;
+  }
+  canvas:active { cursor:grabbing }
+  #notice {
+    position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+    max-width:min(460px,90%); text-align:center; padding:12px 20px;
+    background:#0c1725ed; color:var(--gold); border-radius:6px; pointer-events:none;
+  }
+  .status { min-height:36px; gap:8px; flex-wrap:wrap; padding-block:4px }
+  #summary { color:#d7e3ed }
+  #fallback { color:var(--gold) }
+  #fallback:not([hidden]) ~ .hint { display:none }
+  #picked:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:2px 15px; color:#e2ebf4 }
+  #picked:not([hidden]) ~ .hint { display:none }
+  #picked b { color:var(--gold); font-weight:500 }
+  #picked span { white-space:nowrap }
+  #picked output { font-family:Consolas,monospace }
+  footer { gap:20px; padding-block:8px 24px }
+  .dock { gap:6px; border-radius:10px; padding:6px; box-shadow:0 5px 22px #0003 }
+  .caption { align-self:center; padding-inline:10px; white-space:nowrap; color:var(--faint); font-size:13px }
+  #steps,#effects { flex:1; align-items:stretch }
+  .compact { display:none }
+  #steps button,#effects button,#details button { flex:1; padding-inline:8px; line-height:1.25; min-height:39px }
+  #steps button { white-space:normal }
+  #steps b { font:14px Consolas,monospace; color:var(--faint) }
+  #steps [aria-pressed=true] b { color:inherit }
+  #effects button[aria-pressed=true] { background:#1e3343; color:#edf7ff; border-color:#47627a }
+  #effects [aria-pressed=true] svg { color:var(--gold) }
+  #effects button:enabled:hover { border-color:var(--gold) }
+  #effects button:disabled { background:none; transform:none }
+  #fx[aria-pressed=true] .off { display:none }
+  #motion[aria-pressed=true] .play,#motion[aria-pressed=false] .pause { display:none }
+  .slice,#details { flex:0 1 37%; min-width:290px }
+  .slice { gap:10px }
+  .slice label { white-space:nowrap; padding-left:10px; font:14px Consolas,monospace }
+  #level { display:inline-block; min-width:3ch; text-align:right; color:var(--gold) }
+  input { flex:1; width:100%; min-width:46px; height:30px; cursor:pointer; accent-color:var(--gold) }
+  #solo { min-height:39px; padding-inline:12px; border-color:var(--edge) }
+  dialog {
+    color:inherit; background:var(--panel); width:min(620px,94vw);
+    padding:0; border-radius:12px; border:1px solid #41596e; box-shadow:0 24px 92px #0009;
+    max-height:88vh; max-height:88dvh;
+  }
+  dialog::backdrop { background:#020911ad }
+  .dialog-top { padding:14px 18px; border-bottom:1px solid var(--edge); background:var(--panel); position:sticky; top:0 }
+  h2 { font-size:18px }
+  .sheet { padding:14px 18px 20px }
+  .sheet p { font-size:14px; line-height:1.8; overflow-wrap:anywhere }
+  table { border-collapse:collapse; width:100%; margin:14px 0; font-size:14px }
+  td,th { text-align:right; padding:9px 0 9px 8px; border-bottom:1px solid #ffffff1a }
+  th { color:var(--faint); font-weight:400; white-space:nowrap }
+  th:first-child,td:first-child { text-align:left; padding-left:0; width:64%; overflow-wrap:anywhere }
+  code { display:block; font:12px/1.5 Consolas,monospace; color:var(--faint) }
+  .swatch { display:inline-block; width:12px; height:12px; margin-right:7px; border:1px solid #fff4; border-radius:2px }
+  tfoot td { color:var(--gold); border:none; font-weight:600 }
+  @media (max-width:1060px) {
+    footer { gap:10px } .caption { display:none }
+    #steps,#effects,#details { gap:2px }
+    #steps button,#effects button,#details button { padding-inline:4px }
+    .title { gap:8px } .symbol { width:42px } .meta { padding-left:10px }
+    .hint { font-size:12px }
+  }
+  @media (max-width:895px) {
+    #modes button { padding-inline:11px }
+    .symbol { display:none }
+    .actions button { padding-inline:9px }
+    #steps .long { display:none } #steps .compact { display:inline }
+  }
+  @media (max-width:800px) {
+    header { padding-block:12px } nav { padding-block:8px 0 }
+    footer { flex-wrap:wrap; padding-block:6px 14px; gap:8px }
+    #steps,.slice,#effects,#details { flex:1 0 100%; min-width:0 }
+    #steps .long { display:inline } #steps .compact { display:none }
+    .dock { padding:4px }
+    .hint { display:none }
+    .meta { border:none; padding:0; font-size:12px }
+    .title { align-items:start; flex-direction:column; gap:0 }
+    .title h1 { line-height:1.3 }
+    .group button { padding-inline:9px }
+    #picked:not([hidden]) ~ #summary { display:none }
+  }
+  @media (max-width:680px) {
+    header { grid-template-columns:1fr auto auto; gap:6px }
+    #modes button { padding-inline:8px; min-width:0 }
+    .actions button { padding-inline:6px }
+    .actions svg { display:none }
+  }
+  @media (max-width:540px) {
+    header { grid-template-columns:1fr auto; padding-block:8px }
+    #modes { grid-area:2/1/3/-1 }
+    #modes button { padding-block:5px }
+    .meta { font-size:11px }
+    .meta br { display:none }
+    #size { margin-left:6px }
+  }
+  @media (max-width:500px) {
+    header,nav { gap:4px } .group { gap:1px }
+    button { font-size:13px; padding-inline:8px }
+    #steps button,#effects button { flex-direction:column; gap:3px; min-height:54px; overflow-wrap:anywhere }
+    .group button { padding-inline:6px }
+    .zoom { width:30px; height:34px }
+    #magnification { font-size:12px; min-width:4.5ch }
+    .sheet { padding:10px 12px } table { font-size:13px }
+    .meta { font-size:11px }
+    .status { font-size:12px }
+    #picked:not([hidden]) { column-gap:8px }
+  }
+  @media (max-width:390px) {
+    .group button { padding-inline:4px }
+    .zoom { width:30px }
+    #magnification { display:none }
+    #views { gap:0 }
+    .actions button { padding-inline:5px }
+    #steps button { padding-inline:1px }
+    #steps .long { display:none } #steps .compact { display:inline }
+  }
+  @media (max-height:530px) {
+    header,nav,footer { padding-block:4px }
+    .symbol { display:none } h1 { font-size:20px }
+    .dock { padding:2px }
+    .status { min-height:25px; font-size:12px }
+    .hint { display:none }
+    #steps button,#effects button,#details button,#solo { min-height:37px }
+    #modes button { padding-block:4px }
+  }
+  @media (max-height:530px) and (max-width:549px) {
+    body { grid-template-rows:auto auto minmax(115px,1fr) auto auto }
+    #steps button,#effects button { min-height:54px }
+  }
+  @media (max-width:549px) and (max-height:420px) {
+    body { grid-template-rows:auto auto minmax(86px,1fr) auto auto }
+    header,nav,footer { padding-block:2px }
+    footer { gap:4px }
+    .meta { display:none }
+    button { font-size:13px; padding-block:4px }
+    #steps button,#effects button,#details button,#solo {
+      min-height:34px; gap:3px; flex-direction:row; padding-inline:1px;
+    }
+    #effects svg { width:14px; height:14px }
+    #steps .long { display:none } #steps .compact { display:inline }
+  }
+  @media (min-width:450px) and (max-width:540px) and (max-height:420px) {
+    header { grid-template-columns:1fr auto auto }
+    #modes { grid-area:auto }
+  }
+  @media (min-width:550px) and (max-height:420px) {
+    :root { --pad:12px }
+    body { grid-template-rows:auto auto minmax(120px,1fr) auto auto }
+    header { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) }
+    .title { flex-direction:row; align-items:center; gap:14px }
+    .meta { display:none }
+    .meta br { display:none }
+    button { font-size:13px; padding:4px 7px; min-height:30px }
+    header,nav,footer { padding-block:3px }
+    .zoom { width:32px; height:30px }
+    .status { min-height:22px; padding-block:2px }
+    footer { flex-wrap:nowrap; gap:8px }
+    #modes { padding:2px }
+    #modes button { padding:2px 9px; min-height:26px }
+    #steps,#effects { flex:1 1 auto; gap:2px }
+    .slice,#details { flex:0 0 36%; min-width:198px; gap:5px }
+    .slice label { padding-left:4px }
+    #steps button,#effects button,#details button,#solo { gap:4px; padding-inline:4px; min-height:34px; white-space:nowrap }
+    #steps .long { display:none } #steps .compact { display:inline }
+    #picked:not([hidden]) ~ #summary { display:none }
+  }
+  @media (min-width:550px) and (max-width:624px) and (max-height:420px) {
+    #effects button { gap:3px; padding-inline:1px }
+    #effects svg { width:15px; height:15px }
+  }
+  @media (forced-colors:active) {
+    button[aria-pressed=true],#modes button[aria-pressed=true],#effects button[aria-pressed=true] {
+      border-color:Highlight; text-decoration:underline; font-weight:700;
+    }
+    #effects [aria-pressed=true] svg { color:inherit }
+    .swatch { forced-color-adjust:none }
+  }
+</style>
+<header>
+  <div class="title">
+    <svg class="symbol" viewBox="0 0 56 42" aria-hidden="true">
+      <circle cx="14" cy="25" r="8"/><path d="M7 15a12 12 0 0 1 17 17M5 33a12 12 0 0 0 14 3M14 25 53 7 25 24M12 10l16 6M2 31l4-2"/>
+    </svg>
+    <h1>视界探针</h1>
+    <p class="meta">结构预览<br><span id="size"></span></p>
+  </div>
+  <div class="group" id="modes" role="group" aria-label="预览模式">
+    <button id="blocks" title="按施工阶段逐层查看方块（B）" aria-keyshortcuts="B">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6.5 12 1.5l9.5 5v11l-9.5 5-9.5-5ZM2.5 6.5l9.5 5 9.5-5M12 11.5v11"/></svg>
+      方块
+    </button>
+    <button id="formed" title="查看整舰模型与光照（F）" aria-keyshortcuts="F">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 2.5C8 5 6 8.5 6 12s2 7 6 9.5m0-19c4 2.5 6 6 6 9.5s-2 7-6 9.5M3 12c5 4 13 4 18 0M5 6c4 3 10 3 14 0"/></svg>
+      Shader 实体
+    </button>
+  </div>
+  <div class="group actions">
+    <button id="reset" title="恢复初始视角、完整结构和全部高度">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>重置
+    </button>
+    <button id="materials" class="outline" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5-10-5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg>材料清单
+    </button>
+  </div>
+</header>
+<nav aria-label="视角与缩放">
+  <div class="group" id="views">
+    <button>斜俯</button><button>南侧</button><button>俯视</button><button>舰尾</button>
+    <button title="从北面查看主控，恢复全部高度">主控</button>
+    <button title="切回施工方块，剖开成型前的球舱查看主甲板">舱内</button>
+  </div>
+  <div class="group">
+    <button class="zoom" id="less" aria-label="缩小">−</button>
+    <span id="magnification"></span>
+    <button class="zoom" id="more" aria-label="放大">+</button>
+  </div>
+</nav>
+<main>
+  <canvas tabindex="0" aria-label="视界探针三维结构" aria-describedby="keys">
+    浏览器需要支持 WebGL 2 才能显示三维结构。
+  </canvas>
+  <p id="notice" role="status" hidden></p>
+  <span id="keys" hidden>方向键旋转，Shift 加方向键平移，加减键缩放，Home 恢复视角。B 查看方块，F 查看实体。在方块模式按回车查看中心格，Esc 清除选取。在实体模式按空格切换播放和暂停。</span>
+</main>
+<div class="status">
+  <div id="picked" role="status" hidden>
+    <b id="block"></b><span id="part"></span>
+    <span>局部 XYZ <output id="coords"></output></span>
+    <span>相对主控 <output id="delta"></output></span>
+  </div>
+  <span id="summary" role="status"></span>
+  <span id="fallback" role="alert" hidden></span>
+  <span class="hint"><span id="pick-help">点击查看方块　</span>拖动旋转　滚轮缩放　Shift + 拖动平移</span>
+</div>
+<footer>
+  <div class="dock" id="steps" role="group" aria-label="累计施工阶段">
+    <span class="caption">施工阶段</span>
+  </div>
+  <div class="dock slice">
+    <label for="cut"><span id="axis">Y ≤</span> <span id="level"></span></label>
+    <input id="cut" type="range" min="0" step="1" aria-label="剖切高度，按最低角的局部坐标计算">
+    <button id="solo" aria-pressed="false">仅本层</button>
+  </div>
+  <div class="dock" id="effects" role="group" aria-label="实体光照与动态" hidden>
+    <span class="caption">场景设置</span>
+    <button id="fx">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 13h5l3-9 4 16 3-9h5"/><path class="off" d="M3 3l18 18"/>
+      </svg>特效
+    </button>
+    <button id="lights" title="切换舰体灯光和特效，关闭时暂停播放">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6m-5 3h4M9 15c0-2-3-3-3-7a6 6 0 0 1 12 0c0 4-3 5-3 7zM2 8h1m18 0h1M3 14l1-1m16 0 1 1"/></svg>灯光
+    </button>
+    <button id="sky" title="切换星空背景">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 4 2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM18 2v6m-3-3h6m-2 12v4m-2-2h4"/></svg>星空
+    </button>
+    <button id="lens" aria-label="引力透镜" title="切换黑洞对背景星光的偏折">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M2 10c2-6 7-9 12-8m8 12c-2 6-7 9-12 8M19 4l2 2M5 20l-2-2"/></svg>透镜
+    </button>
+    <button id="lowLight" title="将环境光降至正常的 18%">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A10 10 0 0 1 10 2.7 9.5 9.5 0 1 0 21 14.5Z"/></svg>低光
+    </button>
+    <button id="motion" aria-label="动态效果">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M6 3.5v17L20 12Z"/><path class="pause" d="M8 4v16m8-16v16" stroke-width="3.5"/></svg>
+      <span id="motion-label"></span>
+    </button>
+  </div>
+  <div class="dock" id="details" role="group" aria-label="近景机位" hidden>
+    <span class="caption">近景</span>
+    <button id="sphere" title="查看无吸积盘的黑洞和抱臂">黑洞</button>
+    <button id="wing" title="查看弧翼表面">翼面</button>
+    <button id="needle" title="查看针艏">针艏</button>
+  </div>
+</footer>
+<dialog aria-labelledby="materials-title">
+  <div class="dialog-top">
+    <h2 id="materials-title">材料清单</h2>
+    <button id="close" class="outline" autofocus>关闭</button>
+  </div>
+  <div class="sheet">
+    <p id="scope"></p>
+    <p id="origin"></p>
+    <table>
+      <thead><tr><th>方块</th><th id="shown-head">当前显示</th><th id="total-head">阶段累计</th></tr></thead>
+      <tbody></tbody>
+      <tfoot></tfoot>
+    </table>
+    <small>数量按蓝图中的方块格统计，含占位。颜色仅供区分材料。</small>
+  </div>
+</dialog>
+<script>
+"use strict";
+/*__FORMED_RENDERER__*/
+const blueprint = __BLUEPRINT__;
+const {size:[W,H,D], controller, palette, stages, runs} = blueprint;
+const $ = selector => document.querySelector(selector);
+const canvas = $("canvas"), slider = $("#cut"), notice = $("#notice"), dialog = $("dialog");
+const fmt = n => n.toLocaleString("zh-CN");
+const clamp = (n,a,b) => Math.min(b,Math.max(a,n));
+const byY = Array.from({length:H}, () => []);
+const fullCounts = new Uint32Array(palette.length);
+for (const run of runs) {
+  byY[run[1]].push(run);
+  fullCounts[run[4]]+=run[3];
+}
+
+// Cache two endpoints per occupied row. Their projections bound the full ship at any angle.
+const hull = [];
+for (let y=0; y<H; y++) {
+  const left = new Int32Array(D).fill(W), right = new Int32Array(D);
+  for (const [x,,z,n] of byY[y]) {
+    left[z] = Math.min(left[z],x);
+    right[z] = Math.max(right[z],x+n);
+  }
+  for (let z=0; z<D; z++) if (right[z]) hull.push(left[z],right[z],y+.5,z+.5);
+}
+
+// A one-cell halo eliminates wrap-around in the neighbor and corner samples.
+const row = W+2, plane = row*(D+2);
+const index = (x,y,z) => x+1 + row*(z+1) + plane*(y+1);
+const grid = new Uint8Array(plane*(H+2));
+const axes = [1, plane, row];
+const faces = new Uint16Array(6 * 4 * runs.reduce((s,r) => s+r[3],0));
+const ranges = Array.from({length:3}, () => new Uint32Array(H+1));
+const counts = Array.from({length:H+1}, () => new Uint32Array(palette.length));
+
+// Four two-bit corner occlusion samples. The two local axes match the vertex shader.
+function shade(i,u,v) {
+  let packed=0;
+  for (let corner=0; corner<4; corner++) {
+    const du = (corner&1) ? u : -u, dv = (corner&2) ? v : -v;
+    const a = +!!grid[i+du], b = +!!grid[i+dv];
+    const value = a && b ? 3 : a+b+(grid[i+du+dv] ? 1 : 0);
+    packed |= value << (2*corner);
+  }
+  return packed;
+}
+
+// One eight-byte instance per exposed face. Buried horizontal faces stay in two separate
+// ranges, so moving the cutting plane needs at most three draws and no buffer rebuild.
+function buildStage(stage) {
+  grid.fill(0);
+  for (let y=0; y<H; y++) {
+    counts[y+1].set(counts[y]);
+    for (const [x,,z,n,id,part] of byY[y]) if (part<=stage) {
+      const i=index(x,y,z);
+      grid.fill(id,i,i+n);
+      counts[y+1][id]+=n;
+    }
+  }
+  let end=0;
+  function face(x,y,z,id,side,ao) {
+    faces[end++] = x;
+    faces[end++] = y;
+    faces[end++] = z;
+    faces[end++] = (ao<<8) | (id<<3) | side;
+  }
+  for (let group=0; group<3; group++) {
+    const offsets = ranges[group];
+    for (let y=0; y<H; y++) {
+      offsets[y] = end/4;
+      for (const [x0,,z,n,id,part] of byY[y]) if (part<=stage) {
+        for (let x=x0, i=index(x0,y,z); x<x0+n; x++,i++) {
+          if (group) {
+            if (grid[i+(group===1 ? plane : -plane)]) face(x,y,z,id,group===1 ? 3 : 2,0);
+            continue;
+          }
+          for (let side=0; side<6; side++) {
+            const axis = side>>1;
+            const adj = i + (side&1 ? axes[axis] : -axes[axis]);
+            if (!grid[adj]) face(x,y,z,id,side,shade(adj,axes[(axis+1)%3],axes[(axis+2)%3]));
+          }
+        }
+      }
+    }
+    offsets[H]=end/4;
+  }
+  return faces.subarray(0,end);
+}
+const vertexShader = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location=0) in vec2 cornerUV;
+layout(location=1) in uvec4 instance;
+uniform vec3 rightAxis, upAxis, eye, colors[32];
+uniform vec2 center, scale;
+uniform float depth, top;
+uniform bool singleLayer;
+uniform ivec3 pickedCell;
+out vec3 tint;
+out vec2 uv;
+out float occlusion;
+void main() {
+  int side = int(instance.w) & 7;
+  int axis = side >> 1;
+  int id = (int(instance.w) >> 3) & 31;
+  vec3 n = vec3(0.);
+  n[axis] = (side & 1) != 0 ? 1. : -1.;
+  uv = cornerUV;
+  vec3 p = vec3(instance.xyz) + .5 + .5*n;
+  p[(axis+1)%3] += uv.x - .5;
+  p[(axis+2)%3] += uv.y - .5;
+  vec2 projected = vec2(dot(p,rightAxis),dot(p,upAxis));
+  gl_Position = vec4((projected-center)*scale,-dot(p,eye)/depth,1.);
+  if (dot(n,eye) <= 0.) gl_Position = vec4(2.,2.,2.,1.);
+  float key = max(0.,dot(n,normalize(vec3(-.52,.88,-.61))));
+  float rim = pow(1.-abs(dot(n,eye)),3.);
+  vec3 material = colors[id];
+  float variation = fract(dot(vec3(instance.xyz),vec3(.107,.741,.317)));
+  tint = material*(.59 + .54*key + .055*variation + .1*n.y);
+  tint += vec3(.032,.052,.080)*(.27+rim);
+  float corner = float((int(instance.w) >> (8+2*gl_VertexID)) & 3);
+  occlusion = singleLayer || float(instance.y)==top ? 1. : 1.-.103*corner;
+  if (all(equal(ivec3(instance.xyz),pickedCell))) {
+    tint = vec3(1.,.72,.24)*(.84+.26*key);
+    occlusion = 1.;
+  }
+}`;
+const fragmentShader = `#version 300 es
+precision highp float;
+in vec3 tint;
+in vec2 uv;
+in float occlusion;
+out vec4 color;
+void main() {
+  vec2 d = min(uv,1.-uv);
+  vec2 px = max(fwidth(uv),vec2(.0001));
+  float grid = 1.-smoothstep(0.,.90,min(d.x/px.x,d.y/px.y));
+  float visible = 1.-smoothstep(.095,.32,max(px.x,px.y));
+  color = vec4(tint*occlusion*(1.-.24*grid*visible),1.);
+}`;
+
+const gl = canvas.getContext("webgl2",{antialias:true,alpha:true});
+let program, buffer, uniform;
+function initGL() {
+  program=gl.createProgram();
+  for (const [type,source] of [[gl.VERTEX_SHADER,vertexShader],[gl.FRAGMENT_SHADER,fragmentShader]]) {
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  uniform = Object.fromEntries(["rightAxis","upAxis","eye","center","scale","depth","top","singleLayer","pickedCell"]
+    .map(name => [name,gl.getUniformLocation(program,name)]));
+  gl.uniform1f(uniform.depth,Math.hypot(W,H,D)+1);
+  const colors=palette.flatMap(m => [1,3,5].map(i => parseInt(m.color.slice(i,i+2),16)/255));
+  gl.uniform3fv(gl.getUniformLocation(program,"colors[0]"),new Float32Array(colors));
+  gl.enable(gl.DEPTH_TEST);
+  // Keep an active, non-instanced attribute for WebGL implementations that require it.
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array([0,0, 1,0, 0,1, 1,1]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0,2,gl.UNSIGNED_BYTE,false,2,0);
+  buffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribDivisor(1,1);
+}
+
+const presets=[[.68,.43],[0,0],[0,Math.PI/2],[Math.PI/2,0],[Math.PI,.22],[.24,1.30],
+  [1.23,.37],[.29,.32],[-.63,.39]];
+const sphere=[controller[0],controller[1],controller[2]+36];
+// Focal cells and minimum framing spans in block units, independent of viewport and DPI.
+const details=[
+  [controller,29,14],
+  [sphere,72,67],
+  [sphere,114,94],
+  [[sphere[0]+21,sphere[1]-32,sphere[2]+26],95,62],
+  [[W-65,sphere[1],sphere[2]],128,47]
+];
+const maxZoom=32;
+let yaw, pitch, zoom, panX, panY, focalPoint, stage=stages.length, single=false, picked=null;
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+const defaults={time:0,lights:true,fx:true,sky:true,lens:true,exposure:1};
+const settings={...defaults};
+let isFormed=location.hash!=="#blocks", playing=!reducedMotion.matches;
+// A single wave on formation runs independently of the steady eight-second cycle.
+let ignition=1;
+let renderer=null, available=false, failure="", frame=null, lastTime=null;
+function stopFrames() {
+  if (frame!==null) cancelAnimationFrame(frame);
+  frame=null;
+  lastTime=null;
+}
+function scheduleDraw() {
+  if (!available || frame!==null || document.hidden || dialog.open) return;
+  frame=requestAnimationFrame(render);
+}
+document.addEventListener("visibilitychange",() => document.hidden ? stopFrames() : scheduleDraw());
+dialog.addEventListener("close",scheduleDraw);
+
+// A right-handed frame: at zero azimuth the viewer is south (+Z), east (+X) to the right.
+function projection(width,height) {
+  const c=Math.cos(yaw), s=Math.sin(yaw), a=Math.sin(pitch), b=Math.cos(pitch);
+  const right=[c,0,s], up=[s*a,b,-c*a], eye=[-s*b,a,c*b];
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for (let k=0; k<hull.length; k+=4) {
+    const l=hull[k],r=hull[k+1],y=hull[k+2],z=hull[k+3];
+    const ax=c*l+s*z, bx=c*r+s*z;
+    const ay=s*a*l+b*y-c*a*z, by=s*a*r+b*y-c*a*z;
+    x0=Math.min(x0,ax,bx); x1=Math.max(x1,ax,bx);
+    y0=Math.min(y0,ay,by); y1=Math.max(y1,ay,by);
+  }
+  const w=x1-x0+Math.abs(s), h=y1-y0+Math.abs(b)+Math.abs(c*a);
+  const pixels=.91*zoom*Math.min(width/w,height/h);
+  const target=focalPoint ? [right,up].map(axis => axis.reduce((sum,v,i) => sum+v*(focalPoint[i]+.5),0))
+                     : [(x0+x1)/2,(y0+y1)/2];
+  const center=[target[0]-panX*width/pixels,target[1]+panY*height/pixels];
+  return {right,up,eye,center,pixels};
+}
+function render(now) {
+  frame=null;
+  if (!available || document.hidden || dialog.open) return;
+  const ratio=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.round(canvas.clientWidth*ratio), h=Math.round(canvas.clientHeight*ratio);
+  if (!w || !h) return;
+  if (canvas.width!==w || canvas.height!==h) {
+    canvas.width=w; canvas.height=h;
+  }
+  gl.viewport(0,0,w,h);
+  const camera={...projection(w,h),w,h};
+  if (isFormed) {
+    try {
+      const first=!renderer;
+      if (first) renderer=createFormedRenderer(gl);
+      const active=playing && settings.lights;
+      if (active && lastTime!==null) {
+        const elapsed=Math.max(0,now-lastTime)/1000;
+        settings.time=(settings.time+elapsed)%8;
+        ignition=Math.min(1,ignition+elapsed/1.8);
+      }
+      lastTime=active ? now : null;
+      renderer.draw(camera,settings,ignition);
+      if (first && gl.getError()!==gl.NO_ERROR) throw Error("Shader renderer initialization failed");
+      if (active) scheduleDraw();
+      return;
+    } catch (error) {
+      if (gl.isContextLost()) return;
+      console.warn("Shader 实体绘制失败",error);
+      try { renderer?.dispose() } catch (cleanupError) { console.warn(cleanupError) }
+      renderer=null;
+      setMode(false);
+      $("#fallback").textContent="实体渲染失败，已切回方块。可选择 Shader 实体重试。";
+      $("#fallback").hidden=false;
+    }
+  }
+  drawBlocks(camera);
+}
+function drawBlocks({right,up,eye,center,pixels,w,h}) {
+  const cut=Number(slider.value), low=single ? cut : 0;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.useProgram(program);
+  gl.bindVertexArray(null);
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.viewport(0,0,w,h);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.CULL_FACE);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  gl.depthFunc(gl.LESS);
+  gl.colorMask(true,true,true,true);
+  gl.clearColor(0,0,0,0);
+  gl.clearDepth(1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniform3fv(uniform.rightAxis,right);
+  gl.uniform3fv(uniform.upAxis,up);
+  gl.uniform3fv(uniform.eye,eye);
+  gl.uniform2fv(uniform.center,center);
+  gl.uniform2f(uniform.scale,2*pixels/w,2*pixels/h);
+  gl.uniform1f(uniform.top,cut===H-1 ? -1 : cut);
+  gl.uniform1i(uniform.singleLayer,+single);
+  gl.uniform3iv(uniform.pickedCell,picked ?? [-1,-1,-1]);
+  function draw(offsets,start,end) {
+    const n=offsets[end]-offsets[start];
+    if (!n) return;
+    gl.vertexAttribIPointer(1,4,gl.UNSIGNED_SHORT,8,offsets[start]*8);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);
+  }
+  draw(ranges[0],low,cut+1);
+  draw(ranges[1],cut,cut+1);
+  if (single) draw(ranges[2],cut,cut+1);
+}
+
+// Invert the orthographic projection, then follow the ray only inside the visible Y interval.
+function pickCell(u,v) {
+  if (isFormed || !available || u<0 || v<0 || u>=1 || v>=1) return null;
+  const w=canvas.width, h=canvas.height;
+  const {right,up,eye,center,pixels}=projection(w,h);
+  const projX=center[0]+(u-.5)*w/pixels, projY=center[1]+(.5-v)*h/pixels;
+  const origin=right.map((r,i) => r*projX+up[i]*projY);
+  const dir=eye.map(n => Math.abs(n)<1e-12 ? 0 : -n);
+  const cut=Number(slider.value), low=[0,single ? cut : 0,0], high=[W,cut+1,D];
+  let entry=-Infinity, exit=Infinity;
+  for (let i=0; i<3; i++) {
+    if (dir[i]===0) {
+      if (origin[i]<low[i] || origin[i]>=high[i]) return null;
+    } else {
+      const a=(low[i]-origin[i])/dir[i], b=(high[i]-origin[i])/dir[i];
+      entry=Math.max(entry,Math.min(a,b));
+      exit=Math.min(exit,Math.max(a,b));
+    }
+  }
+  const eps=1e-8;
+  if (entry+eps>=exit) return null;
+  const cell=origin.map((o,i) => Math.floor(o+(entry+eps)*dir[i]));
+  const next=cell.map((n,i) => dir[i] ? (n+(dir[i]>0 ? 1 : 0)-origin[i])/dir[i] : Infinity);
+  const stride=dir.map(d => 1/Math.abs(d));
+  while (true) {
+    if (grid[index(...cell)]) return cell;
+    const t=Math.min(...next);
+    if (t+eps>=exit) return null;
+    // Cross tied boundaries together so touching a corner never selects an adjacent voxel.
+    for (let i=0; i<3; i++) if (next[i]<=t+eps) {
+      cell[i]+=Math.sign(dir[i]);
+      next[i]+=stride[i];
+    }
+  }
+}
+function selectCell(cell) {
+  if (!cell && !picked) return;
+  picked=cell;
+  $("#picked").hidden=!cell;
+  if (cell) {
+    const [x,y,z]=cell;
+    const run=byY[y].find(([a,,b,n]) => z===b && x>=a && x<a+n);
+    const part=run[5];
+    $("#block").textContent=palette[run[4]].name;
+    $("#part").textContent="第 "+part+" 段 · "+stages[part-1];
+    $("#coords").textContent=cell.join(", ");
+    $("#delta").textContent=cell.map((n,i) => n-controller[i]).join(", ");
+  }
+  scheduleDraw();
+}
+
+const stepButtons = stages.map((name,i) => {
+  const button=document.createElement("button");
+  const number=document.createElement("b");
+  number.textContent=String(i+1).padStart(2,"0");
+  const label=document.createElement("span"), short=document.createElement("span");
+  label.className="long"; label.textContent=name;
+  short.className="compact"; short.textContent=name.split("与")[0];
+  button.append(number,label,short);
+  button.title="第 "+(i+1)+" 段 · "+name+"（含此前各段）";
+  button.setAttribute("aria-label",button.title);
+  button.onclick=() => showStage(i+1);
+  $("#steps").append(button);
+  return button;
+});
+const viewButtons=[...document.querySelectorAll("#views button,#details button")];
+function pressed(button,on) { button.setAttribute("aria-pressed",String(on)) }
+function showStage(n) {
+  stage=n;
+  stepButtons.forEach((b,i) => pressed(b,i===n-1));
+  const data=buildStage(n);
+  if (available) {
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+  }
+  updateCut();
+}
+
+function visibleCounts() {
+  const y=Number(slider.value);
+  return counts[y+1].map((n,i) => n-(single ? counts[y][i] : 0));
+}
+const total = list => list.reduce((a,b) => a+b,0);
+function layerText() {
+  return single ? "Y = "+slider.value : "Y ≤ "+slider.value;
+}
+function updateCut() {
+  selectCell(null);
+  const shown=total(visibleCounts()), accumulated=total(counts[H]);
+  $("#level").textContent=slider.value;
+  $("#axis").textContent=single ? "Y =" : "Y ≤";
+  pressed($("#solo"),single);
+  $("#summary").textContent=isFormed ? "蓝图 "+fmt(total(fullCounts))+" 格　无吸积盘黑洞" :
+    "第 "+stage+" 段累计 "+fmt(accumulated)+" 格"+
+    (single || Number(slider.value)!==H-1 ? "　显示 "+fmt(shown)+" 格" : "");
+  notice.textContent=failure || (isFormed || shown ? "" : "此范围没有方块。请调整高度或施工阶段。");
+  notice.hidden=!notice.textContent;
+  scheduleDraw();
+}
+
+function showMaterials() {
+  const shown=visibleCounts(), accumulated=isFormed ? fullCounts : counts[H];
+  $("#shown-head").hidden=isFormed;
+  $("#total-head").textContent=isFormed ? "全舰用量" : "阶段累计";
+  $("#scope").textContent=isFormed ? "整舰蓝图 · 全部四段" :
+    "累计至第 "+stage+" 段 · "+stages[stage-1]+"　"+layerText();
+  $("#origin").textContent="局部坐标从最小角起算，主控位于 ("+controller.join(", ")+")，舰首朝东 (+X)。";
+  const table=$("tbody");
+  table.replaceChildren();
+  for (let id=1; id<palette.length; id++) {
+    if (!accumulated[id]) continue;
+    const m=palette[id], tr=table.insertRow(), mark=document.createElement("span");
+    mark.className="swatch"; mark.style.backgroundColor=m.color;
+    const code=document.createElement("code");
+    code.textContent=m.id;
+    tr.insertCell().append(mark,m.name,code);
+    if (!isFormed) tr.insertCell().textContent=fmt(shown[id]);
+    tr.insertCell().textContent=fmt(accumulated[id]);
+  }
+  const foot=$("tfoot");
+  foot.replaceChildren();
+  const tr=foot.insertRow();
+  tr.insertCell().textContent="合计";
+  if (!isFormed) tr.insertCell().textContent=fmt(total(shown));
+  tr.insertCell().textContent=fmt(total(accumulated));
+  dialog.showModal();
+  stopFrames();
+}
+$("#materials").onclick=showMaterials;
+$("#close").onclick=() => dialog.close();
+slider.max=H-1;
+slider.value=H-1;
+slider.oninput=updateCut;
+$("#solo").onclick=() => { single=!single; updateCut() };
+$("#size").textContent=[W,H,D].join(" × ")+" 格";
+
+function refreshEffects() {
+  $("#fx").disabled=!settings.lights;
+  $("#fx").title=settings.lights ? "切换抱臂光流、翼面脉冲和针尖闪光" : "打开灯光后可切换特效";
+  pressed($("#fx"),settings.lights && settings.fx);
+  pressed($("#lights"),settings.lights);
+  pressed($("#sky"),settings.sky);
+  $("#lens").disabled=!settings.sky;
+  $("#lens").title=settings.sky ? "切换黑洞对背景星光的偏折" : "打开星空后可切换引力透镜";
+  pressed($("#lens"),settings.sky && settings.lens);
+  pressed($("#lowLight"),settings.exposure<1);
+  $("#motion").disabled=!settings.lights;
+  pressed($("#motion"),playing && settings.lights);
+  $("#motion-label").textContent=playing && settings.lights ? "暂停" : "播放";
+  $("#motion").title=!settings.lights ? "打开灯光后可播放光脉冲" : playing ? "暂停光脉冲" : "播放光脉冲";
+  scheduleDraw();
+}
+function toggleMotion() {
+  playing=!playing;
+  lastTime=null;
+  refreshEffects();
+}
+$("#fx").onclick=() => { settings.fx=!settings.fx; ignition=1; refreshEffects() };
+$("#lights").onclick=() => { settings.lights=!settings.lights; lastTime=null; refreshEffects() };
+$("#sky").onclick=() => { settings.sky=!settings.sky; refreshEffects() };
+$("#lens").onclick=() => { settings.lens=!settings.lens; refreshEffects() };
+$("#lowLight").onclick=() => { settings.exposure=settings.exposure===1 ? .18 : 1; refreshEffects() };
+$("#motion").onclick=toggleMotion;
+reducedMotion.addEventListener("change",event => {
+  if (event.matches && playing) toggleMotion();
+});
+
+function setMode(formed) {
+  stopFrames();
+  if (formed!==isFormed) {
+    ignition=formed && playing && settings.lights && settings.fx && !reducedMotion.matches ? 0 : 1;
+  }
+  isFormed=formed;
+  pressed($("#formed"),formed);
+  pressed($("#blocks"),!formed);
+  $("#effects").hidden=$("#details").hidden=!formed;
+  $("#steps").hidden=$(".slice").hidden=$("#pick-help").hidden=formed;
+  $("#fallback").hidden=true;
+  $("#reset").title=formed ? "恢复初始视角和场景设置" : "恢复初始视角、完整结构和全部高度";
+  canvas.setAttribute("aria-label",formed ? "视界探针 Shader 实体" : "视界探针方块结构");
+  if (document.activeElement?.closest("[hidden]")) $(formed ? "#formed" : "#blocks").focus();
+  pressed(viewButtons[5], !formed && pitch===presets[5][1] && yaw===presets[5][0]);
+  refreshEffects();
+  updateCut();
+}
+$("#blocks").onclick=() => setMode(false);
+$("#formed").onclick=() => setMode(true);
+window.addEventListener("hashchange",() => setMode(location.hash!=="#blocks"));
+
+function cameraChanged(selected=-1) {
+  viewButtons.forEach((b,i) => pressed(b,i===selected && !(i===5 && isFormed)));
+  $("#magnification").textContent=Math.round(zoom*100)+"%";
+  $("#more").disabled=zoom>=maxZoom;
+  $("#less").disabled=zoom<=.4;
+  scheduleDraw();
+}
+function setView(i) {
+  selectCell(null);
+  const cabin=i===5;
+  if (cabin && isFormed) setMode(false);
+  [yaw,pitch]=presets[i];
+  zoom=1; panX=panY=0;
+  focalPoint=null;
+  if (details[i-4]) {
+    const [target,width,height]=details[i-4];
+    focalPoint=target;
+    const w=canvas.clientWidth||1, h=canvas.clientHeight||1;
+    const span=Math.min(w/width,h/height);
+    zoom=clamp(span/projection(w,h).pixels,1,maxZoom);
+  }
+  if (!isFormed && (cabin || i===4)) {
+    single=false;
+    slider.value=cabin ? Math.min(H-1,controller[1]+2) : H-1;
+    if (cabin && stage<2) showStage(2);
+    else updateCut();
+  }
+  cameraChanged(i);
+}
+viewButtons.forEach((b,i) => b.onclick=() => setView(i));
+$("#reset").onclick=() => {
+  setView(0);
+  if (isFormed) {
+    Object.assign(settings,defaults);
+    ignition=1;
+    lastTime=null;
+    refreshEffects();
+    return;
+  }
+  single=false;
+  slider.value=H-1;
+  showStage(stages.length);
+};
+function rotate(dx,dy) {
+  yaw+=dx;
+  pitch=clamp(pitch+dy,-Math.PI/2,Math.PI/2);
+  cameraChanged();
+}
+function magnify(factor,x=0,y=0) {
+  const next=clamp(zoom*factor,.4,maxZoom);
+  panX=x+(panX-x)*next/zoom;
+  panY=y+(panY-y)*next/zoom;
+  zoom=next;
+  cameraChanged(presets.findIndex(([u,v]) => u===yaw && v===pitch));
+}
+$("#more").onclick=() => magnify(1.25);
+$("#less").onclick=() => magnify(.8);
+canvas.addEventListener("wheel",e => {
+  if (e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  const box=canvas.getBoundingClientRect();
+  const dy=e.deltaY*(e.deltaMode===1 ? 16 : e.deltaMode===2 ? box.height : 1);
+  magnify(Math.exp(-clamp(dy,-300,300)*.0018),
+    (e.clientX-box.left)/box.width-.5,(e.clientY-box.top)/box.height-.5);
+},{passive:false});
+let drag;
+canvas.onpointerdown=e => {
+  if (drag || e.button>1) return;
+  canvas.focus({preventScroll:true});
+  canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,move:e.shiftKey||e.button===1,
+    threshold:e.pointerType==="touch" ? 7 : 4,moved:false,yaw,pitch,panX,panY};
+};
+canvas.onpointermove=e => {
+  if (!drag || drag.id!==e.pointerId) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if (!drag.moved && Math.hypot(dx,dy)<drag.threshold) return;
+  drag.moved=true;
+  drag.x=e.clientX; drag.y=e.clientY;
+  if (drag.move) {
+    panX+=dx/canvas.clientWidth; panY+=dy/canvas.clientHeight;
+    scheduleDraw();
+  } else if (dx || dy) rotate(dx*.009,dy*.009);
+};
+function finishDrag(cancel) {
+  if (!drag) return;
+  const old=drag;
+  drag=null;
+  if (canvas.hasPointerCapture(old.id)) canvas.releasePointerCapture(old.id);
+  if (cancel) {
+    ({yaw,pitch,panX,panY}=old);
+    cameraChanged(presets.findIndex(([u,v]) => u===yaw && v===pitch));
+  }
+}
+canvas.onpointerup=e => {
+  if (!drag || drag.id!==e.pointerId) return;
+  if (!isFormed && !drag.moved && !drag.move && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<drag.threshold) {
+    const box=canvas.getBoundingClientRect();
+    selectCell(pickCell((e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height));
+  }
+  finishDrag(false);
+};
+canvas.onlostpointercapture=e => { if (drag?.id===e.pointerId) finishDrag(false) };
+canvas.onpointercancel=e => { if (drag?.id===e.pointerId) finishDrag(true) };
+canvas.onkeydown=e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const dx=+(e.key==="ArrowRight")-+(e.key==="ArrowLeft");
+  const dy=+(e.key==="ArrowDown")-+(e.key==="ArrowUp");
+  if (dx || dy) {
+    if (e.shiftKey) { panX+=.05*dx; panY+=.05*dy; scheduleDraw() }
+    else rotate(.12*dx,.12*dy);
+  } else if (e.key==="Home") setView(0);
+  else if (!isFormed && e.key==="Enter") selectCell(pickCell(.5,.5));
+  else if (isFormed && e.key===" ") { if (!e.repeat && settings.lights) toggleMotion() }
+  else if (e.key==="Escape") { finishDrag(true); selectCell(null) }
+  else if (e.key==="+" || e.key==="=") magnify(1.25);
+  else if (e.key==="-") magnify(.8);
+  else return;
+  e.preventDefault();
+};
+document.addEventListener("keydown",e => {
+  if (dialog.open || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  if (e.key==="Escape") selectCell(null);
+  if (!e.repeat && (e.key==="b" || e.key==="f")) setMode(e.key==="f");
+});
+
+function start() {
+  try {
+    if (!gl) throw Error("WebGL 2");
+    initGL();
+    available=true; failure="";
+  } catch (err) {
+    console.error(err);
+    failure="无法启动三维预览。请使用支持 WebGL 2 的浏览器。仍可查看材料清单。";
+    available=false;
+    isFormed=false;
+  }
+  $("#formed").disabled=!available;
+  setMode(isFormed);
+  showStage(stage);
+}
+canvas.addEventListener("webglcontextlost",e => {
+  e.preventDefault();
+  stopFrames();
+  renderer=null;
+  available=false;
+  failure="三维预览暂时中断，恢复后会重新绘制。";
+  updateCut();
+});
+canvas.addEventListener("webglcontextrestored",start);
+window.addEventListener("pagehide",event => {
+  stopFrames();
+  if (!event.persisted) {
+    renderer?.dispose();
+    renderer=null;
+  }
+});
+window.addEventListener("pageshow",scheduleDraw);
+new ResizeObserver(scheduleDraw).observe(canvas);
+setView(0);
+start();
+</script>
+</html>

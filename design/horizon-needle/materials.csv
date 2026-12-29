@@ -1,0 +1,17 @@
+﻿方块,完整 ID,中轴与码头,球舱与抱臂,弧翼,针艏,总计
+主控占位,minecraft:diamond_block,1,0,0,0,1
+接口占位,minecraft:diamond_ore,2,0,0,0,2
+黑色粗纹金属板方块,gtceu:black_large_metal_sheet,0,10803,0,0,10803
+聚四氟乙烯化学惰性机械方块,gtceu:inert_machine_casing,1416,4494,5444,2468,13822
+防水机械方块,gtceu:watertight_casing,2017,6301,8648,2532,19498
+强化钨钢机械方块,gtceu:robust_machine_casing,3715,1464,524,428,6131
+洁净不锈钢机械方块,gtceu:clean_machine_casing,118,519,2760,0,3397
+塑料混凝土,gtceu:plascrete,0,0,8376,2068,10444
+白色粗纹金属板方块,gtceu:white_large_metal_sheet,0,3663,7212,3043,13918
+橙色金属板方块,gtceu:orange_metal_sheet,543,4929,3264,3068,11804
+青铜管道方块,gtceu:bronze_pipe_casing,1084,2701,2560,144,6489
+工业蒸汽机械方块,gtceu:industrial_steam_casing,918,2941,3460,1524,8843
+不锈钢蒸发机械方块,gtceu:stainless_evaporation_casing,102,1616,2056,276,4050
+白色无框灯,"gtceu:white_borderless_lamp[bloom=false,inverted=true,lit=true,powered=false]",22,267,0,0,289
+橙色无框灯,"gtceu:orange_borderless_lamp[bloom=false,inverted=true,lit=true,powered=false]",5,771,0,444,1220
+合计,,9943,40469,44304,15995,110711
