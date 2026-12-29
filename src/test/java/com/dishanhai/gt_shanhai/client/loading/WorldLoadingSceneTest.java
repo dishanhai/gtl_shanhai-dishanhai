@@ -71,7 +71,7 @@ class WorldLoadingSceneTest {
             if (call == 0) { assertEquals(BACKDROPS.length, bound); return slot; }
             boolean multiple = BACKDROPS[slot] >= WorldLoadingScene.UNIVERSE;
             if (multiple && call == 1) { assertEquals(count, bound); return variant; }
-            if (call == (multiple ? 2 : 1)) { assertEquals(3, bound); return model; }
+            if (call == (multiple ? 2 : 1)) { assertEquals(6, bound); return model; }
             assertEquals(65536, bound);
             return 42219;
         }

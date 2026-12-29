@@ -5,7 +5,7 @@ import java.util.random.RandomGenerator;
 
 /** 在进入世界时抽取一次。换屏、资源重载和淡出均沿用同一片星空。 */
 record WorldLoadingScene(Model model, int backdrop, int sky, int seed) {
-    enum Model { HARVESTER, MILLENNIUM, ASTERIA }
+    enum Model { HARVESTER, MILLENNIUM, ASTERIA, STARFALL_SPEAR, HELIOLIFT, STELLAR_FOUNDRY }
     private static final Model[] MODELS = Model.values();
 
     boolean harvester() { return model == Model.HARVESTER; }

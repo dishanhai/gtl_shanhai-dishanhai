@@ -262,36 +262,72 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
     }
 
     private static void drawSite(Site site, float ticks) {
-        boolean working = site.machine.getRecipeLogic().isWorking();
-        var model = site.view;
+        drawModel(mesh, site.view, PROJECTION, site.moving, ticks, site.machine.getRecipeLogic().isWorking(),
+                site.sockets, true, true);
+    }
+
+    /** Baked chambers and a working light cycle for the loading target. */
+    public static final class Loading implements AutoCloseable {
+        private final Matrix4f sphere = new Matrix4f();
+        private StellarFoundryMesh model;
+
+        public float radius() {
+            return Math.max(StellarFoundryStructure.RADIUS * 1.4f, StellarFoundryStructure.CENTER.getY() + 5);
+        }
+
+        public void draw(Matrix4f view, Matrix4f projection, float ticks, boolean structure, boolean star) {
+            if (surface == null || corona == null || starforge == null || alloy == null)
+                throw new IllegalStateException("Stellar Foundry loading shaders unavailable");
+            try (var ignored = new OrbitMeshState(true)) {
+                if (model == null) model = new StellarFoundryMesh();
+                try {
+                    drawModel(model, view, projection, sphere, ticks, true, 0, structure, star);
+                } finally {
+                    VertexBuffer.unbind();
+                }
+            }
+        }
+
+        @Override public void close() {
+            if (model != null) model.close();
+            model = null;
+        }
+    }
+
+    private static void drawModel(StellarFoundryMesh mesh, Matrix4f model, Matrix4f projection, Matrix4f sphere,
+                                  float ticks, boolean working, int sockets, boolean structure, boolean star) {
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL_LEQUAL);
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
         RenderSystem.enableCull();
-        var sphere = site.moving.set(model).scale(StellarFoundryStructure.RADIUS);
-        draw(mesh.star, sphere, surface, ticks, working);
-        // The analytic halo has one depth per ray. Draw it behind the hardware so it cannot
-        // split a chamber in two at the tangent plane. The metal shader handles scattered light.
-        RenderSystem.depthMask(false);
-        RenderSystem.enableBlend();
-        draw(mesh.star, sphere, corona, ticks, working);
-        RenderSystem.depthMask(true);
-        RenderSystem.disableBlend();
-        starforge.safeGetUniform("StarRadius").set((float) StellarFoundryStructure.RADIUS);
-        starforge.setSampler("DiffuseMap", mesh.diffuse);
-        starforge.setSampler("NormalMap", mesh.normal);
-        starforge.setSampler("SpecularMap", mesh.specular);
-        draw(mesh.frame, model, starforge, ticks, working);
-        alloy.safeGetUniform("Sockets").set(site.sockets);
-        draw(mesh.dock, model, alloy, ticks, working);
+        if (star) {
+            sphere.set(model).scale(StellarFoundryStructure.RADIUS);
+            draw(mesh.star, sphere, projection, surface, ticks, working);
+            // Draw the analytic halo behind the chambers to keep their silhouettes intact.
+            RenderSystem.depthMask(false);
+            RenderSystem.enableBlend();
+            draw(mesh.star, sphere, projection, corona, ticks, working);
+            RenderSystem.depthMask(true);
+            RenderSystem.disableBlend();
+        }
+        if (structure) {
+            starforge.safeGetUniform("StarRadius").set(StellarFoundryStructure.RADIUS);
+            starforge.setSampler("DiffuseMap", mesh.diffuse);
+            starforge.setSampler("NormalMap", mesh.normal);
+            starforge.setSampler("SpecularMap", mesh.specular);
+            draw(mesh.frame, model, projection, starforge, ticks, working);
+            alloy.safeGetUniform("Sockets").set(sockets);
+            draw(mesh.dock, model, projection, alloy, ticks, working);
+        }
     }
 
-    private static void draw(VertexBuffer part, Matrix4f model, ShaderInstance shader, float ticks, boolean working) {
+    private static void draw(VertexBuffer part, Matrix4f model, Matrix4f projection,
+                             ShaderInstance shader, float ticks, boolean working) {
         shader.safeGetUniform("Phase").set(ticks * (Mth.TWO_PI / 24000f));
         shader.safeGetUniform("Working").set(working ? 1f : 0f);
         part.bind();
-        part.drawWithShader(model, PROJECTION, shader);
+        part.drawWithShader(model, projection, shader);
     }
 
 }

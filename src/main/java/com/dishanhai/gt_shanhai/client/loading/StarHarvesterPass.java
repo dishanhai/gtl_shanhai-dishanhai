@@ -43,6 +43,7 @@ final class StarHarvesterPass implements AutoCloseable {
     final WorldLoadingScene sceneChoice;
     private final Source source;
     private final MillenniumLoadingPass millennium;
+    private final StellarLoadingPass stellar;
     private final CompactHdrPostProcessing hdr;
     private final StarLifterLoadingRenderer.Assets assets;
     private final int asteriaAtlas;
@@ -72,12 +73,16 @@ final class StarHarvesterPass implements AutoCloseable {
         this.source = source;
         this.sceneChoice = choice;
         this.millennium = choice.model() == WorldLoadingScene.Model.MILLENNIUM ? new MillenniumLoadingPass() : null;
+        this.stellar = switch (choice.model()) {
+            case STARFALL_SPEAR, HELIOLIFT, STELLAR_FOUNDRY -> new StellarLoadingPass(choice.model());
+            default -> null;
+        };
         hdr = new CompactHdrPostProcessing(extension -> source.read("shaders/post/bright_pass." + extension));
     }
 
     void layout(int guiWidth, int guiHeight) {
         if (millennium != null && millennium.layout(guiWidth, guiHeight)) sceneValid = false;
-        if (sceneChoice.model() == WorldLoadingScene.Model.ASTERIA) {
+        if (sceneChoice.model() == WorldLoadingScene.Model.ASTERIA || stellar != null) {
             float inset = ShanhaiLoadingLayout.artworkInset(guiWidth, guiHeight);
             if (framing != inset) sceneValid = false;
             framing = inset;
@@ -212,6 +217,10 @@ final class StarHarvesterPass implements AutoCloseable {
             bindWorldSky(cfg, motion, width, height, space);
             fullScreen();
             if (millennium != null) millennium.render(cfg, motion, width, height, matrices);
+            else if (stellar != null) {
+                stellar.camera(cfg, motion, width, height, framing, view, projection);
+                drawRegistered(state, () -> stellar.render(cfg, motion, view, projection, reduced));
+            }
             else drawAsteria(cfg, motion, width, height, state, reduced);
             resolveScene(width, height);
             finishScene(cfg, width, height, now);
@@ -357,7 +366,7 @@ final class StarHarvesterPass implements AutoCloseable {
     private void finishScene(StarHarvesterSettings cfg, int width, int height, long now) {
         double dt = lastDraw == 0 ? 0 : Math.clamp((now - lastDraw) * 1e-9, 0, .12);
         boolean post = cfg.layer(POST) > 0;
-        // Only Star Lifter emits linear radiance. The other two shaders return display colour.
+        // Only Star Lifter emits linear radiance. The other models return display colour.
         boolean meter = sceneChoice.harvester() && cfg.layer(POST) >= 2;
         exposure = sceneChoice.harvester() ? hdr.adaptExposure(post ? .94f : 1, dt, meter) : cfg.ratio(BRIGHTNESS);
         bloom = post && (cfg.value(BLOOM) > 0 || meter) ? hdr.draw(scene.color, width, height, exposure) : 0;
@@ -504,6 +513,7 @@ final class StarHarvesterPass implements AutoCloseable {
         scene.close();
         multisample.close();
         if (millennium != null) millennium.close();
+        if (stellar != null) stellar.close();
         hdr.close();
         glDeleteVertexArrays(vao);
         glDeleteQueries(timerStart);

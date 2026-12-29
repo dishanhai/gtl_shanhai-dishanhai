@@ -190,7 +190,9 @@ public final class StarHarvesterLoadingGpuProbe {
         var cfg = configuration(StarHarvesterSettings.Quality.LOW);
         cfg.setLayer(StarHarvesterSettings.Layer.POST, 0);
         var frame = new ShanhaiLoadingState.Frame(true, 0, 1, java.util.List.of());
-        for (var model : WorldLoadingScene.Model.values()) {
+        // These models supply standalone fixtures. The other three use Forge's model and shader reloads.
+        for (var model : new WorldLoadingScene.Model[]{
+                WorldLoadingScene.Model.HARVESTER, WorldLoadingScene.Model.MILLENNIUM, WorldLoadingScene.Model.ASTERIA}) {
             var seen = new java.util.HashSet<Integer>();
             for (int id : new int[]{0, 1, 3, WorldLoadingScene.UNIVERSE, WorldLoadingScene.EDITORIAL, WorldLoadingScene.ASTERIA}) {
                 int variants = switch (id) {
