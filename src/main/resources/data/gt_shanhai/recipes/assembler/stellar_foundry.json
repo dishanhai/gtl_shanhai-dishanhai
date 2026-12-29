@@ -1,0 +1,26 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 10 },
+  "duration": 800,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:uev_machine_hull"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uev_field_generator"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtceu:uev_emitter"}}},
+      {"content":{"type":"gtceu:sized","count":2,"ingredient":{"item":"gtceu:uev_electric_pump"}}},
+      {"content":{"type":"gtceu:sized","count":8,"ingredient":{"item":"gtceu:fusion_coil"}}},
+      {"content":{"type":"gtceu:sized","count":4,"ingredient":{"item":"gtlcore:stellar_containment_casing"}}},
+      {"content":{"type":"gtceu:circuit","configuration":25},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":4608,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": { "item": [{"content":{"item":"gt_shanhai:stellar_foundry"}}] },
+  "conditions": [{
+    "type": "gt_shanhai:recipe_enabled",
+    "recipeId": "gt_shanhai:assembler/stellar_foundry",
+    "defaultEnabled": true
+  }]
+}

@@ -1,0 +1,17 @@
+{
+  "vertex": "gt_shanhai:foundry_alloy",
+  "fragment": "gt_shanhai:foundry_alloy",
+  "attributes": ["Position", "UV0", "Color"],
+  "samplers": [],
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "Phase", "type": "float", "count": 1, "values": [0]},
+    {"name": "Working", "type": "float", "count": 1, "values": [0]},
+    {"name": "Temper", "type": "float", "count": 1, "values": [0]},
+    {"name": "Sockets", "type": "int", "count": 1, "values": [0]},
+    {"name": "FogStart", "type": "float", "count": 1, "values": [0]},
+    {"name": "FogEnd", "type": "float", "count": 1, "values": [1]},
+    {"name": "FogColor", "type": "float", "count": 4, "values": [0,0,0,1]}
+  ]
+}

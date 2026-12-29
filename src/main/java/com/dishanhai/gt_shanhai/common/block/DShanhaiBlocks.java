@@ -65,14 +65,25 @@ public class DShanhaiBlocks {
         .build()
         .register();
 
-    public static final BlockEntry<Block> AETHEROPHASIC_CASING = registerAetherophasicBlock("aetherophasic_casing", 0);
-    public static final BlockEntry<Block> AETHEROPHASIC_CONDUIT = registerAetherophasicBlock("aetherophasic_conduit", 0);
-    public static final BlockEntry<Block> AETHEROPHASIC_FASTENER = registerAetherophasicBlock("aetherophasic_fastener", 0);
-    public static final BlockEntry<Block> AETHEROPHASIC_APERTURE = registerAetherophasicBlock("aetherophasic_aperture", 10);
-    public static final BlockEntry<Block> AETHEROPHASIC_STELLAR_SURFACE = registerAetherophasicBlock("aetherophasic_stellar_surface", 15);
-    public static final BlockEntry<Block> AETHEROPHASIC_STRUCTURAL_RIB = registerAetherophasicBlock("aetherophasic_structural_rib", 0);
-    public static final BlockEntry<Block> AETHEROPHASIC_HEAT_VENT = registerAetherophasicBlock("aetherophasic_heat_vent", 0);
-    public static final BlockEntry<Block> AETHEROPHASIC_OPTICAL_COUPLER = registerAetherophasicBlock("aetherophasic_optical_coupler", 0);
+    public static final BlockEntry<Block> AETHEROPHASIC_CASING = registerCasing("aetherophasic_casing", 0);
+    public static final BlockEntry<Block> AETHEROPHASIC_CONDUIT = registerCasing("aetherophasic_conduit", 0);
+    public static final BlockEntry<Block> AETHEROPHASIC_FASTENER = registerCasing("aetherophasic_fastener", 0);
+    public static final BlockEntry<Block> AETHEROPHASIC_APERTURE = registerCasing("aetherophasic_aperture", 10);
+    public static final BlockEntry<Block> AETHEROPHASIC_STELLAR_SURFACE = registerCasing("aetherophasic_stellar_surface", 15);
+    public static final BlockEntry<Block> AETHEROPHASIC_STRUCTURAL_RIB = registerCasing("aetherophasic_structural_rib", 0);
+    public static final BlockEntry<Block> AETHEROPHASIC_HEAT_VENT = registerCasing("aetherophasic_heat_vent", 0);
+    public static final BlockEntry<Block> AETHEROPHASIC_OPTICAL_COUPLER = registerCasing("aetherophasic_optical_coupler", 0);
+
+    static {
+        registerCasing("stellar_foundry_armor", 0);
+        registerCasing("stellar_foundry_emitter", 5);
+        registerCasing("stellar_foundry_grating", 0);
+        registerCasing("stellar_foundry_exchanger", 0);
+        registerCasing("stellar_foundry_die", 0);
+        registerCasing("stellar_foundry_bed", 0);
+        registerCasing("stellar_foundry_collector", 9);
+    }
+
     public static final Map<StarLifterGeometry.Surface, BlockEntry<StarLifterShellBlock>> STAR_LIFTER_SHELL = registerStarLifterShell();
     public static final BlockEntry<StellarTierBlock> STAR_LIFTER_TERMINAL = registerStellarTierBlock("star_lifter_terminal");
     public static final BlockEntry<StellarTierBlock> STAR_LIFTER_INTERFACE = registerStellarTierBlock("star_lifter_interface");
@@ -140,7 +151,7 @@ public class DShanhaiBlocks {
             .register();
     }
 
-    private static BlockEntry<Block> registerAetherophasicBlock(String name, int lightLevel) {
+    private static BlockEntry<Block> registerCasing(String name, int lightLevel) {
         return GTDishanhaiRegistration.REGISTRATE.block(name, Block::new)
             .initialProperties(() -> Blocks.IRON_BLOCK)
             .properties(properties -> properties.lightLevel(state -> lightLevel))

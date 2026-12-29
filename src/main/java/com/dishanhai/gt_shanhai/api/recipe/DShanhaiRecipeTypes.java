@@ -30,6 +30,7 @@ public class DShanhaiRecipeTypes {
     public static GTRecipeType MILLENNIUM_SYNTHESIS;
     public static GTRecipeType ASTERIA_MINING;
     public static GTRecipeType ASTERIA_COLLECTION;
+    public static GTRecipeType STELLAR_FOUNDRY;
     public static GTRecipeType STAR_LIFTING;
     public static GTRecipeType MILLENNIUM_ENGINEERING;
 
@@ -137,6 +138,11 @@ public class DShanhaiRecipeTypes {
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
                 .addCustomRecipeLogic(AsteriaCollectionRecipes.FALLBACK)
                 .setSound(GTSoundEntries.MINER);
+        STELLAR_FOUNDRY = register("stellar_foundry", "multiblock")
+                .setMaxIOSize(5, 1, 2, 0).setEUIO(IO.IN)
+                .setIconSupplier(() -> DShanhaiMachines.STELLAR_FOUNDRY.asStack())
+                .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
+                .setSound(GTSoundEntries.ARC);
         STAR_LIFTING = register("star_lifting", "multiblock")
                 .setMaxIOSize(16, 1, 4, 0).setEUIO(IO.IN)
                 .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)

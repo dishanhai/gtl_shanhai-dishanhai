@@ -1,0 +1,21 @@
+{
+  "type": "gtceu:assembler",
+  "data": { "euTier": 10 },
+  "duration": 240,
+  "tickInputs": { "eu": [{ "content": 7864320 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":3,"ingredient":{"item":"gtlcore:stellar_containment_casing"}}},
+      {"content":{"type":"gtceu:sized","count":6,"ingredient":{"item":"gtceu:fusion_glass"}}},
+      {"content":{"type":"gtceu:sized","count":1,"ingredient":{"item":"gtceu:uev_emitter"}}},
+      {"content":{"type":"gtceu:circuit","configuration":24},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":1152,"value":[{"fluid":"gtceu:indalloy_140"}]}}
+    ]
+  },
+  "outputs": { "item": [{"content":{"type":"gtceu:sized","count":3,"ingredient":{"item":"gt_shanhai:stellar_foundry_collector"}}}] },
+  "conditions": [
+    {"type":"gt_shanhai:recipe_enabled","recipeId":"gt_shanhai:assembler/stellar_foundry/collector","defaultEnabled":true}
+  ]
+}

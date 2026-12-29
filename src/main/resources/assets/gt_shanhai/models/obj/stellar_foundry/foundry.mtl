@@ -1,0 +1,143 @@
+newmtl void
+Ka 0.000000 0.000000 0.000000
+Kd 0.023529 0.043137 0.078431
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl recess
+Ka 0.000000 0.000000 0.000000
+Kd 0.062745 0.094118 0.156863
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl invar
+Ka 0.000000 0.000000 0.000000
+Kd 0.101961 0.152941 0.231373
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl armor
+Ka 0.000000 0.000000 0.000000
+Kd 0.188235 0.247059 0.341176
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl shield
+Ka 0.000000 0.000000 0.000000
+Kd 0.133333 0.196078 0.294118
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl edge
+Ka 0.000000 0.000000 0.000000
+Kd 0.239216 0.317647 0.411765
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl rail
+Ka 0.000000 0.000000 0.000000
+Kd 0.317647 0.411765 0.509804
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl bevel
+Ka 0.000000 0.000000 0.000000
+Kd 0.490196 0.576471 0.647059
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl nickel
+Ka 0.000000 0.000000 0.000000
+Kd 0.698039 0.745098 0.760784
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl ceramic
+Ka 0.000000 0.000000 0.000000
+Kd 0.752941 0.803922 0.831373
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl copper
+Ka 0.000000 0.000000 0.000000
+Kd 0.745098 0.443137 0.247059
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl brass
+Ka 0.000000 0.000000 0.000000
+Kd 0.890196 0.682353 0.384314
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl oxide
+Ka 0.000000 0.000000 0.000000
+Kd 0.400000 0.219608 0.145098
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl grille
+Ka 0.000000 0.000000 0.000000
+Kd 0.070588 0.176471 0.235294
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl titanium
+Ka 0.000000 0.000000 0.000000
+Kd 0.384314 0.411765 0.482353
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl guide
+Ka 0.466667 0.466667 0.466667
+Kd 0.152941 0.537255 0.725490
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl socket
+Ka 0.666667 0.666667 0.666667
+Kd 0.447059 0.745098 0.807843
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl quench
+Ka 0.800000 0.800000 0.800000
+Kd 0.345098 0.847059 1.000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl pilot
+Ka 0.866667 0.866667 0.866667
+Kd 1.000000 0.603922 0.215686
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl arc
+Ka 1.000000 1.000000 1.000000
+Kd 0.807843 0.964706 1.000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl hot
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 0.380392 0.129412
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl liquid
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 0.890196 0.545098
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl slag
+Ka 0.400000 0.400000 0.400000
+Kd 0.713725 0.262745 0.133333
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl plasma
+Ka 1.000000 1.000000 1.000000
+Kd 0.454902 0.776471 1.000000
+map_Kd #steel
+forge_TintIndex -1

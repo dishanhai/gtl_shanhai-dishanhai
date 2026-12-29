@@ -106,6 +106,7 @@ public class DShanhaiMachines {
     public static MultiblockMachineDefinition STAR_LIFTER;
     public static MultiblockMachineDefinition MILLENNIUM_STARS;
     public static MultiblockMachineDefinition ASTERIA;
+    public static MultiblockMachineDefinition STELLAR_FOUNDRY;
     public static Map<Character, MachineDefinition> MILLENNIUM_PORTS;
     public static MachineDefinition MILLENNIUM_RESEARCH_HATCH;
 
@@ -244,6 +245,7 @@ public class DShanhaiMachines {
         MILLENNIUM_PORTS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControlPanel.register();
         STAR_LIFTER = com.dishanhai.gt_shanhai.common.machine.starlifter.StarLifterControllerMachine.register();
         com.dishanhai.gt_shanhai.common.machine.heliolift.HelioliftControllerMachine.register();
+        STELLAR_FOUNDRY = com.dishanhai.gt_shanhai.common.machine.foundry.StellarFoundryMachine.register();
         MILLENNIUM_STARS = com.dishanhai.gt_shanhai.common.machine.millennium.MillenniumControllerMachine.register();
         ASTERIA = com.dishanhai.gt_shanhai.common.machine.asteria.AsteriaMachine.register();
         com.dishanhai.gt_shanhai.common.machine.chaos.OrbitalControllerMachine.register();

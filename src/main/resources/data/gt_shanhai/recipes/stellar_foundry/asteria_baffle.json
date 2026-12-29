@@ -1,0 +1,23 @@
+{
+  "type": "gtceu:stellar_foundry",
+  "data": { "euTier": 10 },
+  "duration": 50,
+  "tickInputs": { "eu": [{ "content": 8388608 }] },
+  "inputs": {
+    "item": [
+      {"content":{"type":"gtceu:sized","count":16,"ingredient":{"item":"gtceu:carbon_fiber_plate"}}},
+      {"content":{"type":"gtceu:circuit","configuration":3},"chance":0,"maxChance":10000,"tierChanceBoost":0}
+    ],
+    "fluid": [
+      {"content":{"amount":4608,"value":[{"fluid":"gtceu:tungsten_carbide"}]}},
+      {"content":{"amount":576,"value":[{"fluid":"gtceu:polybenzimidazole"}]}}
+    ]
+  },
+  "outputs": {
+    "item": [{"content":{"type":"gtceu:sized","count":64,"ingredient":{"item":"gt_shanhai:asteria_baffle"}}}]
+  },
+  "conditions": [
+    {"type":"gt_shanhai:recipe_enabled","recipeId":"gt_shanhai:assembler/asteria/asteria_baffle","defaultEnabled":true},
+    {"type":"gt_shanhai:recipe_enabled","recipeId":"gt_shanhai:stellar_foundry/asteria_baffle","defaultEnabled":true}
+  ]
+}

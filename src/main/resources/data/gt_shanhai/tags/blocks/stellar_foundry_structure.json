@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "gt_shanhai:stellar_foundry_armor",
+    "gt_shanhai:stellar_foundry_emitter",
+    "gt_shanhai:stellar_foundry_grating",
+    "gt_shanhai:stellar_foundry_exchanger",
+    "gt_shanhai:stellar_foundry_die",
+    "gt_shanhai:stellar_foundry_bed",
+    "gt_shanhai:stellar_foundry_collector"
+  ]
+}
