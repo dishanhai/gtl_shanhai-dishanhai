@@ -193,6 +193,9 @@ def main():
             groups[1].append(name)
         elif name.startswith(("models/block/", "models/item/")) and name.endswith(".json"):
             groups[2].append(name)
+        # Three independent material maps. Keep their original bytes outside the block atlas.
+        elif parts[:3] == ("textures", "model", "stellar_foundry") and path.suffix == ".png":
+            groups[3].append(name)
         # These sprites and their animation metadata are opened together by
         # the block atlas. Keep classpath-loaded startup and preview art loose.
         elif (parts[:2] == ("textures", "block") and parts[2] in BLOCK_TEXTURES

@@ -47,7 +47,14 @@ vec3 socketFace(vec2 p, int kind, float aa) {
     float radius = length(p);
     float border = abs(radius - .832);
     float ink = 1. - smoothstep(.047, .089 + aa, min(d, border));
-    return vec3(.038,.069,.10) + dye * (ink + .19*exp(-6.*d) + .24*exp(-11.*border));
+    // Recessed enamel behind a machined lip. The GT role remains visible in the centre.
+    float collar = smoothstep(.86,.915,radius);
+    float chamfer = collar * (1.-smoothstep(.95,1.,radius));
+    float sweep = pow(clamp(.51 + .42*p.y - .28*p.x,0.,1.), 3.);
+    vec3 enamel = vec3(.023,.045,.072) + vec3(.054,.086,.13) * sweep;
+    enamel *= 1. - .54*smoothstep(.57,.8,radius);
+    enamel += chamfer * (vec3(.075,.106,.16) + vec3(.46,.59,.71)*sweep);
+    return enamel + dye * (ink + .15*exp(-6.*d) + .21*exp(-11.*border));
 }
 
 vec3 metal(vec3 n, vec3 v, vec3 sun, float fresnel, float footprint, float rim) {
@@ -57,7 +64,7 @@ vec3 metal(vec3 n, vec3 v, vec3 sun, float fresnel, float footprint, float rim) 
     float bounce = max(0.,dot(n,sun));
     vec3 r = reflect(-v,n);
     float steel = smoothstep(.12,.59,alloy.r);
-    vec3 irradiance = vec3(.42,.46,.54) + vec3(.21,.23,.26)*sky + vec3(.47,.44,.4)*direct;
+    vec3 irradiance = vec3(.23,.27,.36) + vec3(.26,.30,.35)*sky + vec3(.66,.61,.56)*direct;
     irradiance += vec3(.28,.63,1.03)*bounce;
     float glint = pow(max(0.,dot(r,key)),34.);
     float flank = pow(max(0.,dot(r,normalize(vec3(.6,-.19,.78)))),12.);
@@ -67,9 +74,15 @@ vec3 metal(vec3 n, vec3 v, vec3 sun, float fresnel, float footprint, float rim) 
     reflection += vec3(.26,.55,.94) * (.74*lightDisc + .22*ribbon + fresnel);
     // Fade the brushed finish before individual grooves become subpixel.
     float brush = sin(uv.y*461. + 2.8*sin(uv.x*9.)) * (1.-smoothstep(.001,.008,footprint));
-    float polish = .932 + .034*brush + .072*uv.y + .042*sin(uv.x*3.14159);
+    float polish = .87 + .056*brush + .115*uv.y + .052*sin(uv.x*3.14159);
     vec3 body = alloy.rgb * irradiance * polish;
-    body += reflection * (.068 + .39*steel + .19*fresnel);
+    float dial = length(vec2(local.x-round(local.x),local.y+45.));
+    float contact = exp(-abs(dial-.394)*21.) * smoothstep(13.17,13.30,-local.z)
+        * (1.-smoothstep(13.39,13.435,-local.z)) * (1.-smoothstep(5.33,5.55,abs(local.x)));
+    float stripe = exp(-abs(dot(r,normalize(vec3(.42,.91,.12))) - .23)*8.);
+    reflection += vec3(.36,.49,.65)*stripe;
+    body += reflection * (.067 + .48*steel + .24*fresnel);
+    body *= 1. - .41*contact;
     body += (.026+.15*steel)*rim*vec3(.71,.85,1.);
     return body;
 }

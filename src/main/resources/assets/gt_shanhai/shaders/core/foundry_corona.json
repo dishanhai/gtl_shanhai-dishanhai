@@ -1,5 +1,5 @@
 {
-  "blend": {"func":"add", "srcrgb":"one", "dstrgb":"one", "srcalpha":"zero", "dstalpha":"one"},
+  "blend": {"func":"add", "srcrgb":"one", "dstrgb":"1-srcalpha", "srcalpha":"zero", "dstalpha":"one"},
   "vertex": "gt_shanhai:foundry_star",
   "fragment": "gt_shanhai:foundry_star",
   "attributes": ["Position"],

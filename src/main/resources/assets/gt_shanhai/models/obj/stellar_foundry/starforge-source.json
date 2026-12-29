@@ -1,27 +1,42 @@
 {
-  "source": "Star Wars: Dawn of the Kuat",
+  "material_source": "Star Wars: Dawn of the Kuat",
   "workshop_id": "2461014769",
-  "mesh_sha256": "2572a03f2ff8e5e52ad9f78f532bb4c96beaf67292bafda5e13da0af7ee4b2ef",
-  "diffuse_sha256": "da09ca954352ce74cf092440418c9136d41ea58e53f040e46d2762e08074a365",
-  "normal_sha256": "0da7fbe7479fb766625989618c8d3ca22a1b588554254109dfd0dc381d6ac405",
-  "specular_sha256": "f97414ec64d233911b37123350c319efd50f7ad933e3c53ee393df31ed66faaf",
-  "vertices": 45051,
-  "triangles": 15017,
-  "bounds_minecraft": [
-    [
-      -23.126863479614258,
-      -77.38490295410156,
-      -25.384239196777344
-    ],
-    [
-      23.126859664916992,
-      53.79053497314453,
-      14.672659873962402
+  "png_sha256": {
+    "diffuse": "6937fb25d77bc697e81e1f21efbefc3b9ce02d125bba3e5d908afeb6f0c9a2fe",
+    "normal": "06577c91a1b261cde93a170fb4ff3fd86cc40cf210c75737d199dcba1164095d",
+    "specular": "308fd717488c728d25caa1de9fd1336ce017a859f2d25c17d3329cb9749e6688"
+  },
+  "geometry": "GTSH reference-image chamber and GT service dock",
+  "chamber": {
+    "vertices": 1152,
+    "quads": 1024,
+    "bounds": [
+      [
+        -3.565,
+        -8.1,
+        -1.784
+      ],
+      [
+        3.565,
+        8.1,
+        1.8
+      ]
     ]
-  ],
-  "textures": {
-    "diffuse": "gt_shanhai:block/multiblock/stellar_foundry/starforge_diffuse",
-    "normal": "gt_shanhai:block/multiblock/stellar_foundry/starforge_normal",
-    "specular": "gt_shanhai:block/multiblock/stellar_foundry/starforge_specular"
+  },
+  "dock": {
+    "vertices": 2272,
+    "quads": 1932,
+    "bounds": [
+      [
+        -6.505,
+        -1.935,
+        -6.499
+      ],
+      [
+        6.505,
+        1.0615,
+        -3.07
+      ]
+    ]
   }
 }

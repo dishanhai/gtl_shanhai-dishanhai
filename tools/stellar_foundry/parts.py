@@ -141,7 +141,7 @@ class Part:
 
 
 def chamber():
-    """A complete, double-skinned orbiting induction chamber with an open service spine."""
+    """Legacy Blender press preview. See import_starforge.chamber for the formed model."""
     hull = Part()
     hull.cover(0, 0, 7.48, 21.34, 1.62, -1.34, 1.42, 'invar', 'armor', .29, 'shield')
     hull.cover(0, .04, 7.98, 21.63, 1.54, 1.42, 1.92, 'recess', 'edge', .18)
@@ -369,8 +369,9 @@ def dock(unit):
                 unit.box((0,y,-6.366),(.47,.065,.078),'quench')
             continue
         unit.cover(x,-.5,.923,1.21,.188,6.188,6.304,'armor','bevel',.066)
-        unit.shaft((x,-.5,-6.304),(x,-.5,-6.37),.396,'edge',12,cap='recess')
-        unit.shaft((x,-.5,-6.37),(x,-.5,-6.426),.330,'rail',12,tip=.293,cap='socket')
+        # Keep port faces just inside the GT hit plane, including at oblique viewing angles.
+        unit.shaft((x,-.5,-6.304),(x,-.5,-6.43),.396,'edge',12,cap='recess')
+        unit.shaft((x,-.5,-6.43),(x,-.5,-6.486),.330,'rail',12,tip=.293,cap='socket')
         for side in (-1,1):
             unit.box((x,-.5+.451*side,-6.352),(.437,.069,.096),'invar',fascia='rail')
             unit.stud(x+side*.32,-.5+.419*side,6.304,.047)

@@ -1,5 +1,59 @@
-newmtl starforge
-Kd 1.000000 1.000000 1.000000
-Ka 1.000000 1.000000 1.000000
-map_Kd #starforge
+newmtl invar
+Kd 0.396078 0.478431 0.580392
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl plate
+Kd 0.898039 0.933333 1.000000
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl wall
+Kd 0.627451 0.698039 0.811765
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl rim
+Kd 0.976471 0.988235 1.000000
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl lip
+Kd 0.768627 0.823529 0.921569
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl recess
+Kd 0.274510 0.329412 0.439216
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl grille
+Kd 0.592157 0.682353 0.815686
+Ka 0.000000000 0.000000000 0.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl rail
+Kd 0.760784 0.854902 1.000000
+Ka 0.466666667 0.466666667 0.466666667
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl lance
+Kd 0.886275 0.956863 1.000000
+Ka 1.000000000 1.000000000 1.000000000
+map_Kd #steel
+forge_TintIndex -1
+
+newmtl lamp
+Kd 0.811765 0.898039 1.000000
+Ka 0.733333333 0.733333333 0.733333333
+map_Kd #steel
 forge_TintIndex -1

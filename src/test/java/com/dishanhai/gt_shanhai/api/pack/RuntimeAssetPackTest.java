@@ -27,6 +27,13 @@ class RuntimeAssetPackTest {
             assertTrue(archive.paths().stream().anyMatch(path -> path.startsWith("textures/block/machine/")));
             assertTrue(archive.paths().stream().anyMatch(path -> path.endsWith(".png.mcmeta")));
             assertTrue(archive.paths().contains("kinetic/meshes.json"));
+            assertTrue(archive.paths().contains("models/block/stellar_foundry/starforge.json"));
+            assertTrue(archive.paths().contains("models/block/stellar_foundry/starforge_dock.json"));
+            assertTrue(archive.paths().contains("textures/block/multiblock/stellar_foundry/cast_steel.png"));
+            for (String map : new String[]{"diffuse", "normal", "specular"}) {
+                String path = "textures/model/stellar_foundry/starforge_" + map + ".png";
+                assertTrue(archive.paths().contains(path), path);
+            }
             for (String path : archive.paths()) {
                 assertEquals(path, ResourceLocation.fromNamespaceAndPath("gt_shanhai", path).getPath());
                 if (path.endsWith(".png.mcmeta")) {

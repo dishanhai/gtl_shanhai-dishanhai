@@ -2,12 +2,17 @@ package com.dishanhai.gt_shanhai.client.renderer.machine;
 
 import com.dishanhai.gt_shanhai.GTDishanhaiMod;
 import com.dishanhai.gt_shanhai.client.renderer.preview.StarLifterMeshUpload;
+import com.dishanhai.gt_shanhai.common.machine.foundry.StellarFoundryStructure;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.client.model.data.ModelData;
@@ -15,31 +20,70 @@ import org.joml.Matrix4f;
 
 import java.util.List;
 
+import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
+
 /** One shared direct-draw mesh for every loaded foundry. No world or block renderer is called per cell. */
 final class StellarFoundryMesh implements AutoCloseable {
-    private static final ResourceLocation STARFORGE = part("starforge");
+    private static final ResourceLocation CHAMBER = part("starforge");
+    private static final ResourceLocation DOCK = part("starforge_dock");
+    static final int COLUMNS = 10;
 
-    final VertexBuffer frame, star;
+    final VertexBuffer frame, dock, star;
+    final AbstractTexture diffuse, normal, specular;
 
     private static ResourceLocation part(String name) {
         return new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/stellar_foundry/" + name);
     }
 
     static void register(ModelEvent.RegisterAdditional event) {
-        event.register(STARFORGE);
+        event.register(CHAMBER);
+        event.register(DOCK);
+    }
+
+    private static AbstractTexture map(String layer) {
+        var id = new ResourceLocation(GTDishanhaiMod.MOD_ID,
+                "textures/model/stellar_foundry/starforge_" + layer + ".png");
+        var textures = Minecraft.getInstance().getTextureManager();
+        // On the first failed load 1.20.1 returns a new SimpleTexture, but caches the missing sprite instead.
+        textures.getTexture(id);
+        var missing = MissingTextureAtlasSprite.getTexture();
+        var texture = textures.getTexture(id, missing);
+        if (texture == missing) throw new IllegalStateException("Missing " + id);
+        texture.setFilter(true, false);
+        return texture;
+    }
+
+    // These are formed model placements. The GT pattern and its 12 construction sectors stay intact.
+    static Matrix4f chamberPose(float radius, int column, boolean upper) {
+        return new Matrix4f().rotateY(-column * Mth.TWO_PI / COLUMNS)
+                .rotateX((upper ? 24.8f : -24f) * Mth.DEG_TO_RAD)
+                .translate(0, 0, -radius - 2.2f)
+                .scale(upper ? .95f : .98f, upper ? 1 : 14f / 16.2f, 1);
     }
 
     StellarFoundryMesh() {
-        var original = quads(STARFORGE);
-        var format = DefaultVertexFormat.POSITION_TEX_COLOR;
-        frame = StarLifterMeshUpload.upload(format, builder -> {
-            // The visible hull is the original Kuat Starforge asset. It already
-            // contains the complete polar array and the central capture chamber.
-            emitMaterial(builder, original, new Matrix4f());
+        var chamber = quads(CHAMBER);
+        var fascia = quads(DOCK);
+        // Texture loading and setFilter bind on the active unit. Stay within OrbitMeshState's saved units.
+        RenderSystem.activeTexture(GL_TEXTURE0);
+        diffuse = map("diffuse");
+        normal = map("normal");
+        specular = map("specular");
+        // PARTICLE supplies Position/UV0/Color/UV2. The two shorts hold rest-space coordinates.
+        frame = StarLifterMeshUpload.upload(DefaultVertexFormat.PARTICLE, builder -> {
+            for (int i = 0; i < COLUMNS; i++) {
+                emitMaterial(builder, chamber, chamberPose(StellarFoundryStructure.RADIUS, i, true), true);
+                emitMaterial(builder, chamber, chamberPose(StellarFoundryStructure.RADIUS, i, false), true);
+            }
         });
         try {
+            // The local socket row is centred on y=-.5, z=-6 in the service dock.
+            var offset = StellarFoundryStructure.CENTER;
+            var mount = new Matrix4f().translate(-offset.getX(), .5f - offset.getY(), 6 - offset.getZ());
+            dock = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION_TEX_COLOR,
+                    builder -> emitMaterial(builder, fascia, mount, false));
             star = StarLifterMeshUpload.upload(DefaultVertexFormat.POSITION, StellarFoundryMesh::volume);
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | LinkageError failure) {
             close();
             throw failure;
         }
@@ -55,7 +99,7 @@ final class StellarFoundryMesh implements AutoCloseable {
     }
 
     /** Convert baked atlas coordinates back to local UVs for the three source material maps. */
-    private static void emitMaterial(BufferBuilder builder, List<BakedQuad> quads, Matrix4f transform) {
+    private static void emitMaterial(BufferBuilder builder, List<BakedQuad> quads, Matrix4f transform, boolean chamber) {
         int stride = DefaultVertexFormat.BLOCK.getIntegerSize();
         for (var quad : quads) {
             var sprite = quad.getSprite();
@@ -63,11 +107,15 @@ final class StellarFoundryMesh implements AutoCloseable {
             float uScale = 1f / (sprite.getU1() - u0), vScale = 1f / (sprite.getV1() - v0);
             int[] data = quad.getVertices();
             for (int i = 0; i < data.length; i += stride) {
-                builder.vertex(transform, Float.intBitsToFloat(data[i]), Float.intBitsToFloat(data[i + 1]),
-                                Float.intBitsToFloat(data[i + 2]))
+                int tint = data[i + 3];
+                int light = (data[i + 6] >> 4) & 15;
+                float x = Float.intBitsToFloat(data[i]), y = Float.intBitsToFloat(data[i + 1]);
+                builder.vertex(transform, x, y, Float.intBitsToFloat(data[i + 2]))
                         .uv((Float.intBitsToFloat(data[i + 4]) - u0) * uScale,
                                 (Float.intBitsToFloat(data[i + 5]) - v0) * vScale)
-                        .color(255, 255, 255, 255).endVertex();
+                        .color(tint & 255, (tint >> 8) & 255, (tint >> 16) & 255, light * 17);
+                if (chamber) builder.uv2(Math.round(x * 2048f), Math.round(y * 2048f));
+                builder.endVertex();
             }
         }
     }
@@ -90,6 +138,7 @@ final class StellarFoundryMesh implements AutoCloseable {
     @Override
     public void close() {
         frame.close();
+        if (dock != null) dock.close();
         if (star != null) star.close();
     }
 }

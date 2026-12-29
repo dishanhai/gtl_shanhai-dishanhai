@@ -7,7 +7,7 @@
   "automatic_culling": false,
   "emissive_ambient": true,
   "textures": {
-    "particle": "#starforge",
-    "starforge": "gt_shanhai:block/multiblock/stellar_foundry/starforge_diffuse"
+    "particle": "#steel",
+    "steel": "gt_shanhai:block/multiblock/stellar_foundry/cast_steel"
   }
 }

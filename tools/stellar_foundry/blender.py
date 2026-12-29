@@ -1,4 +1,6 @@
-"""Blender 5.3 authoring scene and Forge OBJ export. Run in a fresh factory scene.
+"""Legacy Blender 5.3 press preview. Run in a fresh factory scene.
+
+Use import_starforge.py to regenerate the current formed chambers and service dock.
 
 blender -b --factory-startup -P tools/stellar_foundry/blender.py -- <new-output-folder>
 """

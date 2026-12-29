@@ -44,18 +44,10 @@ import static org.lwjgl.opengl.GL11.GL_LEQUAL;
 /** The world pass stays alive after the terrain mask removes even the controller's block entity. */
 @Mod.EventBusSubscriber(modid = GTDishanhaiMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer {
-    /** Radius of the photosphere in the imported Kuat starforge model. */
-    private static final float STAR_RADIUS = 15f;
-    private static final ResourceLocation STARFORGE_DIFFUSE =
-            new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/multiblock/stellar_foundry/starforge_diffuse");
-    private static final ResourceLocation STARFORGE_NORMAL =
-            new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/multiblock/stellar_foundry/starforge_normal");
-    private static final ResourceLocation STARFORGE_SPECULAR =
-            new ResourceLocation(GTDishanhaiMod.MOD_ID, "block/multiblock/stellar_foundry/starforge_specular");
     private static final Map<BlockPos, Site> SITES = new HashMap<>();
     private static final Matrix4f PROJECTION = new Matrix4f();
     private static ClientLevel owner, deferred;
-    private static ShaderInstance corona, starforge;
+    private static ShaderInstance surface, corona, starforge, alloy;
     private static StellarFoundryMesh mesh;
 
     public StellarFoundryRenderer() {
@@ -76,13 +68,19 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
     @SubscribeEvent
     public static void shaders(RegisterShadersEvent event) {
         release();
-        corona = starforge = null;
+        surface = corona = starforge = alloy = null;
         try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(GTDishanhaiMod.MOD_ID, "foundry_star"), DefaultVertexFormat.POSITION),
+                    loaded -> surface = loaded);
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(GTDishanhaiMod.MOD_ID, "foundry_alloy"), DefaultVertexFormat.POSITION_TEX_COLOR),
+                    loaded -> alloy = loaded);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(GTDishanhaiMod.MOD_ID, "foundry_corona"), DefaultVertexFormat.POSITION),
                     loaded -> corona = loaded);
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(GTDishanhaiMod.MOD_ID, "foundry_starforge"), DefaultVertexFormat.POSITION_TEX_COLOR),
+                    new ResourceLocation(GTDishanhaiMod.MOD_ID, "foundry_starforge"), DefaultVertexFormat.PARTICLE),
                     loaded -> starforge = loaded);
         } catch (IOException | RuntimeException failure) {
             GTDishanhaiMod.LOGGER.warn("Cannot load Stellar Foundry shaders", failure);
@@ -161,8 +159,8 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
                 var offset = StellarFoundryStructure.CENTER;
                 center = controller.above(offset.getY()).relative(front.getOpposite(), offset.getZ())
                         .relative(front.getClockWise(), offset.getX());
-                // The original Kuat hull is 131 blocks tall along its polar axis.
-                bounds = new AABB(center).inflate(Math.max(82, offset.getY() + 4));
+                // Include the corona's ray volume and the low service dock.
+                bounds = new AABB(center).inflate(Math.max(StellarFoundryStructure.RADIUS * 1.38, offset.getY() + 2));
                 var block = machine.getDefinition().getBlock();
                 HelioliftBlockMask.setGrid(owner, controller, front, new HelioliftBlockMask.Grid(
                         StellarFoundryStructure.GRID, StellarFoundryStructure.CONTROLLER,
@@ -221,12 +219,13 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
             var stage = event.getStage();
             if (stage != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES
                     && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
-            if (owner == null || SITES.isEmpty() || corona == null || starforge == null) return;
+            if (owner == null || SITES.isEmpty() || surface == null || corona == null
+                    || starforge == null || alloy == null) return;
             var game = Minecraft.getInstance();
             if (owner != game.level) return;
             if (stage == RenderLevelStageEvent.Stage.AFTER_LEVEL && deferred != owner) return;
             deferred = null;
-            try (var ignored = new OrbitMeshState()) {
+            try (var ignored = new OrbitMeshState(true)) {
                 if (stage == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
                     if (HelioliftMaskTransition.terrainSuspended(owner)) {
                         SITES.values().forEach(Site::restore);
@@ -255,7 +254,7 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
                     VertexBuffer.unbind();
                 }
             } catch (RuntimeException | LinkageError failure) {
-                corona = starforge = null;
+                surface = corona = starforge = alloy = null;
                 release();
                 GTDishanhaiMod.LOGGER.error("Stellar Foundry model disabled until resource reload", failure);
             }
@@ -270,16 +269,22 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
         RenderSystem.enableCull();
-        var pose = site.moving;
-        var textures = Minecraft.getInstance().getTextureManager();
-        starforge.setSampler("DiffuseMap", textures.getTexture(STARFORGE_DIFFUSE).getId());
-        starforge.setSampler("NormalMap", textures.getTexture(STARFORGE_NORMAL).getId());
-        starforge.setSampler("SpecularMap", textures.getTexture(STARFORGE_SPECULAR).getId());
-        draw(mesh.frame, model, starforge, ticks, working);
-        var sphere = pose.set(model).scale(STAR_RADIUS);
+        var sphere = site.moving.set(model).scale(StellarFoundryStructure.RADIUS);
+        draw(mesh.star, sphere, surface, ticks, working);
+        // The analytic halo has one depth per ray. Draw it behind the hardware so it cannot
+        // split a chamber in two at the tangent plane. The metal shader handles scattered light.
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
         draw(mesh.star, sphere, corona, ticks, working);
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+        starforge.safeGetUniform("StarRadius").set((float) StellarFoundryStructure.RADIUS);
+        starforge.setSampler("DiffuseMap", mesh.diffuse);
+        starforge.setSampler("NormalMap", mesh.normal);
+        starforge.setSampler("SpecularMap", mesh.specular);
+        draw(mesh.frame, model, starforge, ticks, working);
+        alloy.safeGetUniform("Sockets").set(site.sockets);
+        draw(mesh.dock, model, alloy, ticks, working);
     }
 
     private static void draw(VertexBuffer part, Matrix4f model, ShaderInstance shader, float ticks, boolean working) {
@@ -289,8 +294,4 @@ public final class StellarFoundryRenderer extends WorkableCasingMachineRenderer 
         part.drawWithShader(model, PROJECTION, shader);
     }
 
-    private static float ease(float value) {
-        float t = Mth.clamp(value, 0, 1);
-        return t * t * (3 - 2 * t);
-    }
 }
