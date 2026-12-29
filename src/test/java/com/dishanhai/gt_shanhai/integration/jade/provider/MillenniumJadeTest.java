@@ -30,7 +30,7 @@ class MillenniumJadeTest {
             var keys = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
             assertTrue(keys.has("gt_shanhai.tooltip.millennium.output"));
             for (var key : List.of("power", "compute", "rated", "remaining", "window", "cwu", "wired",
-                    "wireless", "no_transmitter", "fuel", "installed", "detached", "paired", "unpaired")) {
+                    "wireless", "no_transmitter", "fuel", "installed", "detached", "paired", "unpaired", "invalid_link")) {
                 assertTrue(keys.has("gt_shanhai.tooltip.millennium.telemetry." + key), locale + " " + key);
             }
             for (var value : blocks) {
@@ -289,9 +289,18 @@ class MillenniumJadeTest {
         tag.putByte("Installed", (byte) 2);
         assertNull(MillenniumJadeData.port(tag, WORLD, receiver));
         tag.putBoolean("Installed", false);
-        assertNull(MillenniumJadeData.port(tag, WORLD, receiver).bound());
+        assertNull(MillenniumJadeData.port(tag, WORLD, receiver).pairing());
         tag.putBoolean("Bound", true);
-        assertEquals(new MillenniumJadeData.Port(false, true), MillenniumJadeData.port(tag, WORLD, receiver));
+        assertEquals(new MillenniumJadeData.Port(false, "paired"), MillenniumJadeData.port(tag, WORLD, receiver));
+        tag.putBoolean("Bound", false);
+        assertEquals("unpaired", MillenniumJadeData.port(tag, WORLD, receiver).pairing());
+        tag.putBoolean("Bound", true);
+        tag.putBoolean("InvalidLink", true);
+        assertEquals("invalid_link", MillenniumJadeData.port(tag, WORLD, receiver).pairing());
+        tag.remove("Bound");
+        assertEquals("invalid_link", MillenniumJadeData.port(tag, WORLD, receiver).pairing());
+        tag.putByte("InvalidLink", (byte) 2);
+        assertNull(MillenniumJadeData.port(tag, WORLD, receiver).pairing());
         assertNull(MillenniumJadeData.port(tag, WORLD, "gt_shanhai:millennium_transmitter"));
         assertNull(MillenniumJadeData.port(tag, "minecraft:the_nether", receiver));
     }

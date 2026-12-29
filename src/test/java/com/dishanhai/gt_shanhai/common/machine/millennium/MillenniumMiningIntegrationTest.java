@@ -1,6 +1,8 @@
 package com.dishanhai.gt_shanhai.common.machine.millennium;
 
 import com.dishanhai.gt_shanhai.network.MillenniumSyncPacket;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
+import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -9,6 +11,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -181,6 +184,57 @@ class MillenniumMiningIntegrationTest {
         var root = new CompoundTag();
         mining.save(root);
         return root;
+    }
+
+    @Test void emptySharedAllowanceDoesNotHideAPersistedLocalTuningSwitch() {
+        var mining = MillenniumMining.load(null, paidWork());
+        var view = new CompoundTag();
+        var empty = new PulseLedger().account(UUID.randomUUID());
+        mining.writeAutoTuning(view, empty);
+        assertTrue(view.getBoolean("Auto"));
+        assertTrue(view.contains("AutoBatches"));
+        assertEquals(0, view.getInt("AutoBatches"));
+        MillenniumMining.load(null, new CompoundTag()).writeAutoTuning(view, empty);
+        assertFalse(view.getBoolean("Auto"));
+    }
+
+    @Test void renewedAllowanceInvalidatesOnlyAnOptedInIdleOwnersSearch() throws ReflectiveOperationException {
+        var definition = MultiblockMachineDefinition.createDefinition(new ResourceLocation("gt_shanhai", "tuning_test"));
+        var holder = (IMachineBlockEntity) Proxy.newProxyInstance(IMachineBlockEntity.class.getClassLoader(),
+                new Class<?>[]{IMachineBlockEntity.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getRootStorage", "getLevel" -> null;
+                    case "getDefinition" -> definition;
+                    default -> throw new AssertionError(method);
+                });
+        var host = new MillenniumControllerMachine(holder);
+        var owner = UUID.randomUUID();
+        var disk = paidWork();
+        host.archive().save(disk);
+        var archive = disk.getCompound(MillenniumArchive.ROOT);
+        archive.putUUID("Owner", owner);
+        archive.put("Current", MillenniumTech.before("x").research("x").tune("c").save());
+        host.archive().load(disk);
+        var peer = MillenniumMining.load(host, disk);
+        var logic = host.getRecipeLogic();
+        var chaos = MillenniumFuel.find("chaos");
+        assertEquals(1728, peer.terms(chaos.id(), chaos.job(), 0).fuel(chaos.job()));
+        assertEquals(1472, peer.terms(chaos.id(), chaos.job(), 16).fuel(chaos.job()));
+        assertTrue(logic.isIdle());
+        host.mining().tuningRestored(owner); // Opted out.
+        peer.tuningRestored(UUID.randomUUID());
+        assertFalse(logic.isRecipeDirty());
+        var duration = com.gregtechceu.gtceu.api.machine.trait.RecipeLogic.class.getDeclaredField("duration");
+        duration.setAccessible(true);
+        duration.setInt(logic, 600); // A paid batch can be idle during a structure recheck.
+        peer.tuningRestored(owner);
+        assertFalse(logic.isRecipeDirty());
+        assertEquals(600, logic.getDuration());
+        duration.setInt(logic, 0);
+        peer.tuningRestored(owner);
+        assertTrue(logic.isRecipeDirty());
+        assertEquals("c", host.archive().current().profile());
+        assertEquals(0, logic.getDuration());
+        assertEquals(disk.get(KEY), save(peer).get(KEY));
     }
 
     @Test void legacyControllersRemainOptInAndPartiallyPaidPulsesSurviveReload() throws ReflectiveOperationException {

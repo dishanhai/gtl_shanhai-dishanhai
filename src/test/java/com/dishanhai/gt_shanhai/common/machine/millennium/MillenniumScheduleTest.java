@@ -2,14 +2,20 @@ package com.dishanhai.gt_shanhai.common.machine.millennium;
 
 import com.dishanhai.gt_shanhai.common.machine.StellarLoad;
 import com.google.gson.JsonParser;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
+import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
+import com.gregtechceu.gtceu.api.machine.TickableSubscription;
+import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -36,13 +42,119 @@ class MillenniumScheduleTest {
     }
 
     private static CompoundTag snapshot(MillenniumSchedule schedule) {
-        return schedule.view(6, FULL, true);
+        return schedule.view(6, true, FULL, FULL, FULL, id -> true);
+    }
+
+    @Test
+    void plannerQuotesTheNextPlasmaBatchAndUsesOnlyAcceptedFuels() {
+        var manual = FULL.tune("c");
+        var plasma = manual.tune("g");
+        var chaos = MillenniumFuel.find("chaos");
+        var view = schedule.view(6, true, manual, plasma, manual, chaos.id()::equals);
+        assertEquals(1_728, manual.fuel("chaos"));
+        assertEquals(1_472, chaos.amount(view.getInt("FuelMask"), view.getString("FuelProfile")));
+        assertEquals(java.util.Set.of("chaos"), view.getCompound("RegisteredFuels").getAllKeys());
+        assertEquals(manual.cwu(false), view.getLong("GenerationCWU"));
+        assertEquals(plasma.cwu(false), view.getLong("PlasmaCWU"));
+        assertEquals(manual.cwu(false), view.getLong("CalculationCWU"));
+    }
+
+    @Test
+    void stockUsesOnlyTheRemainingDiscountsAndNeverCountsThePaidBatchAgain() {
+        var manual = FULL.tune("c");
+        var plasma = manual.tune("g");
+        var chaos = MillenniumFuel.find("chaos");
+        long regular = manual.fuel(chaos.job()), tuned = plasma.fuel(chaos.job());
+        assertEquals(1, MillenniumStock.jobsLeft(2944, tuned, regular, 0));
+        assertEquals(1, MillenniumStock.jobsLeft(2944, tuned, regular, 1));
+        assertEquals(2, MillenniumStock.jobsLeft(2944, tuned, regular, 2));
+        assertEquals(2, MillenniumStock.jobsLeft(tuned + regular, tuned, regular, 1));
+        assertEquals(0, MillenniumStock.jobsLeft(2944 - tuned, tuned, regular, 0));
+        assertEquals(2, MillenniumStock.jobsLeft(2944, tuned, tuned, 0));
+        assertEquals(-1, MillenniumStock.jobsLeft(-1, tuned, regular, 1));
+        assertEquals(-1, MillenniumStock.jobsLeft(2944, 0, regular, 1));
+        assertEquals(Long.MAX_VALUE, MillenniumStock.jobsLeft(Long.MAX_VALUE, 1, 1, 16));
+        assertEquals(16 + (Long.MAX_VALUE - 16 * tuned) / regular,
+                MillenniumStock.jobsLeft(Long.MAX_VALUE, tuned, regular, 16));
     }
 
     private static CompoundTag saved(MillenniumSchedule schedule) {
         var root = new CompoundTag();
         schedule.save(root);
         return root;
+    }
+
+    @Test
+    void nativeRecipeTickRetainsTheBlockedSearchUntilItsNextLookup() throws Exception {
+        var clock = new AtomicLong();
+        var definition = MultiblockMachineDefinition.createDefinition(new ResourceLocation("gt_shanhai", "grid_retry_test"));
+        var holder = (IMachineBlockEntity) Proxy.newProxyInstance(IMachineBlockEntity.class.getClassLoader(),
+                new Class<?>[]{IMachineBlockEntity.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getRootStorage" -> null;
+                    case "getDefinition" -> definition;
+                    case "getOffsetTimer" -> clock.get();
+                    default -> throw new AssertionError(method);
+                });
+        var controller = new MillenniumControllerMachine(holder);
+        var plan = MillenniumControllerMachine.class.getDeclaredField("schedule");
+        plan.setAccessible(true);
+        var production = (MillenniumSchedule) plan.get(controller);
+        // Substitute the recipe lookup only. GT decides whether to run it and when to unsubscribe.
+        class GridLookup extends RecipeLogic {
+            final TickableSubscription ticks = new TickableSubscription(this::serverTick);
+            int searches;
+            String result = "wireless_full";
+
+            GridLookup() {
+                super(controller);
+                subscription = ticks;
+            }
+
+            @Override public void findAndHandleRecipe() {
+                searches++;
+                production.waiting(result);
+            }
+        }
+        var lookup = new GridLookup();
+        lookup.ticks.run();
+        assertEquals(1, lookup.searches);
+        assertTrue(lookup.ticks.isStillSubscribed());
+
+        lookup.result = "idle";
+        for (int tick = 1; tick < 5; tick++) {
+            clock.set(tick);
+            lookup.ticks.run();
+        }
+        assertEquals(1, lookup.searches);
+        clock.set(5);
+        lookup.ticks.run();
+        assertEquals(2, lookup.searches);
+        assertFalse(lookup.ticks.isStillSubscribed(), "An empty retry must release the native subscription");
+    }
+
+    @Test
+    void automaticSearchRetriesExternalGridFailuresUntilAdmissionOrFuelRemoval() {
+        var rod = new ResourceLocation(GENERATE + "draconium_antimatter_fuel_rod");
+        assertFalse(schedule.keepSubscribing());
+        for (String reason : List.of("wireless_full", "wireless_unavailable")) {
+            schedule.waiting(reason);
+            assertTrue(schedule.keepSubscribing(), reason);
+            schedule.admitted(rod, FULL);
+            assertFalse(schedule.keepSubscribing());
+            schedule.waiting(reason);
+            // An empty lookup clears the previous rejection if the fuel was removed.
+            schedule.waiting("idle");
+            assertFalse(schedule.keepSubscribing());
+        }
+        schedule.waiting("wireless_owner");
+        assertFalse(schedule.keepSubscribing());
+        assertTrue(schedule.command(add(rod.toString(), 1), 6, FULL));
+        assertTrue(schedule.command(action("start"), 6, FULL));
+        schedule.waiting("missing");
+        assertTrue(schedule.keepSubscribing());
+        schedule.admitted(rod, FULL);
+        schedule.delivered(rod);
+        assertFalse(schedule.keepSubscribing());
     }
 
     @Test
@@ -57,7 +169,7 @@ class MillenniumScheduleTest {
         assertTrue(schedule.matchesPaidDuration(960));
         schedule.waiting("wireless_full");
         assertEquals("wireless_full", snapshot(schedule).getString("Reason"));
-        assertEquals("paused", schedule.view(6, FULL, false).getString("Reason"));
+        assertEquals("paused", schedule.statusReason(false));
         schedule.waiting("running");
         assertEquals("queue_ready", snapshot(schedule).getString("Reason"));
     }
@@ -79,7 +191,7 @@ class MillenniumScheduleTest {
         for (String actual : List.of("missing", "wireless_owner", "wireless_full", "wireless_unavailable")) {
             schedule.waiting(actual);
             assertEquals(actual, snapshot(schedule).getString("Reason"));
-            assertEquals("paused", schedule.view(5, FULL, false).getString("Reason"));
+            assertEquals("paused", schedule.statusReason(false));
         }
     }
 
@@ -250,7 +362,7 @@ class MillenniumScheduleTest {
             plan.waiting("output");
             plan = MillenniumSchedule.load(saved(plan), id, 6, FULL);
             assertEquals(remaining, snapshot(plan).getLong("Remaining"));
-            assertEquals("paused", plan.view(6, FULL, false).getString("Reason"));
+            assertEquals("paused", plan.statusReason(false));
             plan.delivered(id);
             var after = snapshot(plan);
             plan.delivered(id);

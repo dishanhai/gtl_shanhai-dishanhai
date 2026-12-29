@@ -210,8 +210,13 @@ final class MillenniumMining {
         }
         revision++;
         machine.markDirty();
-        if (action.equals("auto") || action.equals("buyAuto")) machine.researchChanged();
-        else if (product >= 0 || action.equals("project") || action.equals("rotate")
+        if (action.equals("auto") || action.equals("buyAuto")) {
+            machine.researchChanged();
+            // A successful purchase is the only zero-to-positive transition in the shared ledger.
+            if (product == PulseLedger.AUTO) MillenniumWorld.forEachLoaded(level.getServer(), (world, peer) -> {
+                if (peer != machine) peer.mining().tuningRestored(owner);
+            });
+        } else if (product >= 0 || action.equals("project") || action.equals("rotate")
                 || action.equals("ring") || action.equals("core")) machine.refreshProjection();
         return "ok";
     }
@@ -231,25 +236,48 @@ final class MillenniumMining {
         return visible | (ring && a.spectrum() ? 32 : 0) | (core && a.core() ? 64 : 0);
     }
 
-    /** No side effects for a JEI preview, a failed lookup, or a recipe with a replacement data-pack ID. */
-    MillenniumTech terms(ResourceLocation id, String job) {
+    int tuningAllowance() {
         var current = machine.archive().current();
         if (!auto || !current.has("x") || current.revision() >= Long.MAX_VALUE - 1
                 || !(machine.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
-                || !ReplaySaveGuard.allowsMutation()) return current;
+                || !ReplaySaveGuard.allowsMutation()) return 0;
+        return PulseLedger.get(level).account(machine.archive().owner()).autoBatches();
+    }
+
+    /** No side effects for a JEI preview, a failed lookup, or a recipe with a replacement data-pack ID. */
+    MillenniumTech terms(ResourceLocation id, String job) {
+        return terms(id, job, tuningAllowance());
+    }
+
+    MillenniumTech terms(ResourceLocation id, String job, int allowance) {
+        var current = machine.archive().current();
+        if (allowance <= 0) return current;
         var fuel = MillenniumFuel.find(job);
         String target = MillenniumProduction.computation(id) ? "c"
                 : fuel != null && !fuel.rod() ? "g"
                 : "deuterium".equals(job) || "tritium".equals(job) ? "s" : current.profile();
-        if (target.equals(current.profile()) || PulseLedger.get(level).account(machine.archive().owner()).autoBatches() == 0)
-            return current;
+        if (target.equals(current.profile())) return current;
         return new MillenniumTech(current.mask(), current.points(), current.carry(), target, current.revision(), current.jobs());
+    }
+
+    void tuningRestored(UUID owner) {
+        if (!auto || !owner.equals(machine.archive().owner()) || !machine.archive().current().has("x")) return;
+        var logic = machine.getRecipeLogic();
+        if (!logic.isIdle() || logic.getDuration() != 0) return;
+        logic.markLastRecipeDirty();
+        logic.updateTickSubscription();
     }
 
     void chargeTuning() {
         var ledger = PulseLedger.get((ServerLevel) machine.getLevel());
         var owner = machine.archive().owner();
         if (ledger.useAuto(owner) && ledger.account(owner).autoBatches() == 0) auto = false;
+    }
+
+    void writeAutoTuning(CompoundTag tag, PulseLedger.Account account) {
+        // Another controller can spend the final shared charge while this one stays enabled.
+        tag.putBoolean("Auto", auto);
+        tag.putInt("AutoBatches", account.autoBatches());
     }
 
     CompoundTag view(ServerPlayer player, int request, String result) {
@@ -267,7 +295,7 @@ final class MillenniumMining {
         tag.putString("Status", reason == null ? status : reason);
         tag.putLong("Revision", stamp(a));
         tag.putBoolean("Enabled", enabled);
-        tag.putBoolean("Auto", auto && a.autoBatches() > 0);
+        writeAutoTuning(tag, a);
         tag.putBoolean("Spectrum", a.spectrum());
         tag.putBoolean("Core", a.core());
         tag.putBoolean("Gallery", a.gallery());
@@ -302,7 +330,6 @@ final class MillenniumMining {
         tag.putInt("Charts", a.charts());
         tag.putInt("Projections", a.projections());
         tag.putInt("Projection", (style(level) & 31) - 1);
-        tag.putInt("AutoBatches", a.autoBatches());
         return tag;
     }
 

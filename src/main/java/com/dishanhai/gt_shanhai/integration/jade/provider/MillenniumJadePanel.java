@@ -118,8 +118,9 @@ final class MillenniumJadePanel extends Element {
             var port = MillenniumJadeData.port(tag, dimension, String.valueOf(ForgeRegistries.BLOCKS.getKey(block.getBlock())));
             if (port != null) {
                 Component state = telemetry(port.installed() ? "installed" : "detached");
-                if (port.bound() != null) state = summary(state, telemetry(port.bound() ? "paired" : "unpaired"));
-                paragraph(INSET, state, port.installed() ? theme.good() : theme.secondary());
+                if (port.pairing() != null) state = summary(state, telemetry(port.pairing()));
+                paragraph(INSET, state, "invalid_link".equals(port.pairing()) ? theme.warning()
+                        : port.installed() ? theme.good() : theme.secondary());
             }
         }
         footer(dossier, title == name ? null : series);

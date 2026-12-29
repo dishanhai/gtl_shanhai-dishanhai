@@ -40,18 +40,25 @@ public enum MillenniumJadeData implements IServerDataProvider<BlockAccessor> {
             readings = new CompoundTag();
             readings.putString("Port", part.getDefinition().getId().toString());
             readings.putBoolean("Installed", part.isFormed());
-            if (part instanceof MillenniumResearchHatch receiver) readings.putBoolean("Bound", receiver.isBound());
+            if (part instanceof MillenniumResearchHatch receiver) {
+                // Omit Bound on unreadable records so older panels cannot report a successful pairing.
+                if (receiver.hasInvalidLink()) readings.putBoolean("InvalidLink", true);
+                else readings.putBoolean("Bound", receiver.isBound());
+            }
         } else return;
         readings.putString("Dimension", level.dimension().location().toString());
         data.put(DATA, readings);
     }
 
-    record Port(boolean installed, @Nullable Boolean bound) {}
+    record Port(boolean installed, @Nullable String pairing) {}
 
     static @Nullable Port port(CompoundTag tag, String dimension, String block) {
         if (!dimension.equals(tag.getString("Dimension")) || !block.equals(tag.getString("Port"))) return null;
         var installed = flag(tag, "Installed");
-        return installed == null ? null : new Port(installed, flag(tag, "Bound"));
+        if (installed == null) return null;
+        if (Boolean.TRUE.equals(flag(tag, "InvalidLink"))) return new Port(installed, "invalid_link");
+        var bound = flag(tag, "Bound");
+        return new Port(installed, bound == null ? null : bound ? "paired" : "unpaired");
     }
 
     private static @Nullable Boolean flag(CompoundTag tag, String key) {
