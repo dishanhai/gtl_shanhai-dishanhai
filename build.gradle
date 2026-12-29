@@ -1205,19 +1205,20 @@ void configureRuntimeAssets() {
                 new java.util.zip.ZipOutputStream(new FileOutputStream(compactJar)).withCloseable { target ->
                     target.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
                     source.entries().each { entry ->
-                        def copy = new java.util.zip.ZipEntry(entry)
+                        def copy = new java.util.zip.ZipEntry(entry.name)
+                        if (entry.time >= 0L) copy.setTime(entry.time)
+                        if (entry.extra != null) copy.setExtra(entry.extra)
+                        if (entry.comment != null) copy.setComment(entry.comment)
                         if (entry.directory) {
                             copy.setMethod(java.util.zip.ZipEntry.STORED)
                             copy.setSize(0L)
                             copy.setCompressedSize(0L)
                             copy.setCrc(0L)
                         }
-                        else if (copy.method == java.util.zip.ZipEntry.DEFLATED) {
+                        else {
+                            copy.setMethod(java.util.zip.ZipEntry.DEFLATED)
                             // The target is recompressed, so let the JDK write
                             // the resulting size and CRC in the data descriptor.
-                            copy.setSize(-1L)
-                            copy.setCompressedSize(-1L)
-                            copy.setCrc(-1L)
                         }
                         target.putNextEntry(copy)
                         source.getInputStream(entry).withCloseable { it.transferTo(target) }
