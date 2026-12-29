@@ -1,0 +1,5 @@
+!impact_scene.py
+!impact_check.py
+!starfall_impact.json
+*.blend[0-9]*
+__pycache__/

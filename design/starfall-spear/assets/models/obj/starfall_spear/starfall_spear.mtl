@@ -1,0 +1,24 @@
+newmtl main
+Kd 1 1 1
+Ka 1 1 1
+map_Kd #main
+forge_TintIndex -1
+
+newmtl ring
+Kd 1 1 1
+Ka 1 1 1
+map_Kd #ring
+forge_TintIndex -1
+
+newmtl obelisk_core
+Kd 1 1 1
+Ka 1 1 1
+map_Kd #obelisk_core
+forge_TintIndex -1
+
+newmtl obelisk_hull
+Kd 1 1 1
+Ka 1 1 1
+map_Kd #obelisk_hull
+forge_TintIndex -1
+

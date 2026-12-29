@@ -1,0 +1,8 @@
+!assemble.py
+!armour.py
+!cuts.py
+!plasma.py
+!scene.py
+!check.py
+__pycache__/
+*.blend1

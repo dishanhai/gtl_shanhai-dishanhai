@@ -1,0 +1,7 @@
+*.blend binary
+*.schem binary
+*.obj text eol=lf
+*.mtl text eol=lf
+*.json text eol=lf
+*.fsh text eol=lf
+*.py text eol=lf

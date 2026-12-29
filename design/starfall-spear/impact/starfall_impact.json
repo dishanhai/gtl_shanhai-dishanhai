@@ -1,0 +1,12 @@
+{
+  "vertex": "gt_shanhai:heliolift_chart",
+  "fragment": "gt_shanhai:starfall_impact",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"Viewport","type":"float","count":2,"values":[960,540]},
+    {"name":"Impact","type":"float","count":3,"values":[-1,0,0]}
+  ]
+}
