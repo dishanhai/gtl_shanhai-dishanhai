@@ -1,0 +1,12 @@
+<!-- Managed by ModLens runtime -->
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="ModLens Client" type="GradleRunConfiguration" factoryName="Gradle">
+    <ExternalSystemSettings>
+      <option name="externalProjectPath" value="$PROJECT_DIR$" />
+      <option name="externalSystemIdString" value="GRADLE" />
+      <option name="scriptParameters" value="--init-script &quot;$PROJECT_DIR$/.modlens/runtime/init.gradle&quot; --no-configuration-cache" />
+      <option name="taskNames"><list><option value="runClient" /></list></option>
+    </ExternalSystemSettings>
+    <method v="2" />
+  </configuration>
+</component>
