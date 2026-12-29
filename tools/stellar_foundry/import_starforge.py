@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +40,70 @@ END = (468, 704, 612, 784)
 DETAIL = (208, 216, 368, 308)
 WINDOWS = {'grille': (669, 8, 733, 40), 'lance': (106, 168, 218, 176),
            'lamp': (420, 152, 468, 160), 'rail': (106, 168, 218, 176)}
+
+
+# The local Starfall importer also reads Clausewitz mesh properties through this module.
+def _string(data: bytes, offset: int, length: int) -> tuple[str, int]:
+    value = data[offset:offset + length]
+    if value.endswith(b"\x00"):
+        value = value[:-1]
+    return value.decode("latin-1"), offset + length
+
+
+def _values(data: bytes, offset: int) -> tuple[list[object], int]:
+    kind = data[offset:offset + 1]
+    count = struct.unpack_from("<i", data, offset + 1)[0]
+    offset += 5
+    if kind == b"i":
+        size = count * 4
+        return list(struct.unpack_from(f"<{count}i", data, offset)), offset + size
+    if kind == b"f":
+        size = count * 4
+        return list(struct.unpack_from(f"<{count}f", data, offset)), offset + size
+    if kind == b"s":
+        length = struct.unpack_from("<i", data, offset)[0]
+        value, _ = _string(data, offset + 4, length)
+        return [value], offset + 4 + length
+    raise ValueError(f"unsupported Clausewitz property type {kind!r}")
+
+
+def read_mesh(path: Path) -> ET.Element:
+    data = path.read_bytes()
+    if data[:4] != b"@@b@":
+        raise ValueError(f"{path} is not a Clausewitz binary mesh")
+    root = ET.Element("File")
+    stack = [root]
+    depth = 0
+    offset = 4
+    while offset < len(data):
+        marker = data[offset:offset + 1]
+        if marker == b"[":
+            level = 0
+            while data[offset:offset + 1] == b"[":
+                level += 1
+                offset += 1
+            end = data.index(b"\x00", offset)
+            name = data[offset:end].decode("latin-1")
+            offset = end + 1
+            if level <= depth:
+                stack = stack[:level]
+            node = ET.SubElement(stack[-1], name)
+            stack.append(node)
+            depth = level
+        elif marker == b"!":
+            offset += 1
+            length = data[offset]
+            offset += 1
+            name, offset = _string(data, offset, length)
+            values, offset = _values(data, offset)
+            stack[-1].set(name, json.dumps(values, separators=(",", ":")))
+        else:
+            raise ValueError(f"unknown Clausewitz mesh marker at byte {offset}")
+    return root
+
+
+def array(node: ET.Element, name: str) -> list[object]:
+    return json.loads(node.get(name, "[]"))
 
 
 def chamber() -> Part:
