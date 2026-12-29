@@ -44,6 +44,8 @@ NUL
 *.log.gz
 *.txt
 *.py
+!/modpack/ftbquests/build_sky.py
+!/modpack/ftbquests/check_chapter.py
 !/technical-docs/universe-united/gen_universe_ambience.py
 !/technical-docs/universe-united/gen_universe_scene_scores.py
 !/technical-docs/universe-united/gen_observatory_audio.py
@@ -63,6 +65,11 @@ Thumbs.db
 !/docs/release/gt_shanhai-v4.9.5.md
 !/docs/release/gt-shanhai-v5.0.0.md
 !technical-docs/*.md
+!technical-docs/heliolift/references.md
+!/technical-docs/heliolift/ui/verification.json
+!/technical-docs/heliolift/sky/verification.json
+!/technical-docs/heliolift/sky-picker/verification.json
+!/technical-docs/heliolift/native/verification.json
 !/technical-docs/millennium-stars/材质验收.md
 !/technical-docs/millennium-stars/世界加载.md
 !/technical-docs/ukn-visual-20261212/screenshots.json
@@ -80,6 +87,7 @@ Thumbs.db
 !/.github/*check_guidance_text.py
 !/.github/artwork/5.0/render.py
 !/.github/*forge_candidate.py
+!/.github/test_installer.py
 !/.github/*resolve_forge_dependencies.py
 
 # 观星台正式验收复用离屏探针
@@ -99,6 +107,11 @@ Thumbs.db
 !/.env.example
 !/tools/asteria/
 !/tools/asteria/*.py
+!/tools/heliolift/
+!/tools/heliolift/layout.py
+!/tools/heliolift/resources.py
+!/tools/stellar_foundry/
+!/tools/stellar_foundry/*.py
 !/tools/editorial-icons/
 /tools/editorial-icons/*
 !/tools/editorial-icons/*.py

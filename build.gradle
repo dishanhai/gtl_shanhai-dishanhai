@@ -18,6 +18,96 @@ java {
     withSourcesJar()
 }
 
+// 普通 test 保留旧版编译依赖。4.0 各专项分别使用对应底包和 Core 内嵌的 CGSE。
+tasks.named('test') { exclude '**/Gtl40ContractTest.class', '**/EnhancedCoreFactoryContractTest.class' }
+def registerGtl40 = { String suffix, String modsProperty, Map digests ->
+    def directory = layout.buildDirectory.dir("gtl40${suffix}/mods")
+    def coreName = digests.keySet().find { it.startsWith('gtlcore-') }
+    def addName = digests.keySet().find { it.startsWith('gtladditions-') }
+    def engineName = digests.keySet().find { it.startsWith('cgse-engine-') }
+    def enhancedName = digests.keySet().find { it.startsWith('GTL-Enhancedcore-') }
+    def mods = providers.gradleProperty(modsProperty)
+    // 旧版专项仍可以只提供 Core 和 ADD。星空版必须验证增强核心的结构谓词。
+    def withEnhanced = suffix == 'Star' || (mods.present && file(mods.get() + '/' + enhancedName).isFile())
+    def selected = [coreName, addName, engineName].collect { directory.get().file(it) }
+    def stage = tasks.register("stageGtl40${suffix}") {
+        def originals = mods.map { dir ->
+            def names = withEnhanced ? [coreName, addName, enhancedName] : [coreName, addName]
+            names.collect { file(dir + '/' + it) }
+        }
+        inputs.files(originals.orElse([])).withPropertyName('gtl40Originals')
+        inputs.property('expectedSha256', digests)
+        outputs.dir(directory)
+        doLast { task ->
+            if (!mods.present || mods.get().isBlank()) throw new GradleException("Provide -P${modsProperty}=<GTL 4.0 mods directory>")
+            // Windows JDK 读取 worker 参数文件时可能误解中文实例路径。只将通过摘要校验的副本放入测试目录。
+            def stageJar = { String name, InputStream stream ->
+                def temp = new File(task.temporaryDir, name)
+                def digest = java.security.MessageDigest.getInstance('SHA-256')
+                new java.security.DigestInputStream(stream, digest).withCloseable { input ->
+                    temp.withOutputStream { output -> input.transferTo(output) }
+                }
+                def sha = digest.digest().encodeHex().toString()
+                if (sha != digests[name]) throw new GradleException("Wrong GTL 4.0 artifact SHA-256: $name ($sha)")
+                java.nio.file.Files.move(temp.toPath(), directory.get().file(name).asFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            originals.get().each { jar ->
+                if (!jar.isFile()) throw new GradleException("Missing GTL 4.0 artifact: $jar")
+                stageJar(jar.name, jar.newInputStream())
+            }
+            def core = directory.get().file(coreName).asFile
+            new java.util.zip.ZipFile(core).withCloseable { archive ->
+                def nested = archive.getEntry('META-INF/jars/' + engineName)
+                if (nested == null) throw new GradleException("Missing embedded $engineName")
+                stageJar(engineName, archive.getInputStream(nested))
+            }
+        }
+    }
+    tasks.register("testGtl40${suffix}", Test) {
+        group = 'verification'
+        description = "Verify GTL 4.0${suffix} compatibility against -P${modsProperty}=<mods directory>."
+        testClassesDirs = sourceSets.test.output.classesDirs
+        include '**/Gtl40ContractTest.class', '**/GtlCoreInputContractTest.class', '**/GtlAdditionsCompatibilityTest.class',
+                '**/RecipeThreadTimingMixinCompatibilityTest.class', '**/QuickUploadTargetCopyTest.class', '**/HelioliftGtlDemandTest.class',
+                '**/GtlCoreStarGraphContractTest.class', '**/GtlAddConversionContractTest.class',
+                '**/GtlCoreStarSupplyContractTest.class', '**/SubspaceSatelliteContractTest.class',
+                '**/GtlCoreGraphPresenceCompatibilitySourceTest.class', '**/PatternCacheReloadTest.class',
+                '**/PatternSlotConsumptionTest.class'
+        dependsOn stage
+        systemProperty 'gtsh.gtl40Mods', directory.get().asFile.absolutePath
+        systemProperty 'gtsh.gtl40Core', coreName
+        systemProperty 'gtsh.gtl40Add', addName
+        systemProperty 'gtsh.gtl40Engine', engineName
+        if (withEnhanced) {
+            include '**/EnhancedCoreFactoryContractTest.class'
+            def enhanced = directory.get().file(enhancedName).asFile
+            inputs.file(enhanced).withPropertyName('enhancedCoreJar')
+            systemProperty 'gtsh.enhancedCoreJar', enhanced.absolutePath
+        }
+        classpath = files(selected) + tasks.named('test', Test).get().classpath.filter { jar ->
+            !['gtlcore-', 'gtladditions-', 'cgse-engine-'].any { jar.name.startsWith(it) }
+        }
+    }
+}
+registerGtl40('', 'gtl40Mods', [
+        'GTL-Enhancedcore-6.9.5.jar': '4cebce1737ec198cc654744dff39777beccf6697b4bd0bac54b94ffa2b9b3702',
+        'gtlcore-1.2.3.4.jar': '2ec9eda8cb0b54637c0a68d485cb1d3173bfe68358ddf74f5315cb16cadf62dd',
+        'gtladditions-3.6.10Custom-fix3.jar': '8e5ac6d564964fd4faef3d490d2f32e08d7052abf854455a155077425ca1f322',
+        'cgse-engine-0.5.0.jar': 'a940150e073155d4712872a53498e24ea4cb15fbd20e3344092a896f2d170304'
+])
+def gtl40Fix1 = [
+        'GTL-Enhancedcore-7.5.2.jar': 'd5873213a5e9da7557c936cb62686e1818c22a0e53cc9aecf3e9cb1cbaa46468',
+        'gtlcore-1.2.3.4-fix1.jar': 'a0e958b4c93cd24c0aed8b41f85e29c1e69220a4a2b365a839371563495f2b97',
+        'cgse-engine-0.5.3.jar': '851010a01215af810b8d96f35d81fd98a50544575876f99b948f988afdf1a070'
+]
+registerGtl40('Mainline', 'gtl40MainlineMods', gtl40Fix1 + [
+        'gtladditions-3.6.12Custom.jar': '571bbb0419412a1955b8a52e97eba44204d915f41e986003d611c0e9cdfd2ca4'
+])
+registerGtl40('Star', 'gtl40StarMods', gtl40Fix1 + [
+        'gtladditions-3.6.12Custom_SubSpace.jar': '859fb6a35afacf1c8ab0b780dccf7ad9d814a16c2b194c9aae914b20790cc889'
+])
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
@@ -1092,6 +1182,7 @@ void configureRuntimeAssets() {
         dependsOn packRuntime
         inputs.files(packRuntime).withPathSensitivity(PathSensitivity.RELATIVE)
         systemProperty 'shanhai.compactResources', compact.get().dir('resources').asFile.absolutePath
+        systemProperty 'shanhai.processedResources', resources.get().destinationDir.absolutePath
     }
 
     tasks.named('jar') {
@@ -1101,6 +1192,46 @@ void configureRuntimeAssets() {
         exclude { entry ->
             !entry.isDirectory() && entry.file.toPath().startsWith(resources.get().destinationDir.toPath()) &&
                     entry.path in replaced.get()
+        }
+    }
+
+    // Forge rewrites every ZIP entry during remapping. Repack afterwards while
+    // retaining the source order, which keeps the manifest first.
+    tasks.matching { it.name == 'reobfJar' }.configureEach {
+        doLast { task ->
+            def jar = layout.buildDirectory.file('reobfJar/output.jar').get().asFile
+            def compactJar = new File(task.temporaryDir, 'compact.jar')
+            new java.util.zip.ZipFile(jar).withCloseable { source ->
+                new java.util.zip.ZipOutputStream(new FileOutputStream(compactJar)).withCloseable { target ->
+                    target.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+                    source.entries().each { entry ->
+                        def copy = new java.util.zip.ZipEntry(entry)
+                        if (entry.directory) {
+                            copy.setMethod(java.util.zip.ZipEntry.STORED)
+                            copy.setSize(0L)
+                            copy.setCompressedSize(0L)
+                            copy.setCrc(0L)
+                        }
+                        else if (copy.method == java.util.zip.ZipEntry.DEFLATED) {
+                            // The target is recompressed, so let the JDK write
+                            // the resulting size and CRC in the data descriptor.
+                            copy.setSize(-1L)
+                            copy.setCompressedSize(-1L)
+                            copy.setCrc(-1L)
+                        }
+                        target.putNextEntry(copy)
+                        source.getInputStream(entry).withCloseable { it.transferTo(target) }
+                        target.closeEntry()
+                        if (copy.size != entry.size || copy.crc != entry.crc) {
+                            throw new GradleException("Corrupt release entry: ${entry.name}")
+                        }
+                    }
+                }
+            }
+            if (compactJar.length() < jar.length()) {
+                java.nio.file.Files.move(compactJar.toPath(), jar.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
         }
     }
 }
