@@ -14,7 +14,9 @@ DEST = ROOT / "src/main/resources"
 ASSETS = "assets/gt_shanhai/"
 DATA = "data/gt_shanhai/"
 LIGHT_ONLY = {"heliolift_jet", "heliolift_plasma"}
-CONTROLLERS = {"heliolift_controller_" + tier for tier in ("standard", "ab", "o")}
+LEGACY_CONTROLLERS = {"heliolift_controller_" + tier for tier in ("standard", "ab", "o")}
+MINIATURE = "heliolift_miniature"
+EXTERNAL_BLOCKS = LEGACY_CONTROLLERS | {"heliolift_controller", MINIATURE}
 COMPONENTS = {"heliolift_coil", "heliolift_matrix", "heliolift_stabilizer", "heliolift_sync_core"}
 
 
@@ -94,12 +96,13 @@ def check_installation(expected):
     pickaxe = json.loads((DEST / "data/minecraft/tags/blocks/mineable/pickaxe.json").read_bytes())
     require("#gt_shanhai:heliolift_structure" in pickaxe["values"], "Missing Heliolift pickaxe tag")
 
-    # GT models and the industrial items are maintained outside the Builder pack.
-    extras = {ASSETS + f"{folder}/{name}.json" for name in CONTROLLERS
+    # Controllers, the miniature and the industrial items are maintained outside the Builder pack.
+    extras = {ASSETS + f"{folder}/{name}.json" for name in EXTERNAL_BLOCKS
               for folder in ("models/block", "models/item", "blockstates")}
+    extras.add(DATA + f"loot_tables/blocks/{MINIATURE}.json")
     extras.update(ASSETS + f"models/item/{name}.json" for name in COMPONENTS)
     for name in extras:
-        require((DEST / name).is_file(), f"Missing Heliolift model: {name}")
+        require((DEST / name).is_file(), f"Missing Heliolift resource: {name}")
     for folder in {Path(name).parent for name in expected}:
         for path in (DEST / folder).glob("heliolift_*"):
             if path.is_file():
@@ -108,7 +111,7 @@ def check_installation(expected):
     for locale in ("zh_cn", "zh_tw", "en_us"):
         pairs = json.loads((DEST / ASSETS / "lang" / f"{locale}.json").read_bytes(), object_pairs_hook=list)
         labels = [(k, v) for k, v in pairs if k.startswith("block.gt_shanhai.heliolift_")]
-        require(sorted(k for k, _ in labels) == sorted("block.gt_shanhai." + name for name in blocks | CONTROLLERS)
+        require(sorted(k for k, _ in labels) == sorted("block.gt_shanhai." + name for name in blocks | EXTERNAL_BLOCKS)
                 and all(isinstance(v, str) and v.strip() for _, v in labels), f"Invalid block names: {locale}")
 
     textures = Path(ASSETS) / "textures/block"
