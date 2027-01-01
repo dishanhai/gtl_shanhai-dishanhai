@@ -1,6 +1,6 @@
 # 举星者的背景选择与衔接
 
-[离线试选](heliolift/sky-picker/index.html) · [20 种转场原速对照](heliolift/sky-picker/all-transitions.mp4) · [转场分帧](heliolift/sky-picker/transitions.png) · [实机录像](heliolift/sky-picker/terminal.mp4) · [校验记录](heliolift/sky-picker/verification.json)
+[离线试选](heliolift/sky-picker/index.html) · [20 种转场原速对照](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky-picker/all-transitions.mp4) · [转场分帧](heliolift/sky-picker/transitions.png) · [实机录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky-picker/terminal.mp4) · [校验记录](heliolift/sky-picker/verification.json)
 
 ## 在终端里试选
 
@@ -32,7 +32,7 @@
 
 ## 改动前
 
-工作树起点为 `b907bfa357ccfdfc26fadf413520dc3580cac8da`，含尚未提交的终端及并行开发改动。对照用[上一版的实机录像](heliolift/sky/terminal.mp4)、[十二帧对照](heliolift/sky/terminal-frames.png)和[校验记录](heliolift/sky/verification.json)。实际加载的 GTSH 5.0.1.Alpha.1 主包 SHA-256 为 `cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27`。
+工作树起点为 `b907bfa357ccfdfc26fadf413520dc3580cac8da`，含尚未提交的终端及并行开发改动。对照用[上一版的实机录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky/terminal.mp4)、[十二帧对照](heliolift/sky/terminal-frames.png)和[校验记录](heliolift/sky/verification.json)。实际加载的 GTSH 5.0.1.Alpha.1 主包 SHA-256 为 `cf57c703a19201e6dfd3598e5f4fa6a52cb5324944d9bbcefd691f08edea4e27`。
 
 Forge 47.4.16，Minecraft 1.20.1。隔离单人世界，双手留空，站在 (800.5, 84, 800.5) 仰视 O 型下极锚座 (800, 88, 800)，从部件使用入口打开终端。相机偏航 −0.39、俯仰 0.52 弧度，缩放 100%。1920 × 1080，GUI 缩放 4，另有 1280 × 960、GUI 缩放 4 的三语光谱页。原终端每页固定一种背景，按 1–5 切页直接替换，按 F 收放检查栏。背景随全局减动偏好停在首帧。
 
@@ -87,7 +87,7 @@ Forge 47.4.16，Minecraft 1.20.1。隔离单人世界，双手留空，站在 (8
 
 ![仪表版在现场页试选光弧。左侧是 O 型机体，右侧可选背景、减动、取消或保存。](heliolift/sky-picker/terminal.png)
 
-[经典版实录](heliolift/sky-picker/classic-terminal.mp4) · [光弧原图](heliolift/sky-picker/classic-terminal.png) · [经典版五页全对照](heliolift/sky-picker/classic-matrix.png)
+[经典版实录](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky-picker/classic-terminal.mp4) · [光弧原图](heliolift/sky-picker/classic-terminal.png) · [经典版五页全对照](heliolift/sky-picker/classic-matrix.png)
 
 | 时间 | 操作 |
 | --- | --- |
@@ -138,4 +138,4 @@ Forge 47.4.16，Minecraft 1.20.1。隔离单人世界，双手留空，站在 (8
 
 [独立网页](heliolift/sky-picker/index.html)内嵌游戏片元程序正文，替换 GLSL 版本头并补充 WebGL 2 的精度声明。无外置脚本、图片或网络请求。浏览器检查覆盖 114 个页签、参考星型与风格的有效组合，以及窄窗、高对比、按键、关闭后恢复、损坏文件、写入失败重试、上下文恢复和两个完整循环。这里的浏览器偏好以浏览器允许本地存储为前提。
 
-[五格视频](heliolift/sky-picker/all-transitions.mp4)来自独立绘制的背景，画面不含游戏模型。1920 × 1080，每秒 60 帧，时长 18 秒，四轮各五个方向覆盖全部 20 种不同风格之间的切换。回读后每格均为 1,080 个不同的画面。[分帧图](heliolift/sky-picker/transitions.png)将周期固定在同一相位，沿行对照 0、125、250、375 和 500 毫秒的变化。
+[五格视频](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky-picker/all-transitions.mp4)来自独立绘制的背景，画面不含游戏模型。1920 × 1080，每秒 60 帧，时长 18 秒，四轮各五个方向覆盖全部 20 种不同风格之间的切换。回读后每格均为 1,080 个不同的画面。[分帧图](heliolift/sky-picker/transitions.png)将周期固定在同一相位，沿行对照 0、125、250、375 和 500 毫秒的变化。

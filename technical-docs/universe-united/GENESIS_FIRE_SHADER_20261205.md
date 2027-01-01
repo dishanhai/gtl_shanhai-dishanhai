@@ -30,7 +30,7 @@ RTX 4060 Laptop GPU，同一画幅、同一主徽位置。每个画幅分别检�
 | 560 × 900 | 57 → 56 px | 4.40 |
 | 2560 × 1080 | 353 → 353 px | 4.47 |
 
-[同位置裁切对照，左为原版，右为新版](verification/genesis-fire-shader-20261205/artwork-comparison.png)。在 2560 × 1600 离屏完整背景通道中，GPU 用时中位数约为原版 0.52 ms、新版 1.16 ms。细纹会受网格拟合及片元采样影响。
+[同位置裁切对照，左为原版，右为新版](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-shader-20261205/artwork-comparison.png)。在 2560 × 1600 离屏完整背景通道中，GPU 用时中位数约为原版 0.52 ms、新版 1.16 ms。细纹会受网格拟合及片元采样影响。
 
 ## Forge 构建与实机
 
@@ -38,9 +38,9 @@ Forge 47.4.16、JDK 21、105 个模组、简体中文、GUI Scale 2。两组隔�
 
 | 入口 | 截图 |
 | --- | --- |
-| Forge 早期服务，1440 × 900 | [早期视窗](verification/genesis-fire-shader-20261205/forge-early.png) |
-| 游戏内覆盖层，完整模式 | [加载完成](verification/genesis-fire-shader-20261205/overlay-100.png) |
-| 关闭早期窗口，极简模式 | [加载完成](verification/genesis-fire-shader-20261205/minimal-100.png) |
+| Forge 早期服务，1440 × 900 | [早期视窗](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-shader-20261205/forge-early.png) |
+| 游戏内覆盖层，完整模式 | [加载完成](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-shader-20261205/overlay-100.png) |
+| 关闭早期窗口，极简模式 | [加载完成](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-shader-20261205/minimal-100.png) |
 
 `releaseJar`、`earlyGenesisJar` 构建成功。84 项定向测试中 83 项通过，1 项跳过。两个 JAR 内网格与源码逐字节一致，均无运行时原画 PNG。
 

@@ -2,7 +2,7 @@
 
 ## 视觉基线
 
-源码基线为 `2381f5772b8ac1f406366d01052bf8c823758fc2` 加工作树已有修正。改造前选用 Forge 1.20.1、Forge 47.4.16 和简体中文的隔离实例截图。入口为 `/ukn gt_shanhai:worldview_index#overview`，基线使用 GTSH 发行包 `AB66915D556CE787A678EE6F3351716D5E4EB8FDF3A5BB4D07FEEA6A1C8EFF5F`。旧界面把一级导航放在顶部，正文、目录和检查器填满大部分视野，观测背景主要从面板间隙露出。[宽屏 1440 × 900、GUI Scale 2](../../verification/ukn-review-20261203/worldview-archive-wide.png) · [紧凑 960 × 540、GUI Scale 3、字号 125%](../../verification/ukn-review-20261203/worldview-archive-narrow-font125.png) · [基线实机断言](../../verification/ukn-review-20261203/client-assertions.txt)
+源码基线为 `2381f5772b8ac1f406366d01052bf8c823758fc2` 加工作树已有修正。改造前选用 Forge 1.20.1、Forge 47.4.16 和简体中文的隔离实例截图。入口为 `/ukn gt_shanhai:worldview_index#overview`，基线使用 GTSH 发行包 `AB66915D556CE787A678EE6F3351716D5E4EB8FDF3A5BB4D07FEEA6A1C8EFF5F`。旧界面把一级导航放在顶部，正文、目录和检查器填满大部分视野，观测背景主要从面板间隙露出。[宽屏 1440 × 900、GUI Scale 2](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/ukn-review-20261203/worldview-archive-wide.png) · [紧凑 960 × 540、GUI Scale 3、字号 125%](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/ukn-review-20261203/worldview-archive-narrow-font125.png) · [基线实机断言](../../verification/ukn-review-20261203/client-assertions.txt)
 
 ## 页面线框
 

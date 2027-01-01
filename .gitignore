@@ -10,6 +10,18 @@ NUL
 /.worktrees/
 /staging/
 /.manual-check/
+
+# 设计工具本地锁、离线交付与导出演示
+.mc-pixel-workspace.lock
+/design/asteria/Asteria-R*.zip
+/design/asteria/Asteria-Pack.zip
+/design/Heliolift.zip
+/design/Heliolift-Lite.zip
+/design/worldline-boards/Worldline-Boards.zip
+/design/worldline-boards/preview/*.gif
+/design/heliolift/**/Orbit.mp4
+/design/asteria/R5/*.mp4
+
 # 库和源码参考
 /lib/
 /lib_source/
@@ -199,7 +211,6 @@ __pycache__/
 !/gradle/wrapper/gradle-wrapper.properties
 !CLAUDE.md
 !README.md
-!pack.mcmeta
 build.gradle
 !/build.gradle
 !/neoforge-1.21.1/build.gradle

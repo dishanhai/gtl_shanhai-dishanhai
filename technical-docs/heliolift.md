@@ -179,7 +179,7 @@ python -B .github/check_guidance_text.py
 
 | 检查 | 观察结果 |
 | --- | --- |
-| 同机位比较 | [基线](heliolift/baseline.png)与[建成后](heliolift/o-wide.png)使用相同的视角和星心坐标。[实录](heliolift/world.mp4)取自游戏实际帧，1920 × 1080、20 帧每秒、20.7 秒，依次展示绕飞、光路中断和恢复、重载后的远景。 |
+| 同机位比较 | [基线](heliolift/baseline.png)与[建成后](heliolift/o-wide.png)使用相同的视角和星心坐标。[实录](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/world.mp4)取自游戏实际帧，1920 × 1080、20 帧每秒、20.7 秒，依次展示绕飞、光路中断和恢复、重载后的远景。 |
 | 复核时拆改 | 在服务端复核已通过的位置拆掉一格，任务在 (799, 86, 795) 停止，未激活塔尖。玩家重新检查、[补建缺口和塔尖](heliolift/repair.png)共 2 格，再次建造写入 0 格。旁观者的建造操作被拒绝。 |
 | 单块放置 | 在集成服务端用创造玩家的 `useItemOn` 执行 36 次[方块放置](heliolift/materials.png)，覆盖 18 种材料。逐块读取拾取物与掉落表，检查材料及面板。上方两排热屏蔽和标位灯相邻款式各不相同。底排交替使用拾取物和掉落物重放 6 块热屏蔽，面板与原排逐格一致。 |
 | 跨区块接缝 | 在 X=1007 和 X=1008 的交界处[留空](heliolift/ctm-open.png)、[补入不同面板](heliolift/ctm-joined.png)、再拆除和[移动](heliolift/ctm-moved.png)。左右两侧相邻面分别有 2,111 和 2,237 个像素变化，拆回后整帧与初始画面相同。 |

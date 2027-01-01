@@ -1,6 +1,6 @@
 # 世线板 · ULV 至永恒
 
-[16 倍静图](preview/Worldline-16x.png) · [透明总览](preview/Worldline-16x-transparent.png) · [新旧静图](preview/Before-After.png) · [新旧动图](preview/Before-After.gif) · [新版动图](preview/Worldline.gif)
+[16 倍静图](preview/Worldline-16x.png) · [透明总览](preview/Worldline-16x-transparent.png) · [新旧静图](preview/Before-After.png) · [新旧动图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/worldline-boards/preview/Before-After.gif) · [新版动图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/worldline-boards/preview/Worldline.gif)
 
 每组对照左侧为原版，右侧为重绘。四行从左到右依次为 ULV、LV、MV、HV ／ EV、IV、LuV、ZPM ／ UV、UHV、UEV、UIV ／ UXV、OpV、MAX、ET。ET 对应文件名中的 `eternal`。
 
@@ -11,7 +11,7 @@
 | `static-16/` | 16 张 16×16 透明单帧 PNG。与动画第 0 帧一致。 |
 | `large-256/` | 每件单独放大 16 倍，保留透明背景和像素边界。 |
 | `animated/kubejs/assets/dishanhai_item/textures/item/` | 16 张动画帧表及配套的 16 份原始 `.png.mcmeta`。每张纵排 16 个 16×16 帧，6 tick 换帧并插值。 |
-| `preview/` | 放大图、两组 GIF 和 Forge 三行箱子界面裁片。GIF 在 20 tick/s 下模拟板体插值和等级字着色器，96 帧一轮，时长 4.8 秒。GIF 调色板有色差，取色请用 PNG。 |
+| `preview/` | 放大图和 Forge 三行箱子界面裁片。页首链接的两组归档 GIF 在 20 tick/s 下模拟板体插值和等级字着色器，96 帧一轮，时长 4.8 秒。GIF 调色板有色差，取色请用 PNG。 |
 
 动画版需成对使用 PNG 与同名配置。静态版单独使用，避免沿用动画配置。等级字面及暗边已经绘入每帧，字面流光由现有 GTSH 客户端的 `WorldlineGrade` 提供。交付包仅包含材质、预览与说明，未改动注册、模型、着色器或日常实例。
 

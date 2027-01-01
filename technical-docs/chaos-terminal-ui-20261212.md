@@ -52,15 +52,15 @@
 
 **宽屏总览**　模型可操作，右侧可直接读出当前窗口与队列状态。
 
-![宽屏运行总览，左侧原版，右侧候选](chaos-terminal-ui-20261212/compare-wide.png)
+![宽屏运行总览，左侧原版，右侧候选](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-terminal-ui-20261212/compare-wide.png)
 
 **窄屏总览**　诊断和档案在左下角直接可达，启停操作独立在右侧底栏。
 
-![窄屏运行总览，左侧原版，右侧候选](chaos-terminal-ui-20261212/compare-compact.png)
+![窄屏运行总览，左侧原版，右侧候选](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-terminal-ui-20261212/compare-compact.png)
 
 **高对比度确认框**　左侧为复验中发现遮挡的中间版本，右侧为最终候选。原先底层调度数字穿过不透明的面板。修正绘制深度后，启停说明和按钮之间恢复留白，长读数也能显示完整。
 
-![英文高对比度启动确认框，左侧修复前，右侧修复后](chaos-terminal-ui-20261212/compare-confirmation.png)
+![英文高对比度启动确认框，左侧修复前，右侧修复后](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-terminal-ui-20261212/compare-confirmation.png)
 
 两张英文原图均为 1280×960，GUI Scale 4。对比按钮上方矩形 `[100,1160) × [462,538)` 中的 80,560 个像素，RGB 三通道之和高于 300 的像素由 12,143 降至零，修正后该区三通道之和均为 83。另行检查弹窗标题、正文、按钮和取消焦点。
 

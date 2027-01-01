@@ -13,7 +13,7 @@
 
 ## 离屏检验
 
-[同画幅前后对照](verification/genesis-fire-reference-20261205/composition-comparison.png) · [1280 × 800 新版完整帧](verification/genesis-fire-reference-20261205/offscreen-1280x800.png) · [四芒星局部](verification/genesis-fire-reference-20261205/diamond-detail.png)
+[同画幅前后对照](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-reference-20261205/composition-comparison.png) · [1280 × 800 新版完整帧](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-reference-20261205/offscreen-1280x800.png) · [四芒星局部](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-reference-20261205/diamond-detail.png)
 
 使用 RTX 4060 Laptop GPU，固定 3 秒动画时间捕获 Shader 背景，未叠加游戏界面。1280 × 800 的暖金亮区从纵坐标 42 延伸到 756。上端主星、左肩菱星、右上与右下大星的局部峰值分别在 (635, 119)、(583, 307)、(1095, 205) 和 (1058, 679)。图形与截图有轻微相位和亮度差异。
 

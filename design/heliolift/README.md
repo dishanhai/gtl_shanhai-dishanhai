@@ -2,7 +2,7 @@
 
 [现行缩小版](Lite/README.md)已在 Builder 中启用原生自动连接。移动、增删方块和撤销时接缝即时更新，纹样和数量保持不变。可查看[实际编辑动图](Lite/Auto-Connect.webp)，或直接打开[离线实时着色器](Lite/Heliolift.html)，载入本地蓝图并跟随保存。下方保留大尺寸初版的记录与图片。
 
-[18 秒环绕影片](Orbit.mp4) · [O 型全景](O.png) · [采集器近景](Collector.png) · [Builder 直接截图](Builder/Array.png) · [20 种方块样册](Materials.png)
+[18 秒环绕影片](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/heliolift/Orbit.mp4) · [O 型全景](O.png) · [采集器近景](Collector.png) · [Builder 直接截图](Builder/Array.png) · [20 种方块样册](Materials.png)
 
 ![O 型举星者，紫白色蜂巢球壳与八座采集器](O.png)
 

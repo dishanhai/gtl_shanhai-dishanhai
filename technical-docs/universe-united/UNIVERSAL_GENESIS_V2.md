@@ -49,9 +49,9 @@ NeoForge 的独立早期窗口由 FancyModLoader 管理，也有自己的 provid
 
 | 证据 | 测试条件 |
 | --- | --- |
-| [改造前](verification/genesis-v2/before.png) | 用户提供的实际运行画面，2560 × 1600，资源进度 98% |
-| [V2 全屏稳定态](verification/genesis-v2/after-fullscreen.png) | 启用 Forge 早期窗口，实机 framebuffer 为 2560 × 1601，GUI Scale 4，资源进度 97% |
-| [V2 窗口资源重载](verification/genesis-v2/after-reload.png) | 同一进程从全屏切换窗口，1088 × 704，GUI Scale 2，原生重新加载资源时进度 95% |
+| [改造前](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v2/before.png) | 用户提供的实际运行画面，2560 × 1600，资源进度 98% |
+| [V2 全屏稳定态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v2/after-fullscreen.png) | 启用 Forge 早期窗口，实机 framebuffer 为 2560 × 1601，GUI Scale 4，资源进度 97% |
+| [V2 窗口资源重载](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v2/after-reload.png) | 同一进程从全屏切换窗口，1088 × 704，GUI Scale 2，原生重新加载资源时进度 95% |
 
 隔离 Forge 实例关闭早期窗口成功进入主菜单，写入 V2 标记。另一轮启用早期窗口，从首次全屏启动进入菜单，切换窗口大小和 GUI Scale 后触发原生重载。全屏、稳定态、窗口重载和 100% 收束均从实际 Minecraft framebuffer 读图。此次用临时测试挂接捕捉画面和调用原生重载，运行结束后客户端正常退出。更多阶段帧和原始性能数据位于 [隔离实机记录](../../tmp/universal-genesis-v2/forge-capture/)。
 

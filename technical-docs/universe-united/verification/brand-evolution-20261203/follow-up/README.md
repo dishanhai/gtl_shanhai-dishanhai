@@ -6,7 +6,7 @@ JDK 21 与 Forge 47.4.16。发行包 `gt_shanhai-4.9.5.Alpha.4.jar` 的 SHA-256 
 
 - `check releaseJar` 和 `verifyModJar` 通过。JVM 3,143 项通过、1 项跳过，Rust 8 项与 26 个结构包通过。三语扫描零错误。首次整仓构建遇到样板缓存舱调用私有方法，隔离源码快照又遇到同期样板接口类型差异。共享代码更新后，最终包直接由当前工作区构建。[构建原始输出](brand-full-review-build-rerun.log) · [发行包检查](brand-full-review-verify.log) · [三语扫描](brand-full-review-guidance.log)
 - 1440 × 900、GUI Scale 2、简体中文和隔离存档。35 项客户端断言覆盖键盘进入观星台、星图平移与撤销、分支返回保留位置、标准与完整版、工程版、低动效、创世纪纪念模式、静音、跳过、资源重载及以太相引擎铭牌。隔离存档保存完成，进程退出。ModernFix 退出时报告 BufferBuilder 清理警告，先前候选也有同类记录。[实机断言](forge-assertions.txt)
-- [16 秒开屏实录](starfire-forge.mp4) 由 320 张客户端原始帧按实际[采集时间](film-timing.csv)编排为 30 FPS。后期拼入同一发行 JAR 的原创 OGG，实机音轨在运行时通过 OpenAL 播放状态验证。
+- [16 秒开屏实录](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/brand-evolution-20261203/follow-up/starfire-forge.mp4) 由 320 张客户端原始帧按实际[采集时间](film-timing.csv)编排为 30 FPS。后期拼入同一发行 JAR 的原创 OGG，实机音轨在运行时通过 OpenAL 播放状态验证。
 
 主菜单按钮复验另开客户端。首轮在操作按钮前遇到 `glfw.dll` 访问冲突，Java 栈停在 `RenderSystem.limitDisplayFPS`。第二轮用同一发行 JAR 并仅在测试 JVM 中排除该方法的 JIT 编译，完成启动后，桌面控制被用户停止。公告按钮及返回路径仍待复验，本轮启动的隔离进程均已退出。
 

@@ -12,7 +12,7 @@
 
 768×512、42 步标准 LDR（无 Bloom）、种子 `-9049056397827770569`、固定时刻 4.25 秒，相机见[精确参数](../fx-audit/views.tsv)。图像直接来自 RTX 4060 Laptop 的生产 OpenGL FBO；没有用游戏截图或生成图替代离屏输出。
 
-[修前近景](../fx-audit/near-after.png) · [修后近景](near-after.png) · [修后正面](front-after.png) · [修后极轴](pole-after.png) · [近景动态 A/B](near-motion.mp4)
+[修前近景](../fx-audit/near-after.png) · [修后近景](near-after.png) · [修后正面](front-after.png) · [修后极轴](pole-after.png) · [近景动态 A/B](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/fx-r11/near-motion.mp4)
 
 - 同一近景环域中，按 R>64、R−G>10、R−B>20 计入较强暖色，覆盖像素由 43,104 降至 5,801；这是色值阈值，不是物质数量。核心圆区显示亮度 P90 均为约 226/255，灰阶高通相关系数 0.991。
 - 正面两条轴的蓝色阈值截面中位宽从 18/22px 收至 14/18px；两版在量测上限 5.65 个核心半径处均仍能识别两极。这不等同于推断实际光学边界。

@@ -28,7 +28,7 @@
 
 - [交互对照](verification/genesis-fire-rebuild-20261205/compare.html) 提供左右分割滑杆、并排、透明叠加、轮廓、亮度差和单层预览。
 - [原图、首次重绘与修订](verification/genesis-fire-rebuild-20261205/rework-comparison.png) · [改动前后](verification/genesis-fire-rebuild-20261205/before-after.png) · [关闭 Bloom](verification/genesis-fire-rebuild-20261205/bloom-off.png)
-- [各渲染层](verification/genesis-fire-rebuild-20261205/layers.png) · [五档画质](verification/genesis-fire-rebuild-20261205/quality.png) · [6 秒连续录屏](verification/genesis-fire-rebuild-20261205/motion.mp4)
+- [各渲染层](verification/genesis-fire-rebuild-20261205/layers.png) · [五档画质](verification/genesis-fire-rebuild-20261205/quality.png) · [6 秒连续录屏](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-rebuild-20261205/motion.mp4)
 - [动画 0 秒](verification/genesis-fire-rebuild-20261205/time-0.png) · [17 秒](verification/genesis-fire-rebuild-20261205/time-17.png) · [3600 秒](verification/genesis-fire-rebuild-20261205/time-3600.png)
 - [局部 RGB 误差、亮度分位数及暖色面积](verification/genesis-fire-rebuild-20261205/comparison.json)。像素指标只反映可见区域的登记结果。原图暗腔、纵轴和喷流分别取样。
 

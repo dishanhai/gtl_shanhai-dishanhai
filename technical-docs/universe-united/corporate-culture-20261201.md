@@ -43,9 +43,9 @@
 
 ### 实机画面
 
-- [公告，GUI Scale 2](verification/corporate-culture/announcement-scale-2.png) · [公告，GUI Scale 4](verification/corporate-culture/announcement-scale-4.png)
-- [手册，GUI Scale 2](verification/corporate-culture/handbook-scale-2.png) · [手册，GUI Scale 4](verification/corporate-culture/handbook-scale-4.png)
-- [日常通知，管理员预览](verification/corporate-culture/daily-preview.png) · [Fumo 空想级通知，管理员预览](verification/corporate-culture/fantasy-preview.png)
-- [已解锁徽标档案](verification/corporate-culture/unlocked-archive-scale-4.png) · [档案全屏重播](verification/corporate-culture/archive-replay.png)
+- [公告，GUI Scale 2](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/announcement-scale-2.png) · [公告，GUI Scale 4](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/announcement-scale-4.png)
+- [手册，GUI Scale 2](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/handbook-scale-2.png) · [手册，GUI Scale 4](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/handbook-scale-4.png)
+- [日常通知，管理员预览](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/daily-preview.png) · [Fumo 空想级通知，管理员预览](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/fantasy-preview.png)
+- [已解锁徽标档案](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/unlocked-archive-scale-4.png) · [档案全屏重播](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/corporate-culture/archive-replay.png)
 
 多人独立连接、设备实际概率流程、高负载采样和部分 UKN 正文组件复用列在[后续验收](../../TODO.md#寰宇联合集团动态文化)。

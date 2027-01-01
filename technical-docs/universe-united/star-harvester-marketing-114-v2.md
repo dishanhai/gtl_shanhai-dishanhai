@@ -111,9 +111,9 @@ V1 公告介绍第 114 号项目来源，末尾提示市场营销部正在接受
 
 | 分辨率 | 相片 |
 | --- | --- |
-| 1280 × 720 | [正常开屏](verification/marketing-114-v2/opening-1280x720.png) · [装备说明](verification/marketing-114-v2/equipment-tooltip-1280x720.png) · [装备掉落](verification/marketing-114-v2/equipment-drop-1280x720.png) |
-| 1600 × 1000 | [正常开屏](verification/marketing-114-v2/opening-large-1600x1000.png) · [三人倒地](verification/marketing-114-v2/ensemble-fall-1600x1000.png) · [金币和神装](verification/marketing-114-v2/jackpot-1600x1000.png) · [纠正公告](verification/marketing-114-v2/brand-correction-1600x1000.png) |
-| 1024 × 768 | [减少动效](verification/marketing-114-v2/reduced-motion-1024x768.png) |
+| 1280 × 720 | [正常开屏](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/opening-1280x720.png) · [装备说明](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/equipment-tooltip-1280x720.png) · [装备掉落](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/equipment-drop-1280x720.png) |
+| 1600 × 1000 | [正常开屏](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/opening-large-1600x1000.png) · [三人倒地](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/ensemble-fall-1600x1000.png) · [金币和神装](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/jackpot-1600x1000.png) · [纠正公告](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/brand-correction-1600x1000.png) |
+| 1024 × 768 | [减少动效](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/marketing-114-v2/reduced-motion-1024x768.png) |
 
 ## 正常退出与强制跳过
 

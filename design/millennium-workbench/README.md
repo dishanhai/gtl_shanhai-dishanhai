@@ -18,7 +18,7 @@
 
 以本轮起点 `6e10a39c` 加已有改动和[上版总览](../millennium-console/01-home.png)、[上版结构升级](../millennium-console/03-upgrade.png)为基线。原游戏入口为主机总览、控制 → 科技树 → 结构升级。上版实机记录为简中 1920 × 1080，GUI Scale 2 / 4，见上一版 README。本次没有改动 Forge 界面。
 
-- 摘星者参考来自仓内早期 Forge 实拍。总览参考 4.9.6.Alpha.3 的 `build/local/stellar-fx-1212/terminal-final/screenshots/terminal-overview.png`，1920 × 1080，GUI Scale 2。研究界面参考 [GUI Scale 4 节点详情](../../technical-docs/universe-united/verification/stellar-research-training-guidance-20261204/certification-folded.png)。宽屏排布核对了 `StellarWorkbenchLayout`、`StellarWorkbench`、`StellarResearchWorkspace` 与 `StellarResearchGraphRenderer`。研究视图采用当前千载星辰的淡紫色已研究标记，金色外环表示选择。
+- 摘星者参考来自仓内早期 Forge 实拍。总览参考 4.9.6.Alpha.3 的 `build/local/stellar-fx-1212/terminal-final/screenshots/terminal-overview.png`，1920 × 1080，GUI Scale 2。研究界面参考 [GUI Scale 4 节点详情](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/stellar-research-training-guidance-20261204/certification-folded.png)。宽屏排布核对了 `StellarWorkbenchLayout`、`StellarWorkbench`、`StellarResearchWorkspace` 与 `StellarResearchGraphRenderer`。研究视图采用当前千载星辰的淡紫色已研究标记，金色外环表示选择。
 - 使用项目内摘星者导航和按钮 SVG、三款研究节点底板、千载星辰的六种材料纹理、13 个专属研究图标、既有交互音效、三张项目星空和已确认的恒星与整机模型。Three.js 许可在图集与单文件中保留。
 - 预演仅使用本机观测数据。摘星者的恒星研究点、工程认证、采集与共鸣逻辑均未移入。终端尺寸、检查器和工具按钮为浏览器交互方案。正式接入仍需按 UUK 与原生菜单核对槽位、服务端回执、权限、档案异常、三语排版、真实 GUI Scale、旁白和减动效。
 - 验证入口为 `build/ms-tech/workbench-qa/` 下的 `work-check.cjs`、`tech-check.cjs`、`size.cjs`、`proof.cjs`。前两项分别检查日常流程和模拟研究，尺寸检查覆盖 320 × 700 至 1920 × 1080 的 13 个窗口，单文件检查验证离线加载、视图切换、搜索、拖动、缩放和六阶段模型。小于 640 像素宽时节点改为列表，依赖在详情中查看。截图由浏览器在减少动效模式下生成。

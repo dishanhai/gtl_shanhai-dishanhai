@@ -1,6 +1,6 @@
 # 举星者 · 缩小版
 
-[打开实时着色器](Heliolift.html) · [Builder 编辑动图](Auto-Connect.webp) · [连接材质样册](Connections.png) · [环带特写](Builder/Close.png) · [18 秒环绕](Orbit.mp4)
+[打开实时着色器](Heliolift.html) · [Builder 编辑动图](Auto-Connect.webp) · [连接材质样册](Connections.png) · [环带特写](Builder/Close.png) · [18 秒环绕](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/heliolift/Lite/Orbit.mp4)
 
 [![O 型举星者与实时渲染控件](Shader.png)](Heliolift.html)
 

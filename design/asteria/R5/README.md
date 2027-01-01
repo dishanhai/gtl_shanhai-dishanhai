@@ -1,6 +1,6 @@
 # 裂陨 ASTERIA · R5 露矿版
 
-[双环全景](ASTERIA.mp4) · [采掘跟拍](capture.mp4) · [绕矿体一周](ore.mp4) · [矿物特写](ore.png) · [材质试铺](materials.html)
+[双环全景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/asteria/R5/ASTERIA.mp4) · [采掘跟拍](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/asteria/R5/capture.mp4) · [绕矿体一周](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/asteria/R5/ore.mp4) · [矿物特写](ore.png) · [材质试铺](materials.html)
 
 ![双星环与放大后的小行星](ASTERIA.png)
 

@@ -15,13 +15,13 @@
 
 | 观察点 | 改动前 | 改动后 |
 | --- | --- | --- |
-| 数据环，推进 64 分支 | [![原有数据环](chaos-computation-signals-20261212/ring-before.png)](chaos-computation-signals-20261212/ring-before.png) | [![两条光轨在耦合座收束](chaos-computation-signals-20261212/ring-after.png)](chaos-computation-signals-20261212/ring-after.png) |
+| 数据环，推进 64 分支 | [![原有数据环](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/ring-before.png)](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/ring-before.png) | [![两条光轨在耦合座收束](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/ring-after.png)](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/ring-after.png) |
 
 | 主控满载 | 保护下推进 22 分支 |
 | --- | --- |
-| ![星徽亮边及八格工作量](chaos-computation-signals-20261212/controller.png) | ![缩短的亮条和琥珀色保护符号](chaos-computation-signals-20261212/protected.png) |
+| ![星徽亮边及八格工作量](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/controller.png) | ![缩短的亮条和琥珀色保护符号](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/protected.png) |
 | **走道可见的主控侧面** | **朝东的封闭布局** |
-| ![主控侧面三个工作灯槽](chaos-computation-signals-20261212/controller-side.png) | ![红色角标标出故障方块](chaos-computation-signals-20261212/fault-east.png) |
+| ![主控侧面三个工作灯槽](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/controller-side.png) | ![红色角标标出故障方块](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/fault-east.png) |
 
 ## 视觉与数据约定
 
@@ -104,7 +104,7 @@
 - 在主控正面保持 64 分支推进。关闭能量场或将质量设为 `OFF` 时亮条消失。只关闭机械结构时主控仍显示工作量，切到最高画质并开启 HDR 和泛光也能显示。早期测试重载后视角发生偏移，因此最终包使用固定机位复测。重载前以及重载完成后第 30、65 刻均为 106 个蓝色像素，累计结算数依次为 49、53、55，结构保持成形。
 - Oculus 1.8.0，Complementary Unbound r5.4，HIGH 预设。日志确认实际加载该光影包，在主世界创建渲染管线。`Chaos.AfterShaderPackComposite` 记录 5,145 次。主控、数据环、保护和相邻石块上的故障角标均可见。恢复原方块后再次推进 64 分支。光影包的 SHA-256 为 `e8c87ded236db9db6b8072cb1b2db6738ce5e1503502e0047bba89e21400e2fa`。
 
-![光影合成后的数据环收束与回波](chaos-computation-signals-20261212/ring-oculus.png)
+![光影合成后的数据环收束与回波](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-computation-signals-20261212/ring-oculus.png)
 
 ## 验收范围
 

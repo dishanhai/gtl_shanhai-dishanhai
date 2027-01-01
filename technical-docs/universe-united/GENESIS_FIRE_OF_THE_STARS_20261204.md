@@ -15,7 +15,7 @@
 
 ## 恒星清晰度与右侧尺寸
 
-提高三颗恒星亮核、光球颗粒和星体边缘的对比度。星图节点与连线分别着色，并增加少数清晰的暖白星点。2560 × 1600 离屏取样中，三颗恒星核心区域的 8 位亮度 P90 分别从 25.3、18.5、37.1 升至 126.6、75.0、133.6。两个星图主节点的亮度峰值分别从 39.1、40.3 升至 149.1、152.1。暗区亮度中位数为 0，P95 为 1。[增强前实机画面](verification/genesis-fire-of-the-stars-20261204/dim-stars-overlay.png)
+提高三颗恒星亮核、光球颗粒和星体边缘的对比度。星图节点与连线分别着色，并增加少数清晰的暖白星点。2560 × 1600 离屏取样中，三颗恒星核心区域的 8 位亮度 P90 分别从 25.3、18.5、37.1 升至 126.6、75.0、133.6。两个星图主节点的亮度峰值分别从 39.1、40.3 升至 149.1、152.1。暗区亮度中位数为 0，P95 为 1。[增强前实机画面](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-of-the-stars-20261204/dim-stars-overlay.png)
 
 《星之火》在宽屏以同一中心等比放大 10%。2560 × 1600 离屏图腾发光区域高度由 476 增至 524 像素。560 × 900 时按主徽右侧的实际宽度限幅，2560 × 1080 时发光区域高度为 353 像素。三个尺寸的主徽保留区在极简背景对照中逐像素相同，减少动效下的重复取样也相同。
 
@@ -25,8 +25,8 @@ Forge 47.4.16、JDK 21、105 个模组、简体中文、GUI Scale 2。早期窗�
 
 | 入口 | 结果与证据 |
 | --- | --- |
-| Forge 早期服务 → 游戏内资源加载 | [早期窗口](verification/genesis-fire-of-the-stars-20261204/forge-early.png)中的主徽居中。《星之火》和暖金星图在[游戏内 99.9%](verification/genesis-fire-of-the-stars-20261204/overlay-99-9.png)及[系统就绪 100%](verification/genesis-fire-of-the-stars-20261204/overlay-100.png)均可见。 |
-| 关闭早期窗口，Minecraft 原版覆盖层，极简模式 | [旧版 99.9%](verification/genesis-fire-of-the-stars-20261204/baseline-minimal.png)可复现空背景。定稿[极简 100%](verification/genesis-fire-of-the-stars-20261204/minimal-complete.png)持续显示静止图腾。 |
+| Forge 早期服务 → 游戏内资源加载 | [早期窗口](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-of-the-stars-20261204/forge-early.png)中的主徽居中。《星之火》和暖金星图在[游戏内 99.9%](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-of-the-stars-20261204/overlay-99-9.png)及[系统就绪 100%](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-of-the-stars-20261204/overlay-100.png)均可见。 |
+| 关闭早期窗口，Minecraft 原版覆盖层，极简模式 | [旧版 99.9%](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-of-the-stars-20261204/baseline-minimal.png)可复现空背景。定稿[极简 100%](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-fire-of-the-stars-20261204/minimal-complete.png)持续显示静止图腾。 |
 
 `releaseJar` 和 `earlyGenesisJar` 成功生成。定向回归 83 项通过、1 项因缺少可选 JEI 优化器夹具跳过。最终纯着色器调整保留了两份包内已通过定向回归的 JVM 类字节。两个包共用同一正式徽记网格、原画和背景着色器主体。
 

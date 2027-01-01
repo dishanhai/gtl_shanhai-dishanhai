@@ -6,7 +6,7 @@
 
 [施工说明与蓝图](../design/starfall-spear/construction/README.md) · [Blender 5.3 场景](../design/starfall-spear/Starfall-Spear.blend) · [参考机位](../design/starfall-spear/starfall-spear-reference.png) · [全景](../design/starfall-spear/starfall-spear-preview.png)
 
-![Forge 隔离客户端中的坠星天矛，光束已通过两道聚焦环](starfall-spear/fit-beam.png)
+![Forge 隔离客户端中的坠星天矛，光束已通过两道聚焦环](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/fit-beam.png)
 
 ## 从构件到整机
 
@@ -114,9 +114,9 @@ blender --background --factory-startup --disable-autoexec design/starfall-spear/
 
 正式候选 `gt_shanhai-5.0.1.Alpha.1.jar` 的 SHA-256 为 `0e6e14e0b7c8354cd9ccb6eb41ff699b216b68919a0659e7e774eb11f99e8591`。KotlinForForge 4.12.0 为独立依赖。SH-Better-UI 编译版本 1.0.18-dev、隔离运行版本 1.0.19，SH-Common-Lib 0.4.2，GTCEu 1.4.4，GTLCore fix5，GTLAdditions 3.6.9Custom-fix1。
 
-**画面对照。** [初始 17 格草稿](starfall-spear/initial-reference.png)的 JAR 为 `1f8d9a12…`，仅用于记录外形基线。350 格旧材质基线为 `b0bb2a30…`。相同机位对比 [旧主环](starfall-spear/prior-rim.png) 与 [新主环](starfall-spear/rim.png)、[旧发射](starfall-spear/prior-fit-beam.png) 与 [新发射](starfall-spear/fit-beam.png)。另见 [矛身](starfall-spear/shaft.png)、[门闪](starfall-spear/fit-flash.png)、[拆开后](starfall-spear/broken.png) 和 [修复后](starfall-spear/rebuilt.png)。两版在不同运行中拍摄，旋转角度与星面相位存在差别。
+**画面对照。** [初始 17 格草稿](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/initial-reference.png)的 JAR 为 `1f8d9a12…`，仅用于记录外形基线。350 格旧材质基线为 `b0bb2a30…`。相同机位对比 [旧主环](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/prior-rim.png) 与 [新主环](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/rim.png)、[旧发射](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/prior-fit-beam.png) 与 [新发射](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/fit-beam.png)。另见 [矛身](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/shaft.png)、[门闪](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/fit-flash.png)、[拆开后](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/broken.png) 和 [修复后](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/rebuilt.png)。两版在不同运行中拍摄，旋转角度与星面相位存在差别。
 
-**双环实测。** [待机](starfall-spear/dual-idle-00.png)和[稳定出束](starfall-spear/dual-beam.png)采用同一机位。25 张待机截图横跨 416 游戏刻，跨越一次 2,495 刻周期边界。根据四个同形信标估计转角，按 90° 取模后同时搜索正反向角速度。按 20 TPS 换算，大环 20.81 秒一圈，小环 6.94 秒一圈。各环 25 张均拟合成功，轴向估算与公式的绝对误差中位数约为 0.023 和 0.012 格。截图请求刻与插值渲染时刻存在偏差。另有同机位 6 张发射截图，穿环后两处 17 × 17 像素的轴心均从亮白恢复到待机。
+**双环实测。** [待机](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/dual-idle-00.png)和[稳定出束](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/dual-beam.png)采用同一机位。25 张待机截图横跨 416 游戏刻，跨越一次 2,495 刻周期边界。根据四个同形信标估计转角，按 90° 取模后同时搜索正反向角速度。按 20 TPS 换算，大环 20.81 秒一圈，小环 6.94 秒一圈。各环 25 张均拟合成功，轴向估算与公式的绝对误差中位数约为 0.023 和 0.012 格。截图请求刻与插值渲染时刻存在偏差。另有同机位 6 张发射截图，穿环后两处 17 × 17 像素的轴心均从亮白恢复到待机。
 
 **行为。** 测试程序在隔离世界逐格放置并拆除四向实体。北、东、南、西在测试坐标分别维持 57、56、58、58 个所需区块加载。实际数量随落点变化。缺少一件远端发射器时不成型，补齐后成型。核对预览网格 1,048 个采样和各向 1,047 个遮蔽采样。生存玩家主手空手右击触发，重复点击未重置。三次完整展示在第 99 刻都仍活动，全景和双环近景在第 100 刻观测到待机，参考机位首次观测到待机在第 101 刻。另验拆解中断、资源重载、主控与光路堵塞、远端星门区块离开 FULL 和重载后恢复。第 35 刻在光路放入真实 LV 输入总线，服务端第 38 刻、客户端第 45 刻均已取消。第 47 刻移除后，第 53 和 56 刻分别恢复成型，均为空闲。
 

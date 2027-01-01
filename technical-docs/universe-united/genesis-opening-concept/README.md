@@ -4,7 +4,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| [fire-of-the-stars.mp4](fire-of-the-stars.mp4) | 1920 × 1080、30 fps、16 秒的 H.264 无声成片。第 4 秒有关键帧，持续展示时循环播放 4.000–16.000 秒。 |
+| [fire-of-the-stars.mp4](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/genesis-opening-concept/fire-of-the-stars.mp4) | 1920 × 1080、30 fps、16 秒的 H.264 无声成片。第 4 秒有关键帧，持续展示时循环播放 4.000–16.000 秒。 |
 | [fire-of-the-stars.png](fire-of-the-stars.png) | 1672 × 941 的无字原画，可用于静态版式。 |
 | [preview.html](preview.html) | 可调的 WebGL 动效源，与原画一起通过本地静态服务预览。开场播放一次，之后持续循环。系统启用减少动效时定格在第 4 秒。 |
 

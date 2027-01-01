@@ -2,7 +2,7 @@
 
 ## 从 V2 到 V3
 
-[V2 实机基线](verification/genesis-v2/after-fullscreen.png)使用独立轨道和按层揭示的徽记图集。两者没有共享的几何变换。部分后备英文仍沿用旧名，资源进度直接跳到原生报告值，计量器达到 1.0 时可能早于成功回调出现 100%。
+[V2 实机基线](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v2/after-fullscreen.png)使用独立轨道和按层揭示的徽记图集。两者没有共享的几何变换。部分后备英文仍沿用旧名，资源进度直接跳到原生报告值，计量器达到 1.0 时可能早于成功回调出现 100%。
 
 V3 保留 [CUG 正式标志](../../src/main/resources/assets/gt_shanhai/branding/cosmos_union/group/mark.svg) 的六个图层、轮廓和比例。上下锚点是同一图层的两个独立轮廓。开屏沿用集团中英字标，从原初辉白、文明银白和寰宇苍蓝过渡到锁定构图。空想时代和文明宣言依次出现，加载区同时展现主题状态与原生资源状态。视觉阶段标签与真实任务计量分别显示。
 
@@ -59,10 +59,10 @@ Minecraft 1.20.1、Forge 47.4.16、Java 21，使用 106 个模组的隔离整合
 
 | 实机画面 | 条件 |
 | --- | --- |
-| [高维收束](verification/genesis-v3/convergence.png) | 2560 × 1601，全屏，GUI Scale 4，84.8% |
-| [启动稳定态](verification/genesis-v3/fullscreen.png) | 2560 × 1601，全屏，GUI Scale 4，97% |
-| [资源重载](verification/genesis-v3/reload.png) | 1088 × 704，窗口，GUI Scale 2，98% |
-| [资源重载完成](verification/genesis-v3/handoff.png) | 已收到成功回调，100.0%。截图摄于完成状态文案去重前 |
+| [高维收束](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v3/convergence.png) | 2560 × 1601，全屏，GUI Scale 4，84.8% |
+| [启动稳定态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v3/fullscreen.png) | 2560 × 1601，全屏，GUI Scale 4，97% |
+| [资源重载](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v3/reload.png) | 1088 × 704，窗口，GUI Scale 2，98% |
+| [资源重载完成](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/genesis-v3/handoff.png) | 已收到成功回调，100.0%。截图摄于完成状态文案去重前 |
 
 离屏测量和实机采样受 GPU 调度、整合包资源任务及后台负载影响。只比较同一渲染入口的指标，启动时间保留原始单轮观测。
 

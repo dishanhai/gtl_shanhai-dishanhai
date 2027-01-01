@@ -2,7 +2,7 @@
 
 ## 阶段 0 · 2026-12-07 基线
 
-同一候选的正午实机原图与原始 SHDT 均已随专案保留。压缩包包含实际客户端回执、GPU 原始逐阶段记录、基线文件指纹和录像解码清单。[Forge 正午](chaos-phase3-evidence/baseline/forge-matched-day.png) · [Oculus 正午](chaos-phase3-evidence/baseline/oculus-matched-day.png) · [基线原始数据](chaos-phase3-evidence/baseline/measurements.zip)
+同一候选的正午实机原图与原始 SHDT 均已随专案保留。压缩包包含实际客户端回执、GPU 原始逐阶段记录、基线文件指纹和录像解码清单。[Forge 正午](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/baseline/forge-matched-day.png) · [Oculus 正午](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/baseline/oculus-matched-day.png) · [基线原始数据](chaos-phase3-evidence/baseline/measurements.zip)
 
 主机 `ROGSTRIXG18`，Git 根目录 `C:/Users/dishanhai/Desktop/gt_shanhai`。工程原文为 `C:/Users/dishanhai/Documents/GTSH-Chaos-Phase3-Brief-2026-12-07.md`，26,124 字节，SHA-256 为 `78a1fd6d2a9ff0f1d69f1b8ee7285916872ddbbc1360e56e4fd1b17d423edc59`。本专项的编号从阶段 0 重新开始。
 
@@ -86,9 +86,9 @@ Forge 常规路径在 `AFTER_BLOCK_ENTITIES` 提交。可用时，先对子矩�
 
 种子 `-9049056397827770569`，域半径 22.25 格，核心半径 2.59440756 格。核心位于局部原点，核心直径占宇宙直径 11.66%，背景透镜的最大作用直径占 34.40%。正反喷流沿同一根种子固定的三维轴向外传播。高亮脊线、两束绕轴等离子体、稀薄鞘层与末端弓形扰动具有各自的密度和传播相位。视界表面复用摘星者的三维对流函数，周围的偏轴光弧、抛射薄层和光学形变分别计算。
 
-首次近景审查发现亮面和喷流鞘层难以分辨，留存了首版对照。调整局部明暗、抛射带和双股脊线后重新渲染。标准画质 42 步、增强画质 80 步，均为 768 × 512、相同机位与时间、相同 LDR 映射，关闭 Bloom。两个模式各输出正面、侧面、近景、视界、双极喷流、轴向、网格和星盘透镜，以及两段 48 帧的实绘动态录像。独立夹具在浮点目标绘制，不包含 Minecraft 世界或机器负载。增强画质样本增加光学积分采样，游戏内 HDR 合成另行复验。[标准画质总览](chaos-phase3-evidence/white-hole/white-hole-ldr.jpg) · [标准喷流录像](chaos-phase3-evidence/white-hole/standard/jets-motion.mp4) · [增强正面录像](chaos-phase3-evidence/white-hole/enhanced/front-motion.mp4) · [全部机位参数](chaos-phase3-evidence/white-hole/standard/views.tsv)
+首次近景审查发现亮面和喷流鞘层难以分辨，留存了首版对照。调整局部明暗、抛射带和双股脊线后重新渲染。标准画质 42 步、增强画质 80 步，均为 768 × 512、相同机位与时间、相同 LDR 映射，关闭 Bloom。两个模式各输出正面、侧面、近景、视界、双极喷流、轴向、网格和星盘透镜，以及两段 48 帧的实绘动态录像。独立夹具在浮点目标绘制，不包含 Minecraft 世界或机器负载。增强画质样本增加光学积分采样，游戏内 HDR 合成另行复验。[标准画质总览](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/white-hole-ldr.jpg) · [标准喷流录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/standard/jets-motion.mp4) · [增强正面录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/enhanced/front-motion.mp4) · [全部机位参数](chaos-phase3-evidence/white-hole/standard/views.tsv)
 
-以相同背景及相同时间关闭透镜，统计任一 8 位显示通道变化至少 3 的像素。标准档的网格/背景星点有 32,510 个像素变化，位于核心后方、完全在宇宙域内的倾斜测试星盘有 18,604 个。增强档分别为 32,513 和 18,571。前景不透明深度挑战区域内的颜色逐像素一致。视界、外流、旋转喷流及透镜通过本轮独立验收。[星盘原始参考](chaos-phase3-evidence/white-hole/standard/galaxy-reference.png) · [关闭透镜](chaos-phase3-evidence/white-hole/standard/galaxy-lens-disabled.png) · [开启透镜](chaos-phase3-evidence/white-hole/standard/galaxy-lens.png)
+以相同背景及相同时间关闭透镜，统计任一 8 位显示通道变化至少 3 的像素。标准档的网格/背景星点有 32,510 个像素变化，位于核心后方、完全在宇宙域内的倾斜测试星盘有 18,604 个。增强档分别为 32,513 和 18,571。前景不透明深度挑战区域内的颜色逐像素一致。视界、外流、旋转喷流及透镜通过本轮独立验收。[星盘原始参考](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/standard/galaxy-reference.png) · [关闭透镜](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/standard/galaxy-lens-disabled.png) · [开启透镜](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/standard/galaxy-lens.png)
 
 | 独立绘制 GPU P95，ms | 正面 | 侧面 | 近景 | 视界 | 喷流 | 星盘透镜 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -101,11 +101,11 @@ Forge 常规路径在 `AFTER_BLOCK_ENTITIES` 提交。可用时，先对子矩�
 
 在口袋合成内读取另一张 RGBA16F 纹理，复制范围涵盖当前视角下的核心、喷流和有效透镜取样区。外部世界颜色不进入该纹理。外部不透明深度可用时，沿每条射线截断光学积分，同时核对背景采样点的深度。活动光影包继续走原有的最终合成路径。画质决定积分步数，取值为 22、30、42、54、64、80。深度恢复、纹理释放和视口缩放沿用口袋目标的生命周期。
 
-复用阶段 0 的同一份完整巨构不透明颜色与深度附件。正午 1440 × 900 普通帧有 56,532 个像素颜色变化，前景挑战帧有 27,989 个。两帧通过逐像素深度检查，深度更近的像素数仍为 554,132 和 499,921。前景挑战区的附加不透明体保留原深度。边界保护加入独立夹具后，两个画质的网格和星盘透镜对照维持相同像素数。[接入前完整场景](chaos-phase3-evidence/baseline/14-full-field.png) · [接入后完整场景](chaos-phase3-evidence/white-hole/full-scene/14-full-field.png) · [遮挡挑战](chaos-phase3-evidence/white-hole/full-scene/14-full-field-occluded.png)
+复用阶段 0 的同一份完整巨构不透明颜色与深度附件。正午 1440 × 900 普通帧有 56,532 个像素颜色变化，前景挑战帧有 27,989 个。两帧通过逐像素深度检查，深度更近的像素数仍为 554,132 和 499,921。前景挑战区的附加不透明体保留原深度。边界保护加入独立夹具后，两个画质的网格和星盘透镜对照维持相同像素数。[接入前完整场景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/baseline/14-full-field.png) · [接入后完整场景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/full-scene/14-full-field.png) · [遮挡挑战](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/full-scene/14-full-field-occluded.png)
 
-Forge 局部测试 JAR 从上一专项最终候选替换本轮定向重映射的生产类和两个白洞着色器资源，逐项验证其余 7,956 个归档条目内容一致。该测试载体的 SHA-256 为 `f928a318a032db7236b2987147805666fc249538a225adacee5a712a51ba2289`。实机使用隔离存档副本并核验实际安装包。Forge 正面、侧面、近景、内部及增强共七个视图采集成功。正午标准窗口 60.50 秒，演算回执与原基线逐项一致。外部横梁和原有采集效果在画面中可见，近景的亮金采集束仍占据较大面积，留待阶段 9 调整。[Forge 正午与近景前后对照](chaos-phase3-evidence/white-hole/full-scene/forge-before-after.jpg)
+Forge 局部测试 JAR 从上一专项最终候选替换本轮定向重映射的生产类和两个白洞着色器资源，逐项验证其余 7,956 个归档条目内容一致。该测试载体的 SHA-256 为 `f928a318a032db7236b2987147805666fc249538a225adacee5a712a51ba2289`。实机使用隔离存档副本并核验实际安装包。Forge 正面、侧面、近景、内部及增强共七个视图采集成功。正午标准窗口 60.50 秒，演算回执与原基线逐项一致。外部横梁和原有采集效果在画面中可见，近景的亮金采集束仍占据较大面积，留待阶段 9 调整。[Forge 正午与近景前后对照](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/full-scene/forge-before-after.jpg)
 
-同一局部测试包在 Oculus 1.8.0、活动的 Complementary Unbound r5.4 下另取五个实机视图，正午长窗 60.56 秒。两套客户端的种子、机位、视场、亮度、GUI Scale、实际运行状态和负载与各自的阶段 0 对应记录相符。Forge 实收 181、Oculus 实收 180，加工完成数均从 0 增至 122。游戏画面包含动态方块材质和光影包的时间性变化，整幅 PNG 的跨次颜色差不能全部归因于白洞。[Forge 实机](chaos-phase3-evidence/white-hole/full-scene/forge-matched-day.png) · [Oculus 实机](chaos-phase3-evidence/white-hole/full-scene/oculus-matched-day.png) · [核验摘要及两份原始 SHDT](chaos-phase3-evidence/white-hole/full-scene/measurements.zip)
+同一局部测试包在 Oculus 1.8.0、活动的 Complementary Unbound r5.4 下另取五个实机视图，正午长窗 60.56 秒。两套客户端的种子、机位、视场、亮度、GUI Scale、实际运行状态和负载与各自的阶段 0 对应记录相符。Forge 实收 181、Oculus 实收 180，加工完成数均从 0 增至 122。游戏画面包含动态方块材质和光影包的时间性变化，整幅 PNG 的跨次颜色差不能全部归因于白洞。[Forge 实机](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/full-scene/forge-matched-day.png) · [Oculus 实机](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/white-hole/full-scene/oculus-matched-day.png) · [核验摘要及两份原始 SHDT](chaos-phase3-evidence/white-hole/full-scene/measurements.zip)
 
 | 正午标准档实机长窗 | Forge 基线 | Forge 接入 | Oculus 基线 | Oculus 接入 |
 | --- | ---: | ---: | ---: | ---: |
@@ -131,7 +131,7 @@ Oculus 长窗出现性能回退。因此将背景光学偏转与发射、消光�
 
 固定种子从既有星系成员中选出 12 颗高权重恒星，包含六种形态。天体的位置、宿主、物理半径和活动相位固定。自转和既有远景星点的宿主公转分别求值。高权重恒星采用解析球面，红超巨星使用随三维对流变化的位移表面。共享的摘星者等离子体函数提供表面湍流、颗粒和采样足迹过滤。色球层、日冕和日珥沿视线单独积分。选取三枚种子复核六类星体、宿主半径和时钟回绕，连同受影响的渲染回归共 51 项通过。[恒星目录](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/chaos/OrbitalStellarBody.java) · [表面与外层实现](../src/main/resources/assets/gt_shanhai/shaders/core/chaos_stellar_surface.fsh)
 
-初版的白矮星在 LDR 近景呈大面积均匀浅色，巨星大对流单元边界也过硬。第二轮加深白矮星临边、加入有方向的极区，并调整巨星的细颗粒和宽阔暗带。每类输出正面、侧面、近景，以及每档一段 32 帧、12 fps 的动态录像。12 段视频均已完整解码。分辨率 512 × 384，标准/增强日冕分别积分 18/34 步，共用相同曝光。独立镜头按各自半径取景，真实尺寸见表，完整巨构中的星体遮挡和总开销另验。[六类标准近景](chaos-phase3-evidence/stars/six-stars-ldr.jpg) · [标准黄矮星动态](chaos-phase3-evidence/stars/standard/yellow_dwarf/motion.mp4) · [增强蓝巨星动态](chaos-phase3-evidence/stars/enhanced/blue_giant/motion.mp4) · [原始 GPU、机位与逐帧指纹](chaos-phase3-evidence/stars/measurements.zip)
+初版的白矮星在 LDR 近景呈大面积均匀浅色，巨星大对流单元边界也过硬。第二轮加深白矮星临边、加入有方向的极区，并调整巨星的细颗粒和宽阔暗带。每类输出正面、侧面、近景，以及每档一段 32 帧、12 fps 的动态录像。12 段视频均已完整解码。分辨率 512 × 384，标准/增强日冕分别积分 18/34 步，共用相同曝光。独立镜头按各自半径取景，真实尺寸见表，完整巨构中的星体遮挡和总开销另验。[六类标准近景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/stars/six-stars-ldr.jpg) · [标准黄矮星动态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/stars/standard/yellow_dwarf/motion.mp4) · [增强蓝巨星动态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/stars/enhanced/blue_giant/motion.mp4) · [原始 GPU、机位与逐帧指纹](chaos-phase3-evidence/stars/measurements.zip)
 
 | 星体 | 本样本半径，格 | 可见结构 | 标准近景 GPU P95，ms | 增强近景 GPU P95，ms |
 | --- | ---: | --- | ---: | ---: |
@@ -146,7 +146,7 @@ Oculus 长窗出现性能回退。因此将背景光学偏转与发射、消光�
 
 小尺度黑洞沿用归墟的 `KerrGeometry` 计算视界、ISCO 及顺行/逆行光子轨道，并直接采样归墟的 128 项 Page–Thorne 零力矩薄盘热通量。近景光路使用有限步数的弯折近似，按每个实际三维盘段积算温度、消光、绕转流纹和接近侧增亮。盘的背面附加一支随观察方向变化的强偏转像。独立星空来自单独的底图，固定相机关闭背景偏转时，近景有 10,607 个像素至少一个显示通道变化 3 级。[几何与薄盘适配](../src/main/java/com/dishanhai/gt_shanhai/client/renderer/chaos/OrbitalCompactBody.java) · [独立黑洞与磁性天体着色器](../src/main/resources/assets/gt_shanhai/shaders/core/chaos_compact.fsh)
 
-中子星、磁星、脉冲星各有实体表面。磁轴相对自转轴倾斜，发射束围绕自转轴转动，磁力线按照偶极方程生成。首次审查发现薄线体积采样在近景有断点，现按具有厚度的三维曲线段直接求与视线的最近距离，并按实体表面遮住背后管段。沿脉冲束和垂直磁轴的机位得到不同的极区颜色。固定种子的黑洞、中子星和磁星来自实际生成目录。该种子未生成脉冲星，脉冲星图使用相同种子的明确标记独立样例。[标准近景与侧面](chaos-phase3-evidence/compact/compact-ldr.jpg) · [沿磁轴](chaos-phase3-evidence/compact/standard/pulsar/on-beam.png) · [垂直磁轴](chaos-phase3-evidence/compact/standard/pulsar/off-beam.png)
+中子星、磁星、脉冲星各有实体表面。磁轴相对自转轴倾斜，发射束围绕自转轴转动，磁力线按照偶极方程生成。首次审查发现薄线体积采样在近景有断点，现按具有厚度的三维曲线段直接求与视线的最近距离，并按实体表面遮住背后管段。沿脉冲束和垂直磁轴的机位得到不同的极区颜色。固定种子的黑洞、中子星和磁星来自实际生成目录。该种子未生成脉冲星，脉冲星图使用相同种子的明确标记独立样例。[标准近景与侧面](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/compact/compact-ldr.jpg) · [沿磁轴](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/compact/standard/pulsar/on-beam.png) · [垂直磁轴](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/compact/standard/pulsar/off-beam.png)
 
 | 独立天体，512 × 384 | 标准近景 GPU P95，ms | 增强近景 GPU P95，ms |
 | --- | ---: | ---: |
@@ -155,11 +155,11 @@ Oculus 长窗出现性能回退。因此将背景光学偏转与发射、消光�
 | 磁星 | 0.416 | 0.534 |
 | 脉冲星 | 0.415 | 0.530 |
 
-标准/增强分别使用 46/82 个积分步，保持相同曝光。每种天体输出正面、侧面、近景、斜视和两档动态录像。八段视频均解码 36 帧。渲染、几何和薄盘回归共 82 项通过。独立数据用于确认天体形态与绘制成本，完整宇宙中的遮挡排序、稀有体切换及整机成本仍需在组合场景中测量。[增强克尔黑洞动态](chaos-phase3-evidence/compact/enhanced/kerr/motion.mp4) · [标准磁星动态](chaos-phase3-evidence/compact/standard/magnetar/motion.mp4) · [原始计时和机位](chaos-phase3-evidence/compact/measurements.zip)
+标准/增强分别使用 46/82 个积分步，保持相同曝光。每种天体输出正面、侧面、近景、斜视和两档动态录像。八段视频均解码 36 帧。渲染、几何和薄盘回归共 82 项通过。独立数据用于确认天体形态与绘制成本，完整宇宙中的遮挡排序、稀有体切换及整机成本仍需在组合场景中测量。[增强克尔黑洞动态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/compact/enhanced/kerr/motion.mp4) · [标准磁星动态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/compact/standard/magnetar/motion.mp4) · [原始计时和机位](chaos-phase3-evidence/compact/measurements.zip)
 
 ## 阶段 5 · 三维星系与尘埃透射
 
-沿用原候选的星系目录、差速自转、分层密度积分及成员星。固定种子的旋涡、棒旋和交互星系分别为目录第 0、119、145 项，拥有 1,928、1,914、32 个已有成员采样。近景补入较厚的老年恒星盘、紧凑暖核、薄尘埃层和沿旋臂分布的立体星团空腔。空腔、局部电离壳及壳外分子尘埃跟随同一材料坐标。交互星系的伴核具有独立倾斜星盘和弯出主盘面的潮汐桥。三轮验收分别修正了侧视积分边界过硬和伴核难辨的问题。[三类星系的标准 LDR 图](chaos-phase3-evidence/galaxies/three-galaxies-ldr.jpg) · [交互星系正面原图](chaos-phase3-evidence/galaxies/standard/interacting/front.png) · [棒旋星系侧视](chaos-phase3-evidence/galaxies/standard/barred/side.png)
+沿用原候选的星系目录、差速自转、分层密度积分及成员星。固定种子的旋涡、棒旋和交互星系分别为目录第 0、119、145 项，拥有 1,928、1,914、32 个已有成员采样。近景补入较厚的老年恒星盘、紧凑暖核、薄尘埃层和沿旋臂分布的立体星团空腔。空腔、局部电离壳及壳外分子尘埃跟随同一材料坐标。交互星系的伴核具有独立倾斜星盘和弯出主盘面的潮汐桥。三轮验收分别修正了侧视积分边界过硬和伴核难辨的问题。[三类星系的标准 LDR 图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/galaxies/three-galaxies-ldr.jpg) · [交互星系正面原图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/galaxies/standard/interacting/front.png) · [棒旋星系侧视](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/galaxies/standard/barred/side.png)
 
 旧材质取自原始 JAR 并核对指纹，在相同夹具重新绘制。固定 FOV 39°，输出正面、侧面、斜视、近景和 135 个宿主半径的远景。最后一种机位的三类星系在两档画质下分别与旧材质逐像素一致。用 0 和 0.25 的线性灰背景重复整次绘制，取输出辐射差求尘埃透射率。标准档侧视棒旋星系有 9,178 个像素截去一半以上的背景光，最低透射率为 0.221；旋涡和交互星系侧视分别有 8,335、19,841 个像素截去至少一成背景光。[同机位透射、旧新材质指纹及原始 GPU 样本](chaos-phase3-evidence/galaxies/measurements.zip)
 
@@ -169,11 +169,11 @@ Oculus 长窗出现性能回退。因此将背景光学偏转与发射、消光�
 | 棒旋星系 | 0.444 ms | 1.264 ms | 0.681 ms | 1.697 ms |
 | 交互星系 | 0.427 ms | 1.452 ms | 0.806 ms | 3.538 ms |
 
-包含成员星和星系片元，两档均沿用相同显示映射，每个静态机位取 15 个正查询。六段动态录像各完整解码 32 帧。增强近景双星系的独立成本最高。原机位完整场景与多台巨构同时运行时的代价仍待组合测试。[交互星系增强录像](chaos-phase3-evidence/galaxies/enhanced/interacting/motion.mp4)
+包含成员星和星系片元，两档均沿用相同显示映射，每个静态机位取 15 个正查询。六段动态录像各完整解码 32 帧。增强近景双星系的独立成本最高。原机位完整场景与多台巨构同时运行时的代价仍待组合测试。[交互星系增强录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/galaxies/enhanced/interacting/motion.mp4)
 
 ## 阶段 6 · 局部体积星云与远景代理
 
-近景沿每条射线积分独立的三维气体、吸收性尘埃及电离边界。尘柱、马头、环、双极叶、超新星遗迹、分叉丝、贝壳激波、发射区、分子云、恒星风空腔和反射云分别有自己的密度函数。种子决定原目录天体的位置、朝向、尺度和结构变体，帧内光照随采样点到内部恒星的距离及视线方向变化。标准/增强分别取 44/80 步，共用相同 LDR 曝光。首次审查发现尘柱边界过于均匀、遗迹缺少断裂和细丝，后续加入受蚀沟槽、非对称抛射壳及依射线步长过滤的激波纤维。[十一种星云](chaos-phase3-evidence/nebulae/nebulae-ldr.jpg) · [创生柱近景](chaos-phase3-evidence/nebulae/standard/pillars/near.png) · [遗迹动态](chaos-phase3-evidence/nebulae/standard/supernova/motion.mp4)
+近景沿每条射线积分独立的三维气体、吸收性尘埃及电离边界。尘柱、马头、环、双极叶、超新星遗迹、分叉丝、贝壳激波、发射区、分子云、恒星风空腔和反射云分别有自己的密度函数。种子决定原目录天体的位置、朝向、尺度和结构变体，帧内光照随采样点到内部恒星的距离及视线方向变化。标准/增强分别取 44/80 步，共用相同 LDR 曝光。首次审查发现尘柱边界过于均匀、遗迹缺少断裂和细丝，后续加入受蚀沟槽、非对称抛射壳及依射线步长过滤的激波纤维。[十一种星云](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/nebulae/nebulae-ldr.jpg) · [创生柱近景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/nebulae/standard/pillars/near.png) · [遗迹动态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/nebulae/standard/supernova/motion.mp4)
 
 固定主种子自然生成其中九种，环状和贝壳状样本分别取自种子 439661、439664 的实际目录。十一种均有正、侧、近、斜视和两档动态录像，22 段影片各解码 32 帧。逐个检查近景前方不透明遮挡卡，遮挡区颜色变化都是 0 像素。53 项局部回归通过。粗级别继续使用既有 96³ 体素附件，按相同原始天体选取密度变体。与原始 JAR 的种子 439661 对照，81 个原有星云环境机位的宿主、位置、距离、取景及曝光字段全部相同；独立新夹具与旧全域图集分别记录。[原有图集变体和新图集回执](chaos-phase3-evidence/nebulae/coarse-comparison.zip) · [逐机位 GPU 与原始光学回执](chaos-phase3-evidence/nebulae/measurements.zip)
 
@@ -187,17 +187,17 @@ Oculus 长窗出现性能回退。因此将背景光学偏转与发射、消光�
 
 ## 阶段 7 · 原初脉冲与宇宙网
 
-两股不对称外流从既有白洞轴线出发，分别加入真实星系团网络中的邻近枢纽。传播距离按原纤维空间曲线的弧长累计。孤立分量仍可见，无法收到来自中心的脉冲。首次独立视图只绘制了通达的局部分支，复验时恢复远端原有纤维和节点。固定种子共绘制 894 段，沿三个局部坐标轴分别跨越 23.43、36.26、41.45 格。五种空间分区使用可重叠的平滑权重，影响局部气体密度及恒星活动、形成区和星系团事件的取样概率。未移动原星系目录。[独立宇宙网与汇聚节点](chaos-phase3-evidence/genesis/genesis-ldr.jpg) · [局部节点动态](chaos-phase3-evidence/genesis/standard/formation_node/motion.mp4)
+两股不对称外流从既有白洞轴线出发，分别加入真实星系团网络中的邻近枢纽。传播距离按原纤维空间曲线的弧长累计。孤立分量仍可见，无法收到来自中心的脉冲。首次独立视图只绘制了通达的局部分支，复验时恢复远端原有纤维和节点。固定种子共绘制 894 段，沿三个局部坐标轴分别跨越 23.43、36.26、41.45 格。五种空间分区使用可重叠的平滑权重，影响局部气体密度及恒星活动、形成区和星系团事件的取样概率。未移动原星系目录。[独立宇宙网与汇聚节点](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/genesis/genesis-ldr.jpg) · [局部节点动态](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/genesis/standard/formation_node/motion.mp4)
 
 参考种子的源头在模拟时钟 16.654469 秒达到本轮峰值。62 个逐秒采样中，28 个不同位置收到局部响应。关联的白洞局部亮层与透镜、远景形成区、近景电离层和恒星日珥共享这一传播时钟。标准/增强的独立全网近景 GPU P95 为 0.039/0.043 ms，跟踪最近汇聚节点分别为 0.171/0.180 ms。四段原速录像各完整解码 32 帧，两种机位和两种画质均通过前景卡检查。54 项回归通过。[传播位置、逐段弧长和 GPU 原始记录](chaos-phase3-evidence/genesis/measurements.zip)
 
-同机位完整巨构重新绘制，24 个活动环验证通过，普通及附加前景深度挑战分别核对 554,132、499,921 个较近像素。三个机位两档的固定夹具共产生 13,164 条 SHDT 记录，GPU 查询不可用数为零。合并六种条件的 365 个正创生网样本 P95 为 0.049 ms。该数字来自离屏夹具。此版未做新的 Forge/Oculus 实机配对。[完整场景默认 LDR 原图](chaos-phase3-evidence/genesis/full-scene/14-full-field.png) · [前景遮挡图](chaos-phase3-evidence/genesis/full-scene/14-full-field-occluded.png) · [原始完整场景 SHDT](chaos-phase3-evidence/genesis/full-scene/measurements.zip)
+同机位完整巨构重新绘制，24 个活动环验证通过，普通及附加前景深度挑战分别核对 554,132、499,921 个较近像素。三个机位两档的固定夹具共产生 13,164 条 SHDT 记录，GPU 查询不可用数为零。合并六种条件的 365 个正创生网样本 P95 为 0.049 ms。该数字来自离屏夹具。此版未做新的 Forge/Oculus 实机配对。[完整场景默认 LDR 原图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/genesis/full-scene/14-full-field.png) · [前景遮挡图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/genesis/full-scene/14-full-field-occluded.png) · [原始完整场景 SHDT](chaos-phase3-evidence/genesis/full-scene/measurements.zip)
 
 ## 阶段 8 · 行星系统、双星与稀有天象
 
-五类行星围绕既有恒星在有偏心率的轨道平面上运动，双星围绕共同质心运动。光照按当帧实际主星的位置求值。环体的有限厚度、环在行星上的投影、行星在环上的投影共用相同的光照方向。第二轮根据近景调整气态行星的条带、风暴及类地行星冰盖。主种子自然生成气态巨行星、熔岩星和类地星，冰质星与环状星分别来自种子 439661、439663。独立机位随行星跟踪以显示表面自转，原始坐标和尺度另存于系统清单。[五类行星近景](chaos-phase3-evidence/systems/systems-ldr.jpg) · [环状行星录像](chaos-phase3-evidence/systems/standard/ringed/motion.mp4) · [机位、轨道与计时](chaos-phase3-evidence/systems/measurements.zip)
+五类行星围绕既有恒星在有偏心率的轨道平面上运动，双星围绕共同质心运动。光照按当帧实际主星的位置求值。环体的有限厚度、环在行星上的投影、行星在环上的投影共用相同的光照方向。第二轮根据近景调整气态行星的条带、风暴及类地行星冰盖。主种子自然生成气态巨行星、熔岩星和类地星，冰质星与环状星分别来自种子 439661、439663。独立机位随行星跟踪以显示表面自转，原始坐标和尺度另存于系统清单。[五类行星近景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/systems/systems-ldr.jpg) · [环状行星录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/systems/standard/ringed/motion.mp4) · [机位、轨道与计时](chaos-phase3-evidence/systems/measurements.zip)
 
-潮汐瓦解绑定既有克尔黑洞，超新星冲击壳和潮汐流仅在自然事件周期的活动段显示。明亮大质量星系核具有双极喷流。星系团透镜使用独立的内部颜色源，验收夹具在其后设置倾斜的测试星系，近景折射改变 85,145 个像素。两档画质均保留镜前底图。星系并合样本来自种子 439661 的第 72 个星系，34 个已有成员采样随宿主演化。[天象与双星近景](chaos-phase3-evidence/wonders/wonders-ldr.jpg) · [透镜底图](chaos-phase3-evidence/wonders/standard/cluster_lens/source.png) · [并合星系](chaos-phase3-evidence/wonders/standard/merger/near.png) · [并合录像与 GPU 计量](chaos-phase3-evidence/wonders/merger-measurements.zip)
+潮汐瓦解绑定既有克尔黑洞，超新星冲击壳和潮汐流仅在自然事件周期的活动段显示。明亮大质量星系核具有双极喷流。星系团透镜使用独立的内部颜色源，验收夹具在其后设置倾斜的测试星系，近景折射改变 85,145 个像素。两档画质均保留镜前底图。星系并合样本来自种子 439661 的第 72 个星系，34 个已有成员采样随宿主演化。[天象与双星近景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/wonders/wonders-ldr.jpg) · [透镜底图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/wonders/standard/cluster_lens/source.png) · [并合星系](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/wonders/standard/merger/near.png) · [并合录像与 GPU 计量](chaos-phase3-evidence/wonders/merger-measurements.zip)
 
 | 512 × 384 独立近景 GPU P95，ms | 标准 | 增强 |
 | --- | ---: | ---: |
@@ -210,19 +210,19 @@ Oculus 长窗出现性能回退。因此将背景光学偏转与发射、消光�
 
 ## 阶段 9 · 六向能量提取与物质采集
 
-同一成形巨构、机位、时钟、昼光、曝光与深度附件分别关闭两种效果。原版粗大金色长束来自六个能量提取口。关闭物质采集后，这个正面机位的颜色逐像素相同。真正的物质采集仍沿现有采集器入口、收束站及物质管道执行。[改动前](chaos-phase3-evidence/transport/before.png) · [仅关闭能量提取](chaos-phase3-evidence/transport/without-energy.png) · [仅关闭物质采集](chaos-phase3-evidence/transport/without-matter.png)
+同一成形巨构、机位、时钟、昼光、曝光与深度附件分别关闭两种效果。原版粗大金色长束来自六个能量提取口。关闭物质采集后，这个正面机位的颜色逐像素相同。真正的物质采集仍沿现有采集器入口、收束站及物质管道执行。[改动前](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/before.png) · [仅关闭能量提取](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/without-energy.png) · [仅关闭物质采集](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/without-matter.png)
 
-能量提取层沿创生网已连通、靠近对应端口的节点，经过约束边界，到达实际端口表面。某个方向没有通达节点时，仅在本地端口前汇入。端口保持相同口径，负载提高脉冲速度和细流数。沿实际管道及星环、戴森节点的后续活动仍分别取自服务器端口掩码、输运及转换回执。接口的局部压缩只采样另一张已完成的宇宙内部颜色附件，默认最高偏移 1.9 像素。[改动后原图](chaos-phase3-evidence/transport/after.png) · [同机位附加遮挡卡](chaos-phase3-evidence/transport/after-occluded.png)
+能量提取层沿创生网已连通、靠近对应端口的节点，经过约束边界，到达实际端口表面。某个方向没有通达节点时，仅在本地端口前汇入。端口保持相同口径，负载提高脉冲速度和细流数。沿实际管道及星环、戴森节点的后续活动仍分别取自服务器端口掩码、输运及转换回执。接口的局部压缩只采样另一张已完成的宇宙内部颜色附件，默认最高偏移 1.9 像素。[改动后原图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/after.png) · [同机位附加遮挡卡](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/after-occluded.png)
 
 以完全关闭能量提取的原图为参照，在 1440 × 900 画面计算 R 大于 160、R−B 大于 50、G−B 大于 24 的新增像素，旧版 11,844，新版 3。任一显示通道相差至少 3 级的像素从 55,522 降至 3,383。固定昼光机位仍核对 24 个活动环，前景深度检查分别为 554,132、499,921 个像素。三个机位、两档画质的离屏正查询合并统计中，能量提取 GPU P95 从 0.605 ms（350 个样本）降至 0.097 ms（356 个样本）。原始计时单独保存，离屏时钟和负载属于固定夹具。[前后分层、阈值、采样和深度指纹](chaos-phase3-evidence/transport/measurements.zip)
 
-固定端口额外绘制 20% 和 100% 两种模拟负载，标准及增强共四段录像，各解码 32 帧。增量实机候选 `b74b2f78…` 与原始 JAR 有 7,939 个条目逐字节相同。Forge 七个机位和开启 Complementary Unbound 的 Oculus 五个机位全部取得实际窗口截图。两端有效计时 60.55 / 60.50 秒，接受计算 181 / 180 次，各完成 122 次。完整微缩宇宙阶段 GPU P95 分别为 4.520 / 5.238 ms，1% Low 分别为 79.73 / 48.66 FPS；这两次运行不作为同温度的性能增益对照。[低负载细流](chaos-phase3-evidence/transport/standard/load-20/motion.mp4) · [满载细流](chaos-phase3-evidence/transport/standard/load-100/motion.mp4) · [Forge 实机](chaos-phase3-evidence/transport/live/forge-matched-day.png) · [Oculus 实机](chaos-phase3-evidence/transport/live/oculus-matched-day.png) · [实机原始记录](chaos-phase3-evidence/transport/live/measurements.zip)
+固定端口额外绘制 20% 和 100% 两种模拟负载，标准及增强共四段录像，各解码 32 帧。增量实机候选 `b74b2f78…` 与原始 JAR 有 7,939 个条目逐字节相同。Forge 七个机位和开启 Complementary Unbound 的 Oculus 五个机位全部取得实际窗口截图。两端有效计时 60.55 / 60.50 秒，接受计算 181 / 180 次，各完成 122 次。完整微缩宇宙阶段 GPU P95 分别为 4.520 / 5.238 ms，1% Low 分别为 79.73 / 48.66 FPS；这两次运行不作为同温度的性能增益对照。[低负载细流](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/standard/load-20/motion.mp4) · [满载细流](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/standard/load-100/motion.mp4) · [Forge 实机](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/live/forge-matched-day.png) · [Oculus 实机](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/transport/live/oculus-matched-day.png) · [实机原始记录](chaos-phase3-evidence/transport/live/measurements.zip)
 
 ## 阶段 10 · 外部与内部的构图
 
 创生网点、极远背景和宿主内的成员星使用不同的投影尺寸上限。原初核心保留独立预算。实体、致密天体、稀有事件和局部星云按物理半径、实际视锥、屏幕半径及可见角度排序。预算边沿连续淡出，保留稳定身份，再按视线深度从远到近排列。完整场景中的新细流保持第六级视觉权重。其余独立渲染器在总体验收前使用此目录审核取景，合成结果另记。
 
-固定种子、70° FOV、时钟零、同一曝光拍摄外部、中距、近核与三个内部方向。标准档选中 1 / 7 / 7 / 7 / 2 / 6 个细节候选，增强档分别为 1 / 8 / 14 / 14 / 2 / 6 个。三个内部方向固定玩家位置，仅旋转相机。512 × 384 的标准档独立宇宙查询 P95 为 0.242 / 1.526 / 4.401 / 3.253 / 3.570 / 7.128 ms，包含当时已接入的所有口袋层。每个机位 15 个正查询。这些视图未画巨构外壳，另以 1440 × 900 复验原始昼光完整巨构及前景遮挡。56 项回归通过。[不同尺度与方向](chaos-phase3-evidence/composition/composition.jpg) · [完整场景原图](chaos-phase3-evidence/composition/complete-day.png) · [目录选择、机位及光学计时](chaos-phase3-evidence/composition/measurements.zip)
+固定种子、70° FOV、时钟零、同一曝光拍摄外部、中距、近核与三个内部方向。标准档选中 1 / 7 / 7 / 7 / 2 / 6 个细节候选，增强档分别为 1 / 8 / 14 / 14 / 2 / 6 个。三个内部方向固定玩家位置，仅旋转相机。512 × 384 的标准档独立宇宙查询 P95 为 0.242 / 1.526 / 4.401 / 3.253 / 3.570 / 7.128 ms，包含当时已接入的所有口袋层。每个机位 15 个正查询。这些视图未画巨构外壳，另以 1440 × 900 复验原始昼光完整巨构及前景遮挡。56 项回归通过。[不同尺度与方向](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/composition/composition.jpg) · [完整场景原图](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/composition/complete-day.png) · [目录选择、机位及光学计时](chaos-phase3-evidence/composition/measurements.zip)
 
 ## 阶段 11 · 方块遮挡与最终合成
 
@@ -241,7 +241,7 @@ Forge 的 365,640 个遮挡像素逐像素一致。Oculus 使用实际启用的 
 
 独立离屏复验覆盖 60 个合成条件。每幅有 10,880 个受保护前景像素，全部保持原颜色和深度。相同输入下可选局部 Bloom、世界 HDR、世界 HDR + Bloom 相对 LDR 的最大单幅变化分别为 47,527、49,857、58,141 像素。各天体投影矩形与所在宇宙的可见矩形取交集，站点释放时一并释放天体目录。局部编译回归 56 项通过。[合成矩阵、前景差分与代表原图](chaos-phase3-evidence/depth/offscreen/compositing.zip)
 
-另外用同一份上一轮冻结几何和不透明附件渲染完整巨构远景。世界相机 (5008.973,253.938,4263.412)，偏航 −146.25°，俯仰 32°，FOV 70°，正午 LDR，1440 × 900。远景沿用旧实机姿态记录中的运动相位 0.095，两版完全相同。离屏负载由夹具重放，覆盖 152,691 个结构方块与 24 个活动组件。两版分别有 4,549 个原场景近景像素及 2,001 个额外遮挡挑战像素通过深度断言。[同机位基线](chaos-phase3-evidence/baseline/complete-far-day.png) · [阶段 11 远景](chaos-phase3-evidence/composition/complete-far-day.png) · [相机、输入摘要与显卡输出](chaos-phase3-evidence/composition/complete-far-measurements.zip)
+另外用同一份上一轮冻结几何和不透明附件渲染完整巨构远景。世界相机 (5008.973,253.938,4263.412)，偏航 −146.25°，俯仰 32°，FOV 70°，正午 LDR，1440 × 900。远景沿用旧实机姿态记录中的运动相位 0.095，两版完全相同。离屏负载由夹具重放，覆盖 152,691 个结构方块与 24 个活动组件。两版分别有 4,549 个原场景近景像素及 2,001 个额外遮挡挑战像素通过深度断言。[同机位基线](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/baseline/complete-far-day.png) · [阶段 11 远景](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/composition/complete-far-day.png) · [相机、输入摘要与显卡输出](chaos-phase3-evidence/composition/complete-far-measurements.zip)
 
 ### 同一实机帧中的深度孔
 
@@ -257,7 +257,7 @@ Forge 的 365,640 个遮挡像素逐像素一致。Oculus 使用实际启用的 
 
 白洞视界、细光弧及背景透镜继续使用原生像素。投影较大的标准档气体积分复用星云的 RGBA16F 目标，存储辐射、透射率以及射线是否命中实体表面。重建排除另一侧轮廓和不同前景深度的样本，必要时该像素回到原生积分。高档使用更大的投影阈值，极高和极致保持原生积分。共享目标只清除本次使用的矩形。每个宇宙的近景细节候选上限还受投影半径限制；极低至极致的画质上限依次为 2、4、7、10、14、16 项。
 
-同一 GPU、种子、时间和曝光，768 × 512 独立渲染的白洞光学总耗时如下。P95 按正 GPU 查询的最近秩计算，单位 ms。标准档白洞视界的 RGB 平均绝对差为 0.054 / 255，99% 的通道差不超过 1；增强档八个机位的原生画面逐像素一致。这组数据没有计入世界及机器负载。[原始视图、时间戳及对照图](chaos-phase3-evidence/performance/core/optical-measurements.zip) · [双极喷流与视界对照](chaos-phase3-evidence/performance/core/optical-comparison.jpg) · [逐视图数值和哈希](chaos-phase3-evidence/performance/core/summary.json)
+同一 GPU、种子、时间和曝光，768 × 512 独立渲染的白洞光学总耗时如下。P95 按正 GPU 查询的最近秩计算，单位 ms。标准档白洞视界的 RGB 平均绝对差为 0.054 / 255，99% 的通道差不超过 1；增强档八个机位的原生画面逐像素一致。这组数据没有计入世界及机器负载。[原始视图、时间戳及对照图](chaos-phase3-evidence/performance/core/optical-measurements.zip) · [双极喷流与视界对照](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/chaos-phase3-evidence/performance/core/optical-comparison.jpg) · [逐视图数值和哈希](chaos-phase3-evidence/performance/core/summary.json)
 
 | 标准 LDR 独立 GPU P95 | 正面 | 侧面 | 近景 | 视界 | 双极喷流 | 星盘透镜 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

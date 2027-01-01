@@ -86,7 +86,7 @@
 
 ### 复验环境
 
-以 `c584d4ccc1b402aebfbd629a00cecbb23c070dfa` 和当时工作区中的天矛本体、展台为起点，独立冻结构建输入。对照[整机发射画面](starfall-spear/fit-beam.png)（1920 × 1080，GUI Scale 4）和 `build/mm29/after5/game/screenshots/pair-a.png`。放大前高精度主包 SHA-256 为 `e5fc4d4cd3b386e06364a0b15ff8ad7c2102cd799e6d550f13e6dbfe3b3dfb02`。对应的 `after7` 仅用作视觉对照，创造栏检查未通过，第一人称手持画面下沿有裁切。
+以 `c584d4ccc1b402aebfbd629a00cecbb23c070dfa` 和当时工作区中的天矛本体、展台为起点，独立冻结构建输入。对照[整机发射画面](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/starfall-spear/fit-beam.png)（1920 × 1080，GUI Scale 4）和 `build/mm29/after5/game/screenshots/pair-a.png`。放大前高精度主包 SHA-256 为 `e5fc4d4cd3b386e06364a0b15ff8ad7c2102cd799e6d550f13e6dbfe3b3dfb02`。对应的 `after7` 仅用作视觉对照，创造栏检查未通过，第一人称手持画面下沿有裁切。
 
 复用离线世界副本与前述三个坐标，在 (108, 205, 112) 放置坠星天矛。简中，1920 × 1200，GUI Scale 4 和 2。主视角眼位 (108.5, 205.62, 111.45)，偏航 0°，俯角 2.18°。用空手准星交互检查播放状态。另在暂停后设置 `AnimationTicks`，固定相位比较发射画面。此项只验证演示效果，不触发整机火控。
 

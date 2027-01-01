@@ -43,11 +43,11 @@ earlyWindowProvider = "gt_shanhai_genesis"
 
 | 证据 | 覆盖 |
 | --- | --- |
-| [Forge 独立窗口](verification/loading-experience/forge-early.png) | 原生 SERVICE 层执行截图。测试 JAR 仅增加一次帧缓冲读取 |
-| [公告首屏](verification/loading-experience/announcement.png) | 双栏目录、正式公告内容和原有赞助者信息。截图摄于搜索框和主按钮外观定稿前 |
-| [公告查找](verification/loading-experience/announcement-search.png) | 查找 Fumo，高亮定位，保留跨行选区。用复制后粘贴回本地输入框核实选区 |
-| [版本筛选](verification/loading-experience/announcement-history.png) | 以 `4.8.0` 匹配版本及正文，返回后恢复正文位置、查询和历史按钮焦点 |
-| [世界加载](verification/loading-experience/world-loading.png) | 技术详情、真实配方计量、恒星与星环遮挡，随后实际进入隔离存档 |
+| [Forge 独立窗口](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/loading-experience/forge-early.png) | 原生 SERVICE 层执行截图。测试 JAR 仅增加一次帧缓冲读取 |
+| [公告首屏](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/loading-experience/announcement.png) | 双栏目录、正式公告内容和原有赞助者信息。截图摄于搜索框和主按钮外观定稿前 |
+| [公告查找](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/loading-experience/announcement-search.png) | 查找 Fumo，高亮定位，保留跨行选区。用复制后粘贴回本地输入框核实选区 |
+| [版本筛选](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/loading-experience/announcement-history.png) | 以 `4.8.0` 匹配版本及正文，返回后恢复正文位置、查询和历史按钮焦点 |
+| [世界加载](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/loading-experience/world-loading.png) | 技术详情、真实配方计量、恒星与星环遮挡，随后实际进入隔离存档 |
 
 ### 自动化检查
 

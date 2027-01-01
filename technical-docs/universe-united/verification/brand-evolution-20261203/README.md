@@ -4,7 +4,7 @@
 
 | 证据 | 内容 |
 | --- | --- |
-| [开屏实录](starfire-forge.mp4) | 最终包在 Forge 中采集的 320 张 1440 × 900 帧。按[采集节拍](film-timing.csv)输出为 16 秒、30 FPS。后期拼入同一发行 OGG，实机声音另由 OpenAL 播放状态验证。 |
+| [开屏实录](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/universe-united/verification/brand-evolution-20261203/starfire-forge.mp4) | 最终包在 Forge 中采集的 320 张 1440 × 900 帧。按[采集节拍](film-timing.csv)输出为 16 秒、30 FPS。后期拼入同一发行 OGG，实机声音另由 OpenAL 播放状态验证。 |
 | [集团最高徽记](group-mark-ceremonial.png) · [集合徽记](full_collection.png) · [蓝星](blue_star-mark.png) · [共同体](community-mark.png) · [摘星四环](star_harvester-mark.png) | JSVG 离屏输出。 |
 | [物理像素矩阵](native-pixel-sizes.png) · [横排和竖排](bilingual-lockups.png) · [深浅与材质](material-comparison.png) | 全部独立标识的 16、24、32、48、64、96、128、256、512 像素和材质对照。 |
 | [观星台基线](baseline-observatory.png) · [观星台候选](candidate-observatory.png) · [知识中枢星图](candidate-knowledge-atlas.png) · [品牌墙](candidate-brand-wall.png) · [归墟分支](candidate-guixu-atlas.png) | Forge 1.20.1／47.4.16，1440 × 900，简体中文，GUI Scale 2。 |

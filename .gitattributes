@@ -5,3 +5,12 @@
 /src/main/resources/assets/gt_shanhai/models/obj/starfall_spear/*.obj text eol=lf
 /src/main/resources/assets/gt_shanhai/models/obj/starfall_spear/*.mtl text eol=lf
 /src/main/resources/assets/gt_shanhai/models/obj/starfall_spear/*-source.json text eol=lf
+
+# Match the original bytes in both design SHA256SUMS on Windows and Linux.
+/design/asteria/R5/** text=auto eol=lf
+/design/asteria/R5/**/*.json text eol=crlf
+/design/asteria/R5/**/*.mcmeta text eol=crlf
+/design/heliolift/** text=auto eol=lf
+/design/heliolift/**/*.json text eol=crlf
+/design/heliolift/**/*.mcmeta text eol=crlf
+/design/heliolift/**/*.px text eol=crlf

@@ -1,6 +1,6 @@
 # GTSH 5.0 · 裂陨·双星环采矿阵列
 
-[实建蓝图](../design/asteria/GTSH/asteria.litematic) · [材料清单](../design/asteria/GTSH/materials.json) · [V3 指挥桥](../design/asteria/GTSH/bridge-v3/bridge.png) · [平台设计预演](../design/asteria/GTSH/bridge-v3/platform.mp4)
+[实建蓝图](../design/asteria/GTSH/asteria.litematic) · [材料清单](../design/asteria/GTSH/materials.json) · [V3 指挥桥](../design/asteria/GTSH/bridge-v3/bridge.png) · [平台设计预演](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/asteria/GTSH/bridge-v3/platform.mp4)
 
 ## 搭建与接线
 

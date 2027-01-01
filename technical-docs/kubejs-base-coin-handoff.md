@@ -30,10 +30,10 @@ python src/test/fixtures/pack-gt-coins/migrate_pack_items.py "原目录/山海�
 
 ## 2026-12-28 材质替换与归属
 
-按自选编号替换本体 `G01–G46`、`P01–P08` 和 KJS 的 `K01–K31`、`K36–K37`、`K42–K73`。简易黑洞提取模块使用自己的模型贴图和动画。山海私货 KJS 主文件目录接收 66 张附属候选 PNG。原图、配套动画配置和原模型封存在工作区 `assets/备份/材质替换-01a2bb14`，每份文件均有路径和 SHA-256 记录。
+按自选编号替换本体 `G01–G46`、`P01–P08` 和 KJS 的 `K01–K31`、`K36–K37`、`K42–K73`。简易黑洞提取模块使用自己的模型贴图和动画。山海私货 KJS 主文件目录接收 66 张附属候选 PNG。替换前的贴图和动画配置可在[材质替换前的备份](https://github.com/dishanhai/gtl_shanhai-dishanhai/tree/6f91a8c2e79d94e89c955b8fc369a2641c42a519/assets/%E5%A4%87%E4%BB%BD/%E6%9D%90%E8%B4%A8%E6%9B%BF%E6%8D%A2-01a2bb14)中按原路径查阅。仓库快照保存了 170 张 PNG 和 151 份动画配置，共 321 份文件。
 
 `K32–K35`、`K39–K41` 接收原 GTSH 版像素，分别为人造中子星、引力波发生天线、引力波介质、引力波振动弦、太虚晶核、太虚尘埃和太虚液滴。这 7 张 PNG 和 4 份 `.png.mcmeta` 仅由 KJS 资源目录提供，保留原物品 ID、模型和 `dishanhai_item:item/` 资源键。运行时缺少配套 KJS 资源会显示缺失纹理。迁移前的 GTSH 和 KJS 资源均在备份中可追溯。
 
-源码和发行包验收逐文件核对了 322 份原件备份、91 张 JAR 内 PNG 的完整 RGBA，以及 KJS 的 73 张 PNG 和 70 份动画配置。Forge 1.20.1 的 `releaseJar`、`verifyModJar`、`verifyEasterEggPackaging` 和 `fullTest` 通过。JVM 5,641 项通过，30 项跳过。
+当时的源码和发行包验收逐文件核对了本地 322 份原件备份、91 张 JAR 内 PNG 的完整 RGBA，以及 KJS 的 73 张 PNG 和 70 份动画配置。Forge 1.20.1 的 `releaseJar`、`verifyModJar`、`verifyEasterEggPackaging` 和 `fullTest` 通过。JVM 5,641 项通过，30 项跳过。
 
 隔离 Forge 客户端加载了该候选 JAR。资源管理器回读的 143 份 KJS 文件与交付字节一致，7 张迁移图均来自 `KubeJS Resource Pack [assets]`。主菜单探针尝试读取烘焙模型时还未取得模型对象。背包、JEI、手持及机器待机和运行状态的 2×、4× 画面仍需复验。

@@ -2,7 +2,7 @@
 
 后续版本加入了[自动匹配、逐页试选和五种转场](heliolift-sky-picker.md)。下文保留初版背景与折叠侧栏的验收记录。
 
-[实机原速录像](heliolift/sky/terminal.mp4) · [离线试用](heliolift/sky/index.html) · [18 秒五页对照](heliolift/sky/original-speed.mp4) · [改动前后](heliolift/sky/before-after.png) · [校验记录](heliolift/sky/verification.json) · [举星者终端、Tooltip 和 Jade](heliolift-ui.md)
+[实机原速录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky/terminal.mp4) · [离线试用](heliolift/sky/index.html) · [18 秒五页对照](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky/original-speed.mp4) · [改动前后](heliolift/sky/before-after.png) · [校验记录](heliolift/sky/verification.json) · [举星者终端、Tooltip 和 Jade](heliolift-ui.md)
 
 在举星者部件上空手打开终端，按 **1–5** 切页，背景随页签改变。切到「光谱」后，选择 M、K、G、F、A、B 或 O，亮带会移到对应位置。光谱和产能沿用[原型资料](heliolift/references.md)，只作参考。结构、光路与方块读数来自现场，背景不接收这些读数，也不表示设备在耗电或产矿。
 
@@ -22,7 +22,7 @@
 
 - **离线试用**适合逐页挑选细节。把 `index.html` 单独保存后，用支持 WebGL 2 的浏览器打开即可。数字键 1–5 切页，空格播放或暂停，进度条获得焦点后按左右键逐步调节。可切换窄窗口、高对比度和减少动态。四页各有三个代表型号，光谱页可逐项选择七种光谱。预览只显示背景，使用游戏片元程序的原始正文，另加 WebGL 2 所需的版本和精度声明。
 - **原速对照**从 Forge 包读取 GLSL，离屏同步绘制 O 型的五个视口。1920 × 1080，30 帧/秒，一个周期 540 帧。每格单独核对，压缩前后各有 540 个不同画面。
-- **[30 秒实机快放](heliolift/sky/in-game.mp4)**展示固定侧栏版，含模型、文字与读数。每页按顺序保留 120 张原始截图，采集分别用时 13.247、19.050、14.907、31.798、20.664 秒。影片以 20 帧/秒播放，每页 6 秒。原图写盘时间会影响画面间隔，判断动画速度请看原速对照。
+- **[30 秒实机快放](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky/in-game.mp4)**展示固定侧栏版，含模型、文字与读数。每页按顺序保留 120 张原始截图，采集分别用时 13.247、19.050、14.907、31.798、20.664 秒。影片以 20 帧/秒播放，每页 6 秒。原图写盘时间会影响画面间隔，判断动画速度请看原速对照。
 
 影片均为无声 H.264，未加入游戏资源包。
 
@@ -107,7 +107,7 @@ Minecraft 1.20.1，Forge 47.4.16，GTSH 5.0.1.Alpha.1。起始提交 `b907bfa357
 
 ### 交付包实机录像
 
-[36 秒原速录像](heliolift/sky/terminal.mp4) · [十二帧对照](heliolift/sky/terminal-frames.png)
+[36 秒原速录像](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/technical-docs/heliolift/sky/terminal.mp4) · [十二帧对照](heliolift/sky/terminal-frames.png)
 
 在隔离单人世界加载交付包，核对终端、模型、画面与扫描等 8 个类的加载来源。在 O 型锚座空手打开终端，等到 60,662 格匹配、8 条光路畅通后开始录制。保持相机位置、模型角度和缩放不变，在现场页按 F 收放检查栏。转到光路和蓝图页，各切换一次观察对象。光谱页依次选择 O、G、B、O，最后切到原理页。
 

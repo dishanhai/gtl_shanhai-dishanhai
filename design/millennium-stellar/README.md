@@ -1,6 +1,6 @@
 # 千载星辰 · 恒星演变
 
-**已确认的交互设计稿。** [游戏接入记录](../../technical-docs/millennium-photosphere.md)　[打开单文件预演](index.html)　[11 秒双视角短片](11-stellar-motion.mp4)　[转变中途六帧](10-transition.png)　[装配近景](12-assembly.png)
+**已确认的交互设计稿。** [游戏接入记录](../../technical-docs/millennium-photosphere.md)　[打开单文件预演](index.html)　[11 秒双视角短片](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/millennium-stellar/11-stellar-motion.mp4)　[转变中途六帧](10-transition.png)　[装配近景](12-assembly.png)
 
 建议让恒星随**已建等级**变形，用光球纹理、耀斑弧度和场线方向提示结构进度。Ⅰ至Ⅲ级仍有危险，Ⅳ级完工才启用防护。Ⅵ级的调谐只改变光纹和设备反馈，沿用已有生产规则。
 
@@ -18,7 +18,7 @@
 
 时间轴前后各 10% 留给维护机出发和归航。中间 80% 内，壳层按极角、环段从控制舱两侧向对面排布。单件行程前 56% 用于靠近并减速，随后 17% 完成锁合，最后 27% 传能。五个关键帧用于定位，慢放只改变预演速度。停工保留已装件和在途件的位置。极区设备与双斜环一同装配。
 
-[双视角短片](11-stellar-motion.mp4) 以每秒 20 帧直接渲染星核和光球。Ⅲ→Ⅳ 用 3 秒，Ⅴ→Ⅵ 用 5 秒，每段另留 0.5 秒初始画面和 1 秒完工画面。
+[双视角短片](https://raw.githubusercontent.com/dishanhai/gtl_shanhai-dishanhai/6f91a8c2e79d94e89c955b8fc369a2641c42a519/design/millennium-stellar/11-stellar-motion.mp4) 以每秒 20 帧直接渲染星核和光球。Ⅲ→Ⅳ 用 3 秒，Ⅴ→Ⅵ 用 5 秒，每段另留 0.5 秒初始画面和 1 秒完工画面。
 
 ![六级恒星对照](02-six-levels.png)
 
